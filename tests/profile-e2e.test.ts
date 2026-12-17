@@ -1,0 +1,176 @@
+// 内核档位的真实 HTTP/SSE 端到端判卷：不 mock `runAgent`，只把 OpenAI 兼容端点换成本地服务器。
+//
+// 为什么还要这一条（已有 `kernel-thinking-wiring` 截 fetch）：那条只验装配层；这里验
+// 「CLI/IPC 入口 → loop → 两次请求 → 工具执行 → 收束 → 运行时面」的整条链。三档各跑一次，
+// 判请求体里的思考档、工具面宽窄、档位参数与日志印章是否同源。
+import { createServer, type AddressInfo } from "node:http";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { handleAgentRun, initSessionsDir, initSettingsStore } from "../src/main/agent-runner";
+import { resolveMainModel } from "../src/main/provider-runtime";
+import { replay, type AgentEvent } from "../src/events";
+import { runtimeFaceFromEvents } from "../src/agent/runtime-face";
+import { KERNEL_PROFILES, type KernelProfileId } from "../src/agent/kernel-profile";
+
+interface WireBody {
+  model?: string;
+  stream?: boolean;
+  reasoning_effort?: string;
+  thinking?: { type?: string };
+  tools?: { function?: { name?: string } }[];
+  messages?: { role?: string }[];
+}
+
+const SSE = (value: unknown): string => "data: " + JSON.stringify(value) + "\n\n";
+const DONE = "data: [DONE]\n\n";
+
+let dir = "";
+let appData = "";
+let server: ReturnType<typeof createServer> | null = null;
+let bodies: WireBody[] = [];
+let seq = 0;
+
+async function listen(): Promise<string> {
+  server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as WireBody;
+      bodies.push(body);
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      const hasToolResult = (body.messages ?? []).some((m) => m.role === "tool");
+      if (!hasToolResult) {
+        res.write(SSE({
+          id: "local-1",
+          choices: [{
+            // DeepSeek 思考 + 工具的真实线上形状：assistant 消息必须带 reasoning_content，
+            // 下一轮请求要原样回传；少了它产品会 fail-loud（这是正确的防串味守卫）。
+            delta: {
+              reasoning_content: "先读取 notes.txt，再回答数字。",
+              tool_calls: [{ index: 0, id: "call-read", type: "function", function: { name: "read_file", arguments: '{"path":"notes.txt"}' } }],
+            },
+            finish_reason: null,
+          }],
+        }));
+        res.write(SSE({ id: "local-1", choices: [{ delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 10, completion_tokens: 4 } }));
+      } else {
+        res.write(SSE({ id: "local-2", choices: [{ delta: { content: "42" }, finish_reason: "stop" }], usage: { prompt_tokens: 20, completion_tokens: 1 } }));
+      }
+      res.end(DONE);
+    });
+  });
+  await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+  const port = (server!.address() as AddressInfo).port;
+  return `http://127.0.0.1:${String(port)}/v1`;
+}
+
+async function runProfile(profile: KernelProfileId): Promise<AgentEvent[]> {
+  // DeepSeek 的档位行在模型表里声明了 reasoningEfforts（low/high/max），所以「deep 的 high
+  // 真的进请求体」才有可判的能力前提；OpenAI 默认行没有思考档自述，深档会被按能力夹掉。
+  const selection = resolveMainModel({ forcedKind: "deepseek", configuredKind: "deepseek", settingsModel: "deepseek-flash" });
+  const logPath = join(dir, `profile-${profile}-${String(seq++)}.jsonl`);
+  const res = await handleAgentRun(
+    { message: "读取 notes.txt，只回答文件里的数字；不要修改任何文件。", mode: "auto" },
+    {
+      workspace: dir,
+      logPath,
+      sessionId: `profile-${profile}-${String(seq)}`,
+      unattended: true,
+      trustedRepo: true,
+      modelSelection: selection,
+      kernelProfile: profile,
+    },
+  );
+  expect(res.ok, JSON.stringify(res)).toBe(true);
+  return await replay(logPath);
+}
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "profile-e2e-"));
+  appData = await mkdtemp(join(tmpdir(), "profile-e2e-appdata-"));
+  await writeFile(join(dir, "notes.txt"), "The answer is 42.\n", "utf8");
+  const baseURL = await listen();
+  vi.stubEnv("DEEPSEEK_API_KEY", "offline-test-key");
+  vi.stubEnv("DEEPSEEK_ENDPOINT", baseURL + "/chat/completions");
+  vi.stubEnv("M1E_SAFE_MODE", "off");
+  vi.stubEnv("DSH_APPDATA", appData);
+  vi.stubEnv("M2E_USER_PLUGINS", join(dir, "plugins"));
+  vi.stubEnv("M2E_LOOSE_SKILLS", join(dir, "skills"));
+  vi.stubEnv("M2E_PLUGIN_DATA", join(dir, "plugin-data"));
+  // 信任表必须放在项目控制目录之外：放在工作区里等于让项目给自己签发信任，会被 fail-loud 拒载。
+  vi.stubEnv("M2E_TRUST_FILE", join(appData, "trust.json"));
+  initSettingsStore(join(dir, "settings.json"));
+  initSessionsDir(join(dir, "sessions"));
+  bodies = [];
+});
+
+afterEach(async () => {
+  await new Promise<void>((resolve) => server?.close(() => resolve()) ?? resolve());
+  server = null;
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await Promise.all([dir, appData].map((p) => rm(p, { recursive: true, force: true })));
+});
+
+describe("三档真实 HTTP/SSE 端到端", () => {
+  it("lean：7 把只读工具、low 思考、16 步；请求体与运行时面同源", async () => {
+    const events = await runProfile("lean");
+    expect(bodies).toHaveLength(2);
+    const first = bodies[0]!;
+    const names = (first.tools ?? []).map((t) => t.function?.name ?? "");
+    expect(names).toContain("read_file");
+    expect(names).not.toContain("write_file");
+    expect(names.length).toBeLessThanOrEqual(10);
+    expect(first.reasoning_effort).toBe("low");
+    const face = runtimeFaceFromEvents(events);
+    expect(face.kind).toBe("ok");
+    if (face.kind === "ok") {
+      expect(face.face.settings.kernelProfile).toBe("lean");
+      expect(face.face.settings.kernelMaxSteps).toBe(String(KERNEL_PROFILES.lean.maxSteps));
+      expect(face.face.settings.kernelThinking).toBe("low");
+      expect(face.face.kernelReason).toBe("explicit");
+      // 面清单按装配顺序记，请求体里的 tools 数组另一序；判同一集合，不押排列。
+      expect([...face.face.toolNames].sort()).toEqual([...names].sort());
+    }
+  });
+
+  it("standard：全量工具面、50 步、压缩线 0.9；不把 deep 的 high 写进请求", async () => {
+    const events = await runProfile("standard");
+    expect(bodies).toHaveLength(2);
+    const first = bodies[0]!;
+    const names = (first.tools ?? []).map((t) => t.function?.name ?? "");
+    expect(names).toContain("write_file");
+    expect(names.length).toBeGreaterThan(10);
+    expect(first.reasoning_effort).not.toBe("high");
+    const face = runtimeFaceFromEvents(events);
+    if (face.kind === "ok") {
+      expect(face.face.settings.kernelProfile).toBe("standard");
+      expect(face.face.settings.kernelMaxSteps).toBe(String(KERNEL_PROFILES.standard.maxSteps));
+      expect(face.face.settings.kernelCompactionRatio).toBe(String(KERNEL_PROFILES.standard.compactionRatio));
+      expect(face.face.kernelReason).toBe("explicit");
+    } else {
+      expect(face.kind).toBe("ok");
+    }
+  });
+
+  it("deep：high 思考、120 步、两个返修开、压缩线 0.7；请求体确实带 reasoning_effort", async () => {
+    const events = await runProfile("deep");
+    expect(bodies).toHaveLength(2);
+    const first = bodies[0]!;
+    expect(first.reasoning_effort).toBe("high");
+    expect((first.tools ?? []).length).toBeGreaterThan(10);
+    const face = runtimeFaceFromEvents(events);
+    if (face.kind === "ok") {
+      expect(face.face.settings.kernelProfile).toBe("deep");
+      expect(face.face.settings.kernelMaxSteps).toBe(String(KERNEL_PROFILES.deep.maxSteps));
+      expect(face.face.settings.kernelThinking).toBe("high");
+      expect(face.face.settings.kernelAutoVerifyRepair).toBe("true");
+      expect(face.face.settings.kernelDeliveryRepair).toBe("true");
+      expect(face.face.settings.kernelCompactionRatio).toBe(String(KERNEL_PROFILES.deep.compactionRatio));
+    } else {
+      expect(face.kind).toBe("ok");
+    }
+  });
+});
