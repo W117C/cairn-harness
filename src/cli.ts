@@ -1547,6 +1547,8 @@ async function main(): Promise<number> {
     // 读不到设置就只对照版本与协议，并明说「配置面未对照」，不把「没读到」折成「没变化」。
     let currentSettings: Record<string, string> | undefined;
     try {
+      // 没有设置文件 ⇒ 默认值**就是**此刻真实生效的配置（新工作区照默认跑），照实对照；
+      // 「没文件」不是「不知道」，折成「未对照」反而会把一处真差异藏起来。
       const replaySettings = await new SettingsStore(join(opts.workspace, ".agent", "settings.json"), "workspace").get();
       // 档位是**按任务形状**选的（同一句任务应选到同一档）。回放拿不到当时的 CLI 旗标，
       // 但拿得到任务原文——用它重算「当前会选哪一档」，避免用空任务句换出一个假的档位漂移。
