@@ -3,7 +3,8 @@
 // 为什么还要这一条（已有 `kernel-thinking-wiring` 截 fetch）：那条只验装配层；这里验
 // 「CLI/IPC 入口 → loop → 两次请求 → 工具执行 → 收束 → 运行时面」的整条链。三档各跑一次，
 // 判请求体里的思考档、工具面宽窄、档位参数与日志印章是否同源。
-import { createServer, type AddressInfo } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
