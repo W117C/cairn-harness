@@ -22,6 +22,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { buildSandboxProfile } from "../sandbox";
 import { sanitizedEnv } from "../../tools/process";
+import { createChunkText, headWithinBytes } from "../../tools/output-ring";
 import type { Tool, ToolContext, ToolResult } from "../../tools/base";
 import type { LoadedTool } from "./canary";
 
@@ -41,6 +42,9 @@ export interface ExecutableBundleTool {
 export const BUNDLE_TOOL_TIMEOUT_MS = 120_000;
 /** 输出上限：与 `run_shell` 的 32k 同口径（超了截断并明说）。 */
 export const BUNDLE_TOOL_OUTPUT_LIMIT = 32 * 1024;
+/** 协议线（stdout/stderr 原始累计）上限：防跑飞的包把宿主内存撑爆。
+ *  它只兜底；解析后的 `output` 仍按 32KB 字节帽截断（JSON 转义会放大字节数）。 */
+const BUNDLE_TOOL_WIRE_LIMIT_BYTES = 1024 * 1024;
 
 /** 模型可见名：`tool.demo-fetch` → `bundle_demo_fetch`。
  *
@@ -77,13 +81,15 @@ export function makeBundleTool(bundle: ExecutableBundleTool, opts: { workspace: 
       const profile = buildSandboxProfile(cwd, { network: opts.network });
       return await new Promise<ToolResult>((settle) => {
         let settled = false;
-        let out = "";
-        let err = "";
+        // 逐块 decode 会把跨块的多字节字符拆成两个 U+FFFD；用与 run_shell 同一把解码器。
+        const out = createChunkText(BUNDLE_TOOL_WIRE_LIMIT_BYTES);
+        const err = createChunkText(BUNDLE_TOOL_WIRE_LIMIT_BYTES);
         let timedOut = false;
         const finish = (code: number | null): void => {
           if (settled) return;
           settled = true;
-          const trimmed = out.trim();
+          const trimmed = out.text().trim();
+          const errTrimmed = err.text().trim();
           if (timedOut) {
             settle({ ok: false, output: "[bundle] 工具包超时（" + String(Math.round(BUNDLE_TOOL_TIMEOUT_MS / 1000)) + "s），已终止", exitCode: null, timedOut: true });
             return;
@@ -99,7 +105,7 @@ export function makeBundleTool(bundle: ExecutableBundleTool, opts: { workspace: 
             settle({
               ok: false,
               output: "[bundle] 工具包没有按协议输出一行 JSON（{ok, output}）。原始 stdout：\n" +
-                cap(trimmed) + (err.trim() === "" ? "" : "\nstderr：\n" + cap(err.trim())),
+                cap(trimmed) + (errTrimmed === "" ? "" : "\nstderr：\n" + cap(errTrimmed)),
               exitCode: code,
               timedOut: false,
             });
@@ -123,8 +129,8 @@ export function makeBundleTool(bundle: ExecutableBundleTool, opts: { workspace: 
           try { child.kill("SIGKILL"); } catch { /* 已退出 */ }
           finish(null);
         }, BUNDLE_TOOL_TIMEOUT_MS);
-        child.stdout.on("data", (c: Buffer) => { out += c.toString("utf8"); });
-        child.stderr.on("data", (c: Buffer) => { err += c.toString("utf8"); });
+        child.stdout.on("data", (c: Buffer) => { out.push(c); });
+        child.stderr.on("data", (c: Buffer) => { err.push(c); });
         child.on("error", (e) => {
           clearTimeout(timer);
           if (settled) return;
@@ -142,9 +148,10 @@ export function makeBundleTool(bundle: ExecutableBundleTool, opts: { workspace: 
 }
 
 function cap(text: string): string {
-  if (text.length <= BUNDLE_TOOL_OUTPUT_LIMIT) return text;
-  return text.slice(0, BUNDLE_TOOL_OUTPUT_LIMIT) +
-    "\n…[truncated: 输出 " + String(text.length) + " 字符超上限 " + String(BUNDLE_TOOL_OUTPUT_LIMIT) + "]";
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= BUNDLE_TOOL_OUTPUT_LIMIT) return text;
+  return headWithinBytes(text, BUNDLE_TOOL_OUTPUT_LIMIT) +
+    "\n…[truncated: 输出 " + String(bytes) + " 字节超上限 " + String(BUNDLE_TOOL_OUTPUT_LIMIT) + "]";
 }
 
 /** 从 `RuntimeLoader.load()` 的产物造可执行面：只有 `tool` 且有 `shell.exec` 才收。

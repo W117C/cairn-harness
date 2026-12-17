@@ -131,6 +131,42 @@ describe("模块包：真实执行（沙箱子进程）", () => {
     expect(r.output).toContain("truncated");
     expect(r.output.length).toBeLessThan(BUNDLE_TOOL_OUTPUT_LIMIT + 300);
   });
+
+  it("一个汉字的 UTF-8 字节被拆到两次 write：输出不出现 U+FFFD", async () => {
+    const dir = await tmpDir("bundle-utf8-");
+    const script = join(dir, "index.js");
+    await writeFile(script, [
+      "#!/usr/bin/env node",
+      "const payload = Buffer.from(JSON.stringify({ok:true,output:'中文结果'})+'\\n','utf8');",
+      "const cut = payload.indexOf(Buffer.from('中','utf8')) + 1;",
+      "process.stdout.write(payload.subarray(0, cut));",
+      "setTimeout(() => process.stdout.write(payload.subarray(cut)), 15);",
+    ].join("\n"), "utf8");
+    await chmod(script, 0o755);
+    const tool = makeBundleTool({ id: "tool.utf8", version: "0.1.0", name: "bundle_utf8", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny" });
+    const r = await tool.run({}, { workspace: dir });
+    expect(r.ok).toBe(true);
+    expect(r.output).toBe("中文结果");
+    expect(r.output).not.toContain(String.fromCharCode(0xfffd));
+  });
+
+  it("字节帽截断不切半个汉字，且提示按字节计", async () => {
+    const dir = await tmpDir("bundle-cap-");
+    const script = join(dir, "index.js");
+    // 12000 个汉字 = 36000 字节，越过 32KB 字节帽。
+    await writeFile(script, [
+      "#!/usr/bin/env node",
+      "process.stdout.write(JSON.stringify({ok:true,output:'中'.repeat(12000)})+'\\n');",
+    ].join("\n"), "utf8");
+    await chmod(script, 0o755);
+    const tool = makeBundleTool({ id: "tool.cap", version: "0.1.0", name: "bundle_cap", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny" });
+    const r = await tool.run({}, { workspace: dir });
+    expect(r.ok).toBe(true);
+    expect(r.output).toContain("truncated");
+    expect(r.output).not.toContain(String.fromCharCode(0xfffd));
+    // 截断通知也只占几十字节；正文总字节必须贴着帽而不是 3 倍帽。
+    expect(Buffer.byteLength(r.output, "utf8")).toBeLessThan(BUNDLE_TOOL_OUTPUT_LIMIT + 300);
+  });
 });
 
 describe("模块包：装表纪律", () => {
