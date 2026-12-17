@@ -9,6 +9,7 @@ import { projectViewContext } from "./session-view-context";
 import { classifyResult, shapeLog, shapeResult, summaryTruncate } from "./shape";
 import { setTimeout as delay } from "node:timers/promises";
 import { deriveBoundaries, snapToProgressBoundary, economicGate, type EconomicState } from "./economics";
+import { DEFAULT_COMPACTION_RATIO } from "./compaction-defaults";
 
 // ---- 参数（§7.3(f) 定稿默认值；全部可配）----
 export interface CompactionConfig {
@@ -36,7 +37,7 @@ export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
   // 0.9 → 0.8（2026-11-05 V2 调档，CC 社区口径 60–80%）：提前进入摘要带换续跑质量；
   // economics 闸与 hardProtection 照旧兜底，不因提前而多烧（预算裁决史见
   // tests/base-system-discipline.test.ts 同族的注释档）。
-  ratio: 0.8,
+  ratio: DEFAULT_COMPACTION_RATIO,
   inputLimit: 128_000,
   maxOutputReserve: 8_192,
   tailRatio: 0.25,

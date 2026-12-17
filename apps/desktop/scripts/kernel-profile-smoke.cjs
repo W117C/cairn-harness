@@ -153,8 +153,9 @@ async function main() {
     };
   })()`);
   check("检查器出现内核 Tab 且点得开", tab === true && kernel.text.includes("这一轮的内核档位"), { tab, head: kernel.text.slice(0, 80) });
-  check("读数逐项在场：deep / 120 / high / 工具 3 把 / 4321 / deepseek-chat / 行号",
-    ["deep", "120", "high", "3 把", "4321", "deepseek-chat"].every((t) => kernel.text.includes(t)) && /#\d+/.test(kernel.text),
+  // 思考档显示人读文案（「高」），不是内部 id `high`——与设置页同一张表。
+  check("读数逐项在场：deep / 120 / 高 / 工具 3 把 / 4321 / deepseek-chat / 行号",
+    ["deep", "120", "高", "3 把", "4321", "deepseek-chat"].every((t) => kernel.text.includes(t)) && /#\d+/.test(kernel.text),
     kernel.rows);
   check("质量模式有读数（换工具面/强制绿验是一级开关，检查器要看得见）",
     kernel.rows.some((r) => r.includes("质量模式") && r.includes("开")),

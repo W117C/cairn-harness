@@ -115,6 +115,9 @@ interface ImportRef {
   specifier: string;
   line: number;
   typeOnly: boolean;
+  /** `dynamic` = `import("…")` 表达式。**类型位置的** `import("x").Foo` 也长这样，
+   *  但它不产出运行时代码；判「打包会不会崩」时只跟静态 import（见 I5）。 */
+  kind: "static" | "dynamic";
 }
 
 /** 抽出文件里的 import 说明符（含 export ... from 与动态 import）。 */
@@ -125,11 +128,11 @@ export function extractImports(src: string): ImportRef[] {
     const re = /(?:^|[^\w$])(?:import|export)\s+(type\s+)?(?:[^'"()]*?\sfrom\s+)?["']([^"']+)["']/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
-      out.push({ specifier: m[2]!, line: idx + 1, typeOnly: m[1] !== undefined });
+      out.push({ specifier: m[2]!, line: idx + 1, typeOnly: m[1] !== undefined, kind: "static" });
     }
     const dyn = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
     while ((m = dyn.exec(text)) !== null) {
-      out.push({ specifier: m[1]!, line: idx + 1, typeOnly: false });
+      out.push({ specifier: m[1]!, line: idx + 1, typeOnly: false, kind: "dynamic" });
     }
   });
   return out;
@@ -254,7 +257,68 @@ export function checkI4(files: string[], root: string = ROOT): Violation[] {
 
 /** 跑齐四条。 */
 export function checkAll(files: string[] = listRendererFiles(), root: string = ROOT): Violation[] {
-  return [...checkI1(files, root), ...checkI2(files, root), ...checkI3(files, root), ...checkI4(files, root)];
+  return [...checkI1(files, root), ...checkI2(files, root), ...checkI3(files, root), ...checkI4(files, root), ...checkI5(files, root)];
+}
+
+/** I5：渲染层直接/传递引用的 `src/` 模块不得拖入 `node:` / `electron` 运行时依赖。
+ *
+ *  实测事故（2026-12-17）：`kernel-profile.ts` 为了复用压缩缺省线 import 了 `compaction.ts`，
+ *  而后者拖着 `node:timers/promises`。渲染层设置页直接 import `kernel-profile` ⇒ 打包后
+ *  渲染器在 `Lazy` 边界抛 `(0, t(...)(...).join) is not a function`，设置页整页打不开，
+ *  而**所有单元测试仍是绿的**（vitest 跑在 Node 里，Node 有 `node:` 模块）。
+ *  所以这条必须在打包前用静态图判死：从渲染层每个文件出发，沿相对 import 走，
+ *  一旦进了 `src/` 就只许继续走「不碰 node:/electron 的 src 模块」。 */
+export function checkI5(files: string[], root: string = ROOT): Violation[] {
+  const out: Violation[] = [];
+  const safeSrc = new Map<string, boolean>();
+  const visiting = new Set<string>();
+  /** 返回该模块（及其传递依赖）是否宿主无关。`node:` / `electron` ⇒ false。 */
+  const pureOf = (rel: string): boolean => {
+    const known = safeSrc.get(rel);
+    if (known !== undefined) return known;
+    if (visiting.has(rel)) return true; // 环：由环上其它节点定论，避免无限递归
+    visiting.add(rel);
+    const abs = join(root, rel);
+    let pure = true;
+    let raw = "";
+    try {
+      raw = readFileSync(abs, "utf8");
+    } catch {
+      visiting.delete(rel);
+      safeSrc.set(rel, true);
+      return true;
+    }
+    for (const imp of extractImports(raw)) {
+      // 只跟静态 import：`import("x").T` 出现在类型位置时零运行时产物（实测 4 处存量全是这种），
+      // 把它当运行时依赖会把「类型标注」误判成「打包会崩」。
+      if (imp.typeOnly || imp.kind !== "static") continue;
+      if (/^(node:|electron$)/.test(imp.specifier)) { pure = false; break; }
+      const target = resolveSpecifier(abs, imp.specifier, root);
+      if (target === null) continue;
+      if (target.startsWith("src/") && !pureOf(target)) { pure = false; break; }
+    }
+    visiting.delete(rel);
+    safeSrc.set(rel, pure);
+    return pure;
+  };
+  for (const file of files) {
+    const rel = relOf(file, root);
+    const raw = readFileSync(file, "utf8");
+    for (const imp of extractImports(raw)) {
+      if (imp.typeOnly || imp.kind !== "static") continue;
+      const target = resolveSpecifier(file, imp.specifier, root);
+      if (target === null || !target.startsWith("src/")) continue;
+      if (!pureOf(target)) {
+        out.push({
+          rule: "I5",
+          file: rel,
+          line: imp.line,
+          message: `渲染层引用的 ${target} 传递依赖里含 node:/electron，打包后渲染器会崩（纯模块请把常量拆成零依赖文件）`,
+        });
+      }
+    }
+  }
+  return out;
 }
 
 function main(): void {
@@ -265,7 +329,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    `renderer-layer-check: 绿（${files.length} 个渲染层源文件；I1 组件层不回流 App / I2 状态层不 import 组件 / I3 派生层纯 / I4 行数帽 ${RENDERER_FILE_LINE_CAP}·App ${APP_TSX_LINE_CAP}）`,
+    `renderer-layer-check: 绿（${files.length} 个渲染层源文件；I1 组件层不回流 App / I2 状态层不 import 组件 / I3 派生层纯 / I4 行数帽 ${RENDERER_FILE_LINE_CAP}·App ${APP_TSX_LINE_CAP} / I5 src 传递依赖无 node:/electron）`,
   );
 }
 

@@ -12,7 +12,7 @@
 //
 // 纯函数、零 IO、零时钟：同一份输入必得同一份输出（可单测、可进指纹）。
 import type { PermissionMode } from "../permissions/modes";
-import { DEFAULT_COMPACTION_CONFIG } from "./compaction";
+import { DEFAULT_COMPACTION_RATIO } from "./compaction-defaults";
 
 /** 内核档位的 id。新增档位必须同时给出 `KERNEL_PROFILES` 条目与判据说明。 */
 export type KernelProfileId = "lean" | "standard" | "deep";
@@ -72,7 +72,7 @@ export const KERNEL_PROFILES: Readonly<Record<KernelProfileId, KernelProfile>> =
     deliveryRepair: false,
     // 与产品缺省同源：档位表写死 0.9 而缺省已调到 0.8，装配处的「不等于缺省才覆盖」
     // 会让 standard 静默用 0.8 却把 0.9 写进面——面与行为分叉。引用同一个常量，漂不了。
-    compactionRatio: DEFAULT_COMPACTION_CONFIG.ratio,
+    compactionRatio: DEFAULT_COMPACTION_RATIO,
   },
   deep: {
     id: "deep",

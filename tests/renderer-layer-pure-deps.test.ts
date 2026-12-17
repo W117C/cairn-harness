@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkI3 } from "../scripts/renderer-layer-check";
+import { checkI3, checkI5 } from "../scripts/renderer-layer-check";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -50,5 +50,41 @@ describe("派生层共享纯依赖", () => {
     expect(checkI3([entry], root)).toEqual(expect.arrayContaining([
       expect.objectContaining({ rule: "I3", file: "src/agent/subflow.ts", message: expect.stringContaining("src/agent/runtime.ts") }),
     ]));
+  });
+});
+
+describe("I5：渲染层引用的 src 模块不得拖入 node:/electron", () => {
+  function i5Fixture(dep: string, kind: "static" | "dynamic-type" = "static"): { root: string; entry: string } {
+    const root = mkdtempSync(join(tmpdir(), "cairn-i5-"));
+    roots.push(root);
+    const write = (file: string, text: string): string => {
+      const full = join(root, file);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, text);
+      return full;
+    };
+    write("src/agent/pure.ts", dep);
+    const ref = kind === "static"
+      ? 'import { X } from "../../../../../src/agent/pure";\nexport const y = X;'
+      : 'export const y = 1;\nexport type Z = import("../../../../../src/agent/pure").X;';
+    const entry = write("apps/desktop/src/renderer/components/panel.ts", ref);
+    return { root, entry };
+  }
+
+  it("纯模块 ⇒ 绿（常量拆成零依赖文件的正解）", () => {
+    const { root, entry } = i5Fixture('export const X = 0.8;');
+    expect(checkI5([entry], root)).toEqual([]);
+  });
+
+  it("传递依赖含 node: ⇒ 红，并点名是哪条链", () => {
+    const { root, entry } = i5Fixture('import { setTimeout } from "node:timers/promises";\nexport const X = setTimeout;');
+    const v = checkI5([entry], root);
+    expect(v).toEqual([expect.objectContaining({ rule: "I5", file: "apps/desktop/src/renderer/components/panel.ts" })]);
+    expect(v[0]!.message).toContain("src/agent/pure.ts");
+  });
+
+  it("类型位置的 import(\"x\").T 不是运行时依赖 ⇒ 不报（否则 4 处存量全是假红）", () => {
+    const { root, entry } = i5Fixture('import { readFileSync } from "node:fs";\nexport const X = readFileSync;', "dynamic-type");
+    expect(checkI5([entry], root)).toEqual([]);
   });
 });
