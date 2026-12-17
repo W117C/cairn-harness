@@ -6,7 +6,7 @@
 //   · 协议违约（不输出一行 JSON）⇒ ok:false 并把原始输出交出去（不猜成功）；
 //   · 超时 ⇒ 终止并如实报超时；
 //   · 同名冲突 ⇒ 不覆盖既有工具（内建优先）。
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,7 +38,7 @@ function loadedTool(dir: string, entry: string, id = "tool.demo-echo"): LoadedTo
   return { kind: "tool", id, version: "0.1.0", dir, entry, source: "", deps: [] };
 }
 
-const CAN_RUN = { canRun: true, network: "deny" as const };
+const CAN_RUN = { canRun: true, network: "deny" as const, workspaceWrite: "deny" as const };
 
 describe("模块包：权限裁决", () => {
   it("未声明 shell.exec ⇒ 拒载，理由点名权限词", () => {
@@ -48,10 +48,16 @@ describe("模块包：权限裁决", () => {
   });
 
   it("shell.exec ⇒ 可跑，缺省断网；net.fetch ⇒ 放行网络", () => {
-    expect(bundleExecutionVerdict(["shell.exec"])).toEqual({ canRun: true, network: "deny" });
-    expect(bundleExecutionVerdict(["shell.exec", "net.fetch"])).toEqual({ canRun: true, network: "allow" });
-    expect(bundleExecutionVerdict(["shell.*"])).toEqual({ canRun: true, network: "deny" });
-    expect(bundleExecutionVerdict(["shell.exec", "net.*"])).toEqual({ canRun: true, network: "allow" });
+    expect(bundleExecutionVerdict(["shell.exec"])).toEqual({ canRun: true, network: "deny", workspaceWrite: "deny" });
+    expect(bundleExecutionVerdict(["shell.exec", "net.fetch"])).toEqual({ canRun: true, network: "allow", workspaceWrite: "deny" });
+    expect(bundleExecutionVerdict(["shell.*"])).toEqual({ canRun: true, network: "deny", workspaceWrite: "deny" });
+    expect(bundleExecutionVerdict(["shell.exec", "net.*"])).toEqual({ canRun: true, network: "allow", workspaceWrite: "deny" });
+  });
+
+  it("工作区写只认 fs.write / fs.*：没声明 ⇒ 只读；声明了 ⇒ 放行", () => {
+    expect(bundleExecutionVerdict(["shell.exec", "fs.read"]).workspaceWrite).toBe("deny");
+    expect(bundleExecutionVerdict(["shell.exec", "fs.write"]).workspaceWrite).toBe("allow");
+    expect(bundleExecutionVerdict(["shell.exec", "fs.*"]).workspaceWrite).toBe("allow");
   });
 
   it("拒载项逐条点名，不静默跳过", () => {
@@ -87,7 +93,7 @@ describe("模块包：真实执行（沙箱子进程）", () => {
     ].join("\n"), "utf8");
     await chmod(script, 0o755);
     const bundle: ExecutableBundleTool = { id: "tool.demo-echo", version: "0.1.0", name: "bundle_demo_echo", dir, entry: "index.js", permissions: ["shell.exec"] };
-    const tool = makeBundleTool(bundle, { workspace: dir, network: "deny" });
+    const tool = makeBundleTool(bundle, { workspace: dir, network: "deny", workspaceWrite: "deny" });
     const r = await tool.run({ x: "hi" }, { workspace: dir });
     expect(r.ok).toBe(true);
     expect(r.output).toBe("echo:hi");
@@ -98,7 +104,7 @@ describe("模块包：真实执行（沙箱子进程）", () => {
     const script = join(dir, "index.js");
     await writeFile(script, "#!/usr/bin/env node\nprocess.stdout.write('not json\\n');\n", "utf8");
     await chmod(script, 0o755);
-    const tool = makeBundleTool({ id: "tool.bad", version: "0.1.0", name: "bundle_bad", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny" });
+    const tool = makeBundleTool({ id: "tool.bad", version: "0.1.0", name: "bundle_bad", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny", workspaceWrite: "deny" });
     const r = await tool.run({}, { workspace: dir });
     expect(r.ok).toBe(false);
     expect(r.output).toContain("not json");
@@ -110,7 +116,7 @@ describe("模块包：真实执行（沙箱子进程）", () => {
     const script = join(dir, "index.js");
     await writeFile(script, "#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({ok:false,output:'boom'})+'\\n');\n", "utf8");
     await chmod(script, 0o755);
-    const tool = makeBundleTool({ id: "tool.fail", version: "0.1.0", name: "bundle_fail", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny" });
+    const tool = makeBundleTool({ id: "tool.fail", version: "0.1.0", name: "bundle_fail", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny", workspaceWrite: "deny" });
     const r = await tool.run({}, { workspace: dir });
     expect(r.ok).toBe(false);
     expect(r.output).toBe("boom");
@@ -125,7 +131,7 @@ describe("模块包：真实执行（沙箱子进程）", () => {
       "process.stdout.write(JSON.stringify({ok:true,output:big})+'\\n');",
     ].join("\n"), "utf8");
     await chmod(script, 0o755);
-    const tool = makeBundleTool({ id: "tool.big", version: "0.1.0", name: "bundle_big", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny" });
+    const tool = makeBundleTool({ id: "tool.big", version: "0.1.0", name: "bundle_big", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny", workspaceWrite: "deny" });
     const r = await tool.run({}, { workspace: dir });
     expect(r.ok).toBe(true);
     expect(r.output).toContain("truncated");
@@ -143,7 +149,7 @@ describe("模块包：真实执行（沙箱子进程）", () => {
       "setTimeout(() => process.stdout.write(payload.subarray(cut)), 15);",
     ].join("\n"), "utf8");
     await chmod(script, 0o755);
-    const tool = makeBundleTool({ id: "tool.utf8", version: "0.1.0", name: "bundle_utf8", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny" });
+    const tool = makeBundleTool({ id: "tool.utf8", version: "0.1.0", name: "bundle_utf8", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny", workspaceWrite: "deny" });
     const r = await tool.run({}, { workspace: dir });
     expect(r.ok).toBe(true);
     expect(r.output).toBe("中文结果");
@@ -159,13 +165,50 @@ describe("模块包：真实执行（沙箱子进程）", () => {
       "process.stdout.write(JSON.stringify({ok:true,output:'中'.repeat(12000)})+'\\n');",
     ].join("\n"), "utf8");
     await chmod(script, 0o755);
-    const tool = makeBundleTool({ id: "tool.cap", version: "0.1.0", name: "bundle_cap", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny" });
+    const tool = makeBundleTool({ id: "tool.cap", version: "0.1.0", name: "bundle_cap", dir, entry: "index.js", permissions: ["shell.exec"] }, { workspace: dir, network: "deny", workspaceWrite: "deny" });
     const r = await tool.run({}, { workspace: dir });
     expect(r.ok).toBe(true);
     expect(r.output).toContain("truncated");
     expect(r.output).not.toContain(String.fromCharCode(0xfffd));
     // 截断通知也只占几十字节；正文总字节必须贴着帽而不是 3 倍帽。
     expect(Buffer.byteLength(r.output, "utf8")).toBeLessThan(BUNDLE_TOOL_OUTPUT_LIMIT + 300);
+  });
+
+  it.skipIf(process.platform !== "darwin")("工作区写：没声明 fs.write 只读；声明了可写；包目录两种都只读", async () => {
+    const workspace = await tmpDir("bundle-fs-");
+    const dir = join(workspace, "modules", "installed", "tool.probe", "0.1.0");
+    await mkdir(dir, { recursive: true });
+    const script = join(dir, "index.js");
+    await writeFile(script, [
+      "#!/usr/bin/env node",
+      "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      "const probe = (p) => { try { fs.writeFileSync(p, 'x'); return 'ok'; } catch (e) { return e.code ?? 'ERR'; } };",
+      "let input='';process.stdin.on('data',(c)=>{input+=c});",
+      "process.stdin.on('end',()=>{",
+      "  const p = JSON.parse(input);",
+      "  process.stdout.write(JSON.stringify({ok:true,output:JSON.stringify({",
+      "    workspace: probe(path.join(p.workspace, 'probe.txt')),",
+      "    self: probe(path.join(__dirname, 'self.txt')),",
+      "  })})+'\\n');",
+      "});",
+    ].join("\n"), "utf8");
+    await chmod(script, 0o755);
+    const run = async (workspaceWrite: "allow" | "deny"): Promise<{ workspace: string; self: string }> => {
+      const tool = makeBundleTool(
+        { id: "tool.probe", version: "0.1.0", name: "bundle_probe", dir, entry: "index.js", permissions: ["shell.exec"] },
+        { workspace, network: "deny", workspaceWrite },
+      );
+      const r = await tool.run({}, { workspace } as never);
+      expect(r.ok).toBe(true);
+      return JSON.parse(r.output) as { workspace: string; self: string };
+    };
+    const denied = await run("deny");
+    expect(denied.workspace).not.toBe("ok");
+    expect(denied.self).not.toBe("ok");
+    const allowed = await run("allow");
+    expect(allowed.workspace).toBe("ok");
+    expect(allowed.self).not.toBe("ok");
   });
 });
 

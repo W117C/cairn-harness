@@ -39,6 +39,12 @@ function real(p: string): string {
  *  故粒度 = 单次命令；这也是本仓与方案书表述的唯一偏差，已在 outputs/architecture-uplift 记档。 */
 export interface SandboxProfileOptions {
   network?: "deny" | "allow";
+  /** 工作区写面：缺省 `allow`（既有调用方零变化）；`deny` 时连工作区也不放行写（只留 /dev/null）。
+   *  模块包没有声明 `fs.write` 时必须走 deny——安装期审批过的权限词要与执行期真能做的事对齐。 */
+  workspaceWrite?: "allow" | "deny";
+  /** 可写根内仍要拒写的路径（后写的规则覆盖先写的 allow）。
+   *  模块包用把**包自己的安装目录**钉成只读：包不能改自己的代码逃过下一次内容指纹。 */
+  denyWritePaths?: readonly string[];
 }
 
 /** 生成 SBPL profile：写收敛到 writableRoot（realpath），敏感目录拒读，network 按 opts 决定。 */
@@ -59,8 +65,13 @@ export function buildSandboxProfile(writableRoot: string, opts: SandboxProfileOp
   for (const rel of SENSITIVE) {
     lines.push('(deny file-read* (subpath "' + join(home, rel) + '"))');
   }
-  lines.push('(allow file-write* (subpath "' + root + '"))');
+  if (opts.workspaceWrite !== "deny") {
+    lines.push('(allow file-write* (subpath "' + root + '"))');
+  }
   lines.push('(allow file-write* (subpath "/dev/null"))');
+  for (const p of opts.denyWritePaths ?? []) {
+    lines.push('(deny file-write* (subpath "' + real(p) + '"))');
+  }
   return lines.join("\n");
 }
 

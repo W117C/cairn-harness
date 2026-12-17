@@ -55,30 +55,50 @@ export function bundleToolName(id: string): string {
   return "bundle_" + id.replace(/^tool\./u, "").replace(/[^a-z0-9]+/gu, "_");
 }
 
-/** 权限裁决：跑本机代码必须有 `shell.exec`（或 `shell.*`）；断网是缺省，`net.*` 才放行。 */
-export function bundleExecutionVerdict(permissions: readonly string[]): { canRun: boolean; network: "allow" | "deny"; reason?: string } {
+/** 权限裁决：跑本机代码必须有 `shell.exec`（或 `shell.*`）；断网是缺省，`net.*` 才放行；
+ *  工作区写只有声明 `fs.write` / `fs.*` 才放行。 */
+export function bundleExecutionVerdict(permissions: readonly string[]): {
+  canRun: boolean;
+  network: "allow" | "deny";
+  workspaceWrite: "allow" | "deny";
+  reason?: string;
+} {
   const has = (word: string): boolean => permissions.includes(word);
   const hasNs = (ns: string): boolean => permissions.includes(ns + ".*");
   if (!has("shell.exec") && !hasNs("shell")) {
-    return { canRun: false, network: "deny", reason: "包未声明 shell.exec（跑本机代码必须有这条权限）——拒载，不是默认允许" };
+    return {
+      canRun: false,
+      network: "deny",
+      workspaceWrite: "deny",
+      reason: "包未声明 shell.exec（跑本机代码必须有这条权限）——拒载，不是默认允许",
+    };
   }
   const network = has("net.fetch") || has("net.*") || hasNs("net") ? "allow" : "deny";
-  return { canRun: true, network };
+  const workspaceWrite = has("fs.write") || hasNs("fs") ? "allow" : "deny";
+  return { canRun: true, network, workspaceWrite };
 }
 
 /** 从账本装载产物造一个模型可调用工具。纯构造：不读盘、不 spawn（`run` 才执行）。 */
-export function makeBundleTool(bundle: ExecutableBundleTool, opts: { workspace: string; network: "allow" | "deny" }): Tool {
+export function makeBundleTool(
+  bundle: ExecutableBundleTool,
+  opts: { workspace: string; network: "allow" | "deny"; workspaceWrite: "allow" | "deny" },
+): Tool {
   return {
     name: bundleToolName(bundle.id),
     async run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
-      // 沙箱可写根 = 工作区；包目录本身**只读**（沙箱 profile 只放行 writableRoot，包在 installed/ 下）。
+      // 沙箱可写根 = 工作区（只有声明 fs.write 才放行）；包目录本身**永远只读**——
+      // 即便它落在工作区内，也不能让包改自己的代码逃过下一次内容指纹。
       const cwd = ctx.workspace || opts.workspace;
       const payload = JSON.stringify({
         tool: bundleToolName(bundle.id),
         args,
         workspace: cwd,
       });
-      const profile = buildSandboxProfile(cwd, { network: opts.network });
+      const profile = buildSandboxProfile(cwd, {
+        network: opts.network,
+        workspaceWrite: opts.workspaceWrite,
+        denyWritePaths: [bundle.dir],
+      });
       return await new Promise<ToolResult>((settle) => {
         let settled = false;
         // 逐块 decode 会把跨块的多字节字符拆成两个 U+FFFD；用与 run_shell 同一把解码器。
@@ -177,7 +197,7 @@ export function executableToolsFromLoaded(
       dir: bundle.dir,
       entry: bundle.entry,
       permissions,
-    }, { workspace, network: verdict.network }));
+    }, { workspace, network: verdict.network, workspaceWrite: verdict.workspaceWrite }));
   }
   return { tools, refused };
 }

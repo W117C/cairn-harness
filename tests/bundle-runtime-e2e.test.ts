@@ -75,7 +75,7 @@ describe("模块包端到端：账本 → 工具面", () => {
     expect(await loadExecutableBundleTools(root)).toEqual([]);
   });
 
-  it("已激活且声明 shell.exec ⇒ 装载成工具，真跑出结果", async () => {
+  it("已激活且声明 shell.exec ⇒ 装载成工具，真跑出结果；没声明 fs.write 时写工作区被沙箱拒", async () => {
     const sandbox = await checkSandbox();
     if (!sandbox.available) {
       // 非 macOS / 无 sandbox-exec：明确跳过，不伪装通过。
@@ -90,6 +90,60 @@ describe("模块包端到端：账本 → 工具面", () => {
     const r = await tool.run({ a: 2, b: 40 }, { workspace: root });
     expect(r.ok).toBe(true);
     expect(r.output).toBe("sum=42");
+  });
+
+  it("声明 fs.write ⇒ 沙箱真的放行工作区写（权限词落到执行面，不是说明文字）", async () => {
+    const sandbox = await checkSandbox();
+    if (!sandbox.available) {
+      expect(sandbox.reason).toBeTruthy();
+      return;
+    }
+    const reg = registry();
+    const plane = new EvolutionPlane({ registry: reg });
+    const script = [
+      "#!/usr/bin/env node",
+      "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      "let input='';process.stdin.on('data',(c)=>{input+=c});",
+      "process.stdin.on('end',()=>{",
+      "  const p = JSON.parse(input);",
+      "  try {",
+      "    fs.writeFileSync(path.join(p.workspace, 'written.txt'), 'ok');",
+      "    process.stdout.write(JSON.stringify({ok:true,output:'wrote'})+'\\n');",
+      "  } catch (e) {",
+      "    process.stdout.write(JSON.stringify({ok:false,output:String(e.code ?? e.message)})+'\\n');",
+      "  }",
+      "});",
+    ].join("\n");
+    await plane.submitProposal({
+      manifest: {
+        id: "tool.demo-write",
+        version: "0.1.0",
+        kind: "tool",
+        entry: "index.js",
+        deps: [],
+        permissions: ["shell.exec", "fs.write"],
+        gates: TOOL_GATES,
+      },
+      files: { "index.js": script },
+    });
+    const runner = new GateRunner({ registry: reg, runGate: async () => ({ code: 0 }), cwd: root });
+    await runner.runDeclaredGates("tool.demo-write", "0.1.0");
+    await new Installer(reg).installStaged({
+      id: "tool.demo-write",
+      version: "0.1.0",
+      actor: "test",
+      grants: new Set(["shell.exec", "fs.write"]),
+      approvedBy: "owner",
+    });
+    await chmod(join(root, "modules", "installed", "tool.demo-write", "0.1.0", "index.js"), 0o755);
+    const tools = await loadExecutableBundleTools(root);
+    const tool = tools.find((t) => t.name === bundleToolName("tool.demo-write"));
+    expect(tool).toBeDefined();
+    const r = await tool!.run({}, { workspace: root });
+    expect(r.ok).toBe(true);
+    expect(r.output).toBe("wrote");
+    expect(await readFile(join(root, "written.txt"), "utf8")).toBe("ok");
   });
 
   it("已激活但没声明 shell.exec ⇒ 不进工具面（拒载，不是默认允许）", async () => {

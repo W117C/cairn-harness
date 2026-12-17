@@ -1,7 +1,7 @@
 // 沙箱纯函数单测：profile 路径 realpath（坑一）、断网（默认无 network 放行 + 批准后 allow 支只加两条）、
 // 断网判据（三种真实 OS 形状抓住、两种「像但不是」不误伤）、env 白名单+秘密剥除。
 // 四项真实断言（写收敛/拒读/断网/自检）由 pnpm sandbox:check 端到端负责。
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -35,6 +35,22 @@ describe("buildSandboxProfile", () => {
     expect(allow).toContain("(allow network-inbound)");
     expect(allow.split("\n").filter((l) => l !== "").length).toBe(deny.split("\n").filter((l) => l !== "").length + 2);
     for (const line of deny.split("\n")) expect(allow).toContain(line);
+  });
+
+  it("工作区写可关；可写根内的指定目录仍可单独钉成只读（后写的 deny 覆盖先写的 allow）", () => {
+    const noWrite = buildSandboxProfile(tmpdir(), { workspaceWrite: "deny" });
+    expect(noWrite).not.toContain('(allow file-write* (subpath "' + realpathSync(tmpdir()) + '"))');
+    expect(noWrite).toContain('(allow file-write* (subpath "/dev/null"))');
+    // realpath 要求路径存在（坑一：/tmp 实为 /private/tmp）；临时造一个再删。
+    const bundleDir = join(tmpdir(), "sandbox-deny-write-" + String(process.pid));
+    mkdirSync(bundleDir, { recursive: true });
+    const denied = buildSandboxProfile(tmpdir(), { denyWritePaths: [bundleDir] });
+    const deniedReal = realpathSync(bundleDir);
+    rmSync(bundleDir, { recursive: true, force: true });
+    const allowLine = denied.indexOf('(allow file-write* (subpath "' + realpathSync(tmpdir()) + '"))');
+    const denyLine = denied.indexOf('(deny file-write* (subpath "' + deniedReal + '"))');
+    expect(allowLine).toBeGreaterThan(-1);
+    expect(denyLine).toBeGreaterThan(allowLine); // SBPL 后匹配覆盖先匹配
   });
 });
 
