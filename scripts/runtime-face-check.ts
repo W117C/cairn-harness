@@ -16,6 +16,9 @@
 //       必须靠状态位分开；非法值拒读；一侧缺席不报漂移（没记 ≠ 变了）。
 //   RF12 模块包账本状态：账本读不动时不写清单（「不知道」≠「没有」）；拒载/失败的包被点名；
 //       半残形状（broken + 清单）写入与读取两侧都拒。
+//   RF13 MCP 失败面：只记 server 名（错误文本可能带 URL/密钥）；失败与恢复都点名；一侧缺席不报。
+//   RF14 内容包注入面：账本读不动不写清单；注入/未注入的包都点名（它改系统提示词正文）。
+//   RF15 技能路由面：实际交付字符数与截断读数（丢/只列名）进面；坏读数拒读；一侧缺席不报。
 //
 // 为什么要有这道门：动态加载的前提是「同一份日志回放能看见当时用了哪张面」。指纹不稳、
 // 或者把环境事实编进身份，这条前提就静默失效——功能测试全绿，审计面开始说谎。
@@ -24,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   buildRuntimeFace,
+  contentPackStateLabel,
   diffRuntimeFaces,
   parseRuntimeFaceStamp,
   runtimeFaceFromEvents,
@@ -404,6 +408,67 @@ console.log("[runtime-face-check] 运行时面指纹");
   const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
   const text = formatFaceReport(faceReportFromEvents([faceEvent(broken)], cur), cur);
   check("RF12 回放报告点名「账本读不动」", text.includes("模块包面：账本读不动"));
+}
+
+// RF13：MCP 失败面
+{
+  const ok = buildRuntimeFace({ ...BASE, mcpFailed: [] });
+  const failed = buildRuntimeFace({ ...BASE, mcpFailed: ["office/xlsx", "demo/slow"] });
+  check("RF13 MCP 失败清单排序去重且往返可读",
+    JSON.stringify(failed.mcpFailed) === JSON.stringify(["demo/slow", "office/xlsx"]) &&
+    JSON.stringify(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(failed)) as unknown)) === JSON.stringify(failed));
+  check("RF13 坏形状拒读（不是字符串数组）", parseRuntimeFaceStamp({ ...failed, mcpFailed: [1] }) === null);
+  const drift = diffRuntimeFaces(ok, failed);
+  check("RF13 新增失败被点名", drift.length === 1 && drift[0]!.face === "plugin" && drift[0]!.detail.includes("demo/slow"));
+  check("RF13 恢复也被点名", diffRuntimeFaces(failed, ok)[0]?.detail.includes("office/xlsx") === true);
+  check("RF13 一侧缺席不报（旧日志没记 ≠ 都连上了）", diffRuntimeFaces(buildRuntimeFace(BASE), failed).length === 0);
+  const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
+  const text = formatFaceReport(faceReportFromEvents([faceEvent(failed)], cur), cur);
+  check("RF13 回放报告点名连不上的 MCP", text.includes("MCP：连不上") && text.includes("demo/slow"));
+}
+
+// RF14：内容包注入面
+{
+  const broken = buildRuntimeFace({ ...BASE, contentPackState: "broken" });
+  const empty = buildRuntimeFace({ ...BASE, contentPackState: "ok", contentPacks: [], contentPacksSkipped: [] });
+  check("RF14 账本读不动 ⇒ 不写内容包清单、状态可读回",
+    broken.contentPacks === undefined && broken.contentPackState === "broken" &&
+    JSON.stringify(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(broken)) as unknown)) === JSON.stringify(broken));
+  check("RF14 账本读不动却写清单 ⇒ 写入与读取两侧都拒", (() => {
+    let threw = false;
+    try { buildRuntimeFace({ ...BASE, contentPackState: "broken", contentPacks: [] }); } catch { threw = true; }
+    return threw && parseRuntimeFaceStamp({ ...broken, contentPacks: [] }) === null;
+  })());
+  const injected = buildRuntimeFace({
+    ...BASE, contentPackState: "ok",
+    contentPacks: ["pack.a@1.0.0"],
+    contentPacksSkipped: ["pack.b@0.2.0"],
+  });
+  const drift = diffRuntimeFaces(empty, injected).map((d) => d.detail).join("\n");
+  check("RF14 注入与未注入的包都被点名", drift.includes("pack.a@1.0.0") && drift.includes("pack.b@0.2.0"));
+  check("RF14 账本状态变化被点名（清单都缺席）",
+    diffRuntimeFaces(broken, empty).some((d) => d.detail.includes(contentPackStateLabel("broken"))));
+  const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
+  const text = formatFaceReport(faceReportFromEvents([faceEvent(broken)], cur), cur);
+  check("RF14 回放报告点名内容包账本读不动", text.includes("内容包：账本读不动"));
+}
+
+// RF15：技能路由面（渐进披露的实际交付读数）
+{
+  const full = buildRuntimeFace({ ...BASE, skillsFace: { chars: 1200, dropped: 0, nameOnly: 0 } });
+  const cut = buildRuntimeFace({ ...BASE, skillsFace: { chars: 1536, dropped: 7, nameOnly: 3 } });
+  check("RF15 技能路由面往返可读",
+    JSON.stringify(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(cut)) as unknown)) === JSON.stringify(cut));
+  check("RF15 坏读数拒读（负数 / 缺字段）",
+    parseRuntimeFaceStamp({ ...cut, skillsFace: { chars: -1, dropped: 0, nameOnly: 0 } }) === null &&
+    parseRuntimeFaceStamp({ ...cut, skillsFace: { chars: 1 } }) === null);
+  const drift = diffRuntimeFaces(full, cut);
+  check("RF15 截断变化被点名（丢 7 / 只列名 3）",
+    drift.length === 1 && drift[0]!.detail.includes("丢 7") && drift[0]!.detail.includes("只列名 3"));
+  check("RF15 一侧缺席不报（没记 ≠ 面是空的）", diffRuntimeFaces(buildRuntimeFace(BASE), cut).length === 0);
+  check("RF15 技能路由面不牵连工具/插件/配置指纹",
+    cut.toolFace === buildRuntimeFace(BASE).toolFace && cut.pluginFace === buildRuntimeFace(BASE).pluginFace &&
+    cut.settingsFace === buildRuntimeFace(BASE).settingsFace);
 }
 
 console.log(`\n[runtime-face-check] ${String(checks - failures)}/${String(checks)} 通过`);

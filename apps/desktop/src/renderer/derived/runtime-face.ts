@@ -34,9 +34,19 @@ export interface RuntimeFaceView {
   settingsFace: string | null;
   toolCount: number;
   toolSpecChars: number | null;
+  /** 技能路由面读数；`null` = 没记（旧版本，不是「0 字符」）。 */
+  skillsChars: number | null;
+  skillsDropped: number | null;
+  skillsNameOnly: number | null;
   pluginCount: number;
   /** 插件装载状态；`null` = 这份日志没记（旧版本，不折成正常）。 */
   pluginState: "ok" | "broken" | null;
+  /** 连不上的 MCP server；`null` = 没记（旧版本，不是「都连上了」）。 */
+  mcpFailed: string[] | null;
+  /** 内容包账本状态；`null` = 没记。 */
+  contentPackState: "ok" | "broken" | null;
+  /** 没注入的内容包；`null` = 没记。 */
+  contentPacksSkipped: string[] | null;
   /** 模块包数；`null` = 这份日志没记模块包面（旧版本，不是 0）。 */
   bundleCount: number | null;
   bundleFace: string | null;
@@ -94,8 +104,14 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
       settingsFace: null,
       toolCount: 0,
       toolSpecChars: null,
+      skillsChars: null,
+      skillsDropped: null,
+      skillsNameOnly: null,
       pluginCount: 0,
       pluginState: null,
+      mcpFailed: null,
+      contentPackState: null,
+      contentPacksSkipped: null,
       bundleCount: null,
       bundleFace: null,
       bundleState: null,
@@ -126,8 +142,14 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
     toolCount: face.toolNames.length,
     // 缺席 = 这个版本没记（不是 0）：老日志不该被读成「工具面 0 字符」。
     toolSpecChars: face.toolSpecChars ?? null,
+    skillsChars: face.skillsFace?.chars ?? null,
+    skillsDropped: face.skillsFace?.dropped ?? null,
+    skillsNameOnly: face.skillsFace?.nameOnly ?? null,
     pluginCount: face.plugins.length,
     pluginState: face.pluginState ?? null,
+    mcpFailed: face.mcpFailed ?? null,
+    contentPackState: face.contentPackState ?? null,
+    contentPacksSkipped: face.contentPacksSkipped ?? null,
     bundleCount: face.bundles === undefined ? null : face.bundles.length,
     bundleFace: face.bundleFace ?? null,
     bundleState: face.bundleState ?? null,

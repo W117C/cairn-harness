@@ -37,6 +37,12 @@ export type FaceReport =
       bundleBroken: boolean;
       /** 盘上有但没进面的模块包（拒载/失败）。空数组 = 没记或都进面了。 */
       bundleSkipped: string[];
+      /** 本轮连不上的 MCP server（只记名字）。空数组 = 都连上了。 */
+      mcpFailed: string[];
+      /** 内容包账本读不动（本轮跳过注入）。 */
+      contentPackBroken: boolean;
+      /** 盘上有、但没注入的内容包。 */
+      contentPacksSkipped: string[];
     };
 
 /** 对比「日志里最后一次记的面」与「当前面」。 */
@@ -72,6 +78,9 @@ export function faceReportFromEvents(
     pluginBroken: logged.face.pluginState === "broken",
     bundleBroken: logged.face.bundleState === "broken",
     bundleSkipped: logged.face.bundleSkipped ?? [],
+    mcpFailed: logged.face.mcpFailed ?? [],
+    contentPackBroken: logged.face.contentPackState === "broken",
+    contentPacksSkipped: logged.face.contentPacksSkipped ?? [],
   };
 }
 
@@ -110,9 +119,17 @@ export function formatFaceReport(r: FaceReport, current: CurrentFaceForReplay): 
     : r.kind === "ok" && r.bundleSkipped.length > 0
       ? "  模块包面：盘上有但没进模型面 —— " + r.bundleSkipped.join("、")
       : null;
+  const mcpLine = r.kind === "ok" && r.mcpFailed.length > 0
+    ? "  MCP：连不上 —— " + r.mcpFailed.join("、") + "（这批工具不在本轮模型面里）"
+    : null;
+  const contentPackLine = r.kind === "ok" && r.contentPackBroken
+    ? "  内容包：账本读不动（本轮跳过注入）——系统提示词少一块，不是「没有内容包」"
+    : r.kind === "ok" && r.contentPacksSkipped.length > 0
+      ? "  内容包：盘上有但没注入 —— " + r.contentPacksSkipped.join("、")
+      : null;
   const tail = "（对照：应用 " + current.appVersion + " · 协议 " + String(current.protocolVersion) +
     (current.settings === undefined ? " · 配置面未对照" : " · 配置面已对照") + "）";
-  const notes = [profile, pluginLine, bundleLine].filter((x): x is string => x !== null);
+  const notes = [profile, pluginLine, bundleLine, mcpLine, contentPackLine].filter((x): x is string => x !== null);
   const noteBlock = notes.length === 0 ? "" : "\n" + notes.join("\n");
   if (r.drifts.length === 0) return head + "：与当前一致" + noteBlock + "\n" + tail;
   return head + "：**与当前不一致**（只报差异，不判好坏）\n" +

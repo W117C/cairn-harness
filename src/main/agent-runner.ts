@@ -74,7 +74,7 @@ import { extractTaskPaths } from "../agent/evolve/task-context";
 import { registeredBrowserAgentTools, BROWSER_AGENT_SPECS } from "../agent/browser-agent";
 // 运行面装载：当前 active 的 content-pack（prompt.md / system.md）拼进同一段 system prompt。
 // 工作区没有 modules/ 或没有 active 内容包 ⇒ 空串，系统提示词逐字节不变。
-import { activeContentPackNote } from "./evolution/activation-host";
+import { activeContentPackSurface, type ContentPackSurface } from "./evolution/activation-host";
 // 落流前的文本扫描表（`goal_stopped.reason` 已在表上）：异常原文是外部文本，而这条写入点不经
 // loop 那份 redactEventForLog，扫它就得取这张现成的表，不在这里再抄一遍「哪个字段该擦」。
 import {
@@ -1565,7 +1565,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // #73 第二半（A 类）：把这一轮的任务文本递进去 ⇒ 超预算时先按相关性排，而不是按发现序整条丢。
     //  从前这里调了两次 `routingList()`（同一份清单算两遍，且第二遍的返回值可能与第一遍不同——
     //  清单本身是纯的，但"算两遍"是白付的钱），现在只算一次。
-    const skillsRoutingText = rt ? rt.routingList(promptText).text : "";
+    const skillsRoutingResult = rt ? rt.routingList(promptText) : null;
+    const skillsRoutingText = skillsRoutingResult?.text ?? "";
     const skillsRouting = skillsRoutingText !== "" ? skillsRoutingText : null;
     // 主轮与沉淀轮共用同一份插件注入面：skillsRouting 含用户级/插件角色路由行，只给主轮传
     // `plugins` 会让沉淀轮的 system 前缀分叉（前缀缓存失效）。定义一次、三处 spread。
@@ -1697,8 +1698,12 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     }
     // 运行面装载：active content-pack 的提示词正文，并入同一段演进注记。装载失败出声但保持空串——
     // 与上面策略补丁同一条「零包 = 零行为」回归面；这里不把「读不到」静默成「没有包」。
+    // 状态面单独留一份给运行时面：盘上有包却没注入（账本坏了/摘要不符/超帽）时，系统提示词
+    // 会静默少一块，而「这一轮按哪张面跑」必须看得见。
+    let contentPackSurface: ContentPackSurface = { state: "ok", note: "", injected: [], skipped: [] };
     try {
-      evolutionNote += await activeContentPackNote(opts.workspace);
+      contentPackSurface = await activeContentPackSurface(opts.workspace);
+      evolutionNote += contentPackSurface.note;
     } catch (err) {
       console.warn("[evolution-pack] 装载失败（不影响主流程）: " + (err instanceof Error ? err.message : String(err)));
     }
@@ -1812,10 +1817,19 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           ...(rt?.manifest.plugins ?? []).map((p) => ({ name: p.name, fingerprint: p.fingerprint?.fp ?? null })),
           ...(rt?.manifest.looseSkills ?? []).map((s) => ({ name: s.name, fingerprint: s.fingerprint?.fp ?? null })),
         ];
+        /** MCP 连不上的 server：插件装载成功但工具面缺一块，必须点名（只记 key，不记错误文本——
+         *  错误里常带 URL/header/密钥片段）。恒传数组：空数组＝「都连上了」，与「没记」分得开。 */
+        const mcpFailed = (rt?.mcp.statuses() ?? [])
+          .filter((s) => s.state === "failed")
+          .map((s) => s.plugin + "/" + s.server);
         const faceFile = buildRuntimeFaceFile(opts.sessionId, {
           toolNames: visibleToolNames(),
           plugins,
           pluginState,
+          mcpFailed,
+          contentPackState: contentPackSurface.state,
+          ...(contentPackSurface.state === "ok" ? { contentPacks: contentPackSurface.injected } : {}),
+          ...(contentPackSurface.skipped.length > 0 ? { contentPacksSkipped: contentPackSurface.skipped } : {}),
           // 模块包面：只记**本轮真的进了模型面**的包（被权限拒载/被档位摘掉的都不算模型可见）；
           // 指纹来自已安装目录的内容快照，内容换了即便工具名没变，指纹也会变。
           // 账本读不动 ⇒ 记 `bundleState: "broken"` 且**不写清单**：写空数组会把「不知道有几个包」
@@ -1876,6 +1890,18 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               ? initialFace.tools.filter((s) => QUALITY_MINIMAL_TOOLS.includes(s.function.name as ToolName))
               : initialFace.tools,
           ).length,
+          // 技能路由面：模型这一轮实际看到多少字符、被降级/丢掉几条。
+          // 清单为空（零技能）时 `rt.routingList()` 仍返回 `{text:"",dropped:0,nameOnly:0}` ⇒ 记全零，
+          // 与「没记」靠字段是否存在区分。
+          ...(skillsRoutingResult !== null
+            ? {
+                skillsFace: {
+                  chars: skillsRoutingText.length,
+                  dropped: skillsRoutingResult.dropped,
+                  nameOnly: skillsRoutingResult.nameOnly,
+                },
+              }
+            : {}),
           kernelReason: kernelDecision.reason,
         }, Date.now());
         runtimeFace = faceFile.face;

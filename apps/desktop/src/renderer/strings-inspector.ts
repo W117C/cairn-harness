@@ -1,0 +1,66 @@
+// 检查器「内核」页的文案表（2026-12-17 从 `strings.ts` 拆出）。
+//
+// 为什么拆：`strings.ts` 已贴 1200 行帽（I4），而内核页的读数行还会随「面说 vs 行为」的
+// 审计继续增加。与 `strings-evolve` 同一刀：**整段搬走、不拆句**，`STR.inspector` 仍由
+// `strings.ts` 并入，调用点一个字不改。
+//
+// 纪律不变：用户可见文案一律从这里取；值非空、带占位符的键由 `strings.test.ts` 统一判。
+export const INSPECTOR_STR = {
+  kernelTab: "内核",
+  kernelTitle: "这一轮的内核档位",
+  kernelFace: "本轮能力面",
+  kernelProfile: "档位",
+  kernelReason: "选档依据",
+  kernelReasonValues: {
+    explicit: "你显式指定的档位",
+    quality: "质量模式固定用深度档",
+    "auto:read-only-question": "只读问答，自动选精简档",
+    "auto:long-task": "任务描述较长，自动选深度档",
+    "auto:deep-hint": "出现多阶段/重构类动词，自动选深度档",
+    "auto:default": "普通任务，自动选标准档",
+  } as Readonly<Record<string, string>>,
+  kernelSteps: "步数上限",
+  kernelThinking: "思考档",
+  /** 运行时面里的思考档：质量档逐请求变（规划/返修高、执行低），不是一个静态档。 */
+  kernelThinkingValues: { off: "关闭", low: "低", medium: "中", high: "高", xhigh: "极高", staged: "分阶段（规划/返修高、执行低）" } as Readonly<Record<string, string>>,
+  kernelVerifyRepair: "验证返修",
+  kernelDeliveryRepair: "交付返修",
+  kernelQuality: "质量模式",
+  kernelPlanRequired: "方案门（未批准禁写）",
+  kernelCustomInstructions: "全局指令",
+  kernelCustomInstructionsChars: "{n} 字",
+  kernelCompaction: "压缩时机",
+  kernelTools: "可用工具",
+  kernelToolCount: "{n} 把",
+  kernelToolChars: "工具说明字符数",
+  kernelSkillsFace: "技能路由",
+  kernelSkillsFaceValue: "{chars} 字符 · 丢 {dropped} 条 · 只列名 {nameOnly} 条",
+  kernelPlugins: "插件",
+  kernelPluginState: "插件装载",
+  /** 装载失败时空清单是「降级」而不是「本来没有插件」——两件事必须分开显示。 */
+  kernelPluginStateValues: { ok: "正常", broken: "装载失败（本轮零插件降级）" } as Readonly<Record<string, string>>,
+  kernelMcpFailed: "连不上的 MCP",
+  kernelMcpFailedDetail: "查看连不上的 MCP server",
+  kernelContentPacks: "内容包注入",
+  kernelContentPackStateValues: { ok: "正常", broken: "账本读不动（本轮跳过注入）" } as Readonly<Record<string, string>>,
+  kernelContentPacksSkippedDetail: "查看没注入的内容包",
+  kernelBundles: "模块包",
+  kernelBundleCount: "{n} 个",
+  kernelBundleState: "模块包账本",
+  kernelBundleStateValues: { ok: "正常", broken: "读不动（本轮跳过装载）" } as Readonly<Record<string, string>>,
+  kernelBundleSkipped: "未进面的模块包",
+  kernelBundleSkippedDetail: "查看未进面的模块包",
+  kernelBundlesDetail: "查看模块包清单",
+  kernelProvider: "Provider",
+  kernelModel: "模型",
+  kernelApp: "应用版本",
+  kernelProtocol: "记录协议",
+  kernelEvent: "记录行号",
+  kernelOn: "开",
+  kernelOff: "关",
+  kernelUnrecorded: "未记录",
+  kernelAbsent: "这条会话没有记运行时面（旧日志，或那次 run 没有会话 id）——无法判断当时按哪张面跑。",
+  kernelBad: "第 {n} 行的运行时面印章读不动（{detail}）——无法判断当时的工具/插件/配置面。",
+  kernelToolsDetail: "查看全部 {n} 个工具名",
+  kernelPluginsDetail: "查看插件清单",
+} as const;

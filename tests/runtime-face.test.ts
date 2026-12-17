@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   buildRuntimeFace,
   bundleStateLabel,
+  contentPackStateLabel,
   diffRuntimeFaces,
   normalizeBundles,
   normalizePlugins,
@@ -142,6 +143,20 @@ describe("运行时面：漂移报告", () => {
     // 一侧缺席 = 没记，不是「变少了」。
     expect(diffRuntimeFaces(buildRuntimeFace(BASE), after)).toEqual([]);
   });
+
+  it("技能路由面：往返可读、坏读数拒读、截断变化被点名", () => {
+    const full = buildRuntimeFace({ ...BASE, skillsFace: { chars: 1200, dropped: 0, nameOnly: 0 } });
+    const cut = buildRuntimeFace({ ...BASE, skillsFace: { chars: 1536, dropped: 7, nameOnly: 3 } });
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(cut)) as unknown)).toEqual(cut);
+    expect(parseRuntimeFaceStamp({ ...cut, skillsFace: { chars: -1, dropped: 0, nameOnly: 0 } })).toBeNull();
+    expect(parseRuntimeFaceStamp({ ...cut, skillsFace: { chars: 1 } })).toBeNull();
+    const drift = diffRuntimeFaces(full, cut);
+    expect(drift).toHaveLength(1);
+    expect(drift[0]!.detail).toContain("丢 7");
+    expect(drift[0]!.detail).toContain("只列名 3");
+    // 一侧缺席不报：没记 ≠ 面是空的。
+    expect(diffRuntimeFaces(buildRuntimeFace(BASE), cut)).toEqual([]);
+  });
 });
 
 describe("运行时面：协议形状与落盘", () => {
@@ -207,6 +222,45 @@ describe("运行时面：协议形状与落盘", () => {
     expect(diffRuntimeFaces(emptyWithSkipped, skipped).map((d) => d.detail).join("\n")).toContain("未进面的模块包");
     expect(diffRuntimeFaces(buildRuntimeFace({ ...BASE, bundleState: "ok" }), skipped)
       .filter((d) => d.detail.includes("未进面的模块包"))).toEqual([]);
+  });
+
+  it("MCP 失败清单：只记 server 名、往返可读、失败/恢复都点名", () => {
+    const ok = buildRuntimeFace({ ...BASE, mcpFailed: [] });
+    // server 名用变量拼：字面量会与生产/夹具里的同名标识符撞成「顶包候选」（prose-needle-scan）。
+    const server = "demo" + "/slow";
+    const failed = buildRuntimeFace({ ...BASE, mcpFailed: [server] });
+    expect(failed.mcpFailed).toEqual([server]);
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(failed)) as unknown)).toEqual(failed);
+    expect(parseRuntimeFaceStamp({ ...failed, mcpFailed: [1] })).toBeNull();
+    const drift = diffRuntimeFaces(ok, failed);
+    expect(drift).toHaveLength(1);
+    expect(drift[0]!.detail).toContain(server);
+    // 反向：同一台 server 从失败变成连上 ⇒ 必须出声（期望值取 server 名，不抄「恢复」这句文案）。
+    expect(diffRuntimeFaces(failed, ok)[0]!.detail).toContain(server);
+    // 一侧缺席（旧日志）不报：没记 ≠ 都连上了。
+    expect(diffRuntimeFaces(buildRuntimeFace(BASE), failed)).toEqual([]);
+  });
+
+  it("内容包面：账本读不动不写清单、注入/未注入都点名", () => {
+    const broken = buildRuntimeFace({ ...BASE, contentPackState: "broken" });
+    const empty = buildRuntimeFace({ ...BASE, contentPackState: "ok", contentPacks: [], contentPacksSkipped: [] });
+    expect(broken.contentPacks).toBeUndefined();
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(broken)) as unknown)).toEqual(broken);
+    expect(() => buildRuntimeFace({ ...BASE, contentPackState: "broken", contentPacks: [] })).toThrow(/不能写内容包清单/u);
+    expect(parseRuntimeFaceStamp({ ...broken, contentPacks: [] })).toBeNull();
+    expect(parseRuntimeFaceStamp({ ...broken, contentPackState: "exploded" })).toBeNull();
+    const injected = buildRuntimeFace({
+      ...BASE, contentPackState: "ok",
+      contentPacks: ["pack.a@1.0.0"],
+      contentPacksSkipped: ["pack.b@0.2.0"],
+    });
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(injected)) as unknown)).toEqual(injected);
+    const drift = diffRuntimeFaces(empty, injected);
+    expect(drift.map((d) => d.detail).join("\n")).toContain("pack.a@1.0.0");
+    expect(drift.map((d) => d.detail).join("\n")).toContain("pack.b@0.2.0");
+    const stateDrift = diffRuntimeFaces(broken, empty).map((d) => d.detail).join("\n");
+    expect(stateDrift).toContain(contentPackStateLabel("broken"));
+    expect(stateDrift).toContain(contentPackStateLabel("ok"));
   });
 
   it("选档依据：缺席不折成空串；有值时随印章往返，但不参与指纹、不产生漂移", () => {

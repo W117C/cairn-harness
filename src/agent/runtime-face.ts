@@ -38,6 +38,19 @@ export interface RuntimeFaceInput {
    *  `broken` = 装载过程抛错、本轮零插件降级——此时 `plugins: []` 说的是「一个都没载进来」，
    *  不是「本来就没有插件」。两者混成同一个空清单，审计就把一次失败读成了正常配置。 */
   pluginState?: "ok" | "broken";
+  /** 本轮 MCP server 的失败清单（`plugin/server`）。**只记名字，不记错误文本**：
+   *  错误里常带 URL / header / 密钥片段，整段抄进日志等于把它复制到每份会话。
+   *  为什么要记：插件装载成功 ≠ 插件面完整——server 连不上时那一批工具根本不在模型面里，
+   *  而 `plugins` 清单与 `pluginState` 都还是正常的。缺席 = 旧调用方没记。 */
+  mcpFailed?: readonly string[];
+  /** 内容包（content-pack）注入面。**缺席 = 旧调用方没记**。
+   *  `broken` = 账本读不动、本轮跳过注入；`skipped` = 盘上有包但没注入（摘要不符/超帽/拒载）。
+   *  它改的是**系统提示词正文**——不记的话，回放会以为两轮看到的是同一段前缀。 */
+  contentPackState?: "ok" | "broken";
+  /** 真正拼进系统提示词的包（`id@version`）。 */
+  contentPacks?: readonly string[];
+  /** 盘上有、本轮没注入的包（`id@version`）。原因文本可能带路径，不进面。 */
+  contentPacksSkipped?: readonly string[];
   /** 影响行为的配置项（只放会影响模型面/权限面的键，不放界面偏好）。 */
   settings: Readonly<Record<string, string | number | boolean | null>>;
   /** 应用版本（`app.getVersion()` / package.json 版本）。 */
@@ -49,6 +62,10 @@ export interface RuntimeFaceInput {
    *  只记字符数不记 token：token 是估算（`estimateTextTokens` 按字重表算），字符数是原始事实，
    *  两者要能分开对账（估算器变了不该让历史读数失真）。 */
   toolSpecChars?: number;
+  /** 技能路由清单（渐进披露）的**实际交付面**。**缺席 = 老调用方没记**。
+   *  它每轮按任务文本排序后进系统提示词；超预算时后面的条目降级成「只列名字」或整条丢掉。
+   *  不记的话回放会以为两轮模型看见的技能清单一样，而「这轮为什么没想起那个技能」恰恰要在这里回答。 */
+  skillsFace?: { chars: number; dropped: number; nameOnly: number };
   /** 内核档位的选档依据（`explicit` / `auto:read-only-question` …）。**可选**：
    *  老调用方不传 = 未记录。它不参与任何指纹，只让人看懂「为什么自动选了这一档」。 */
   kernelReason?: string;
@@ -128,11 +145,21 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
   const plugins = normalizePlugins(input.plugins);
   const bundles = input.bundles !== undefined ? normalizeBundles(input.bundles) : undefined;
   const bundleSkipped = input.bundleSkipped !== undefined ? normalizeBundleSkipped(input.bundleSkipped) : undefined;
+  const mcpFailed = input.mcpFailed !== undefined ? [...new Set(input.mcpFailed)].sort() : undefined;
+  const contentPacks = input.contentPacks !== undefined ? [...new Set(input.contentPacks)].sort() : undefined;
+  const contentPacksSkipped = input.contentPacksSkipped !== undefined
+    ? [...new Set(input.contentPacksSkipped)].sort()
+    : undefined;
   const settings = normalizeSettings(input.settings);
   // 字符数必须是有限非负整数：坏值进指纹会让「同一张面」算出两个身份（同 stableStringify 的纪律）。
   if (input.toolSpecChars !== undefined &&
       (!Number.isInteger(input.toolSpecChars) || input.toolSpecChars < 0)) {
     throw new Error("runtime-face: toolSpecChars 必须是非负整数");
+  }
+  if (input.skillsFace !== undefined) {
+    for (const [k, v] of Object.entries(input.skillsFace)) {
+      if (!Number.isInteger(v) || v < 0) throw new Error("runtime-face: skillsFace." + k + " 必须是非负整数");
+    }
   }
   if (input.kernelReason !== undefined && (typeof input.kernelReason !== "string" || input.kernelReason.length === 0)) {
     throw new Error("runtime-face: kernelReason 必须是非空字符串");
@@ -146,12 +173,22 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
   if (input.bundleState === "broken" && bundles !== undefined) {
     throw new Error("runtime-face: 账本读不动时不能写模块包清单（空数组会说成「一个包都没有」）");
   }
+  if (input.contentPackState !== undefined && input.contentPackState !== "ok" && input.contentPackState !== "broken") {
+    throw new Error("runtime-face: contentPackState 取值域为 ok / broken");
+  }
+  if (input.contentPackState === "broken" && contentPacks !== undefined) {
+    throw new Error("runtime-face: 账本读不动时不能写内容包清单（空数组会说成「一个包都没有」）");
+  }
   return {
     toolFace: stableFingerprint(toolNames),
     toolNames,
     pluginFace: stableFingerprint(plugins),
     plugins,
     ...(input.pluginState !== undefined ? { pluginState: input.pluginState } : {}),
+    ...(mcpFailed !== undefined ? { mcpFailed } : {}),
+    ...(input.contentPackState !== undefined ? { contentPackState: input.contentPackState } : {}),
+    ...(contentPacks !== undefined ? { contentPacks } : {}),
+    ...(contentPacksSkipped !== undefined ? { contentPacksSkipped } : {}),
     ...(bundles !== undefined ? { bundleFace: stableFingerprint(bundles), bundles } : {}),
     ...(input.bundleState !== undefined ? { bundleState: input.bundleState } : {}),
     ...(bundleSkipped !== undefined ? { bundleSkipped } : {}),
@@ -160,6 +197,9 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
     appVersion: input.appVersion,
     protocolVersion: input.protocolVersion,
     ...(input.toolSpecChars !== undefined ? { toolSpecChars: input.toolSpecChars } : {}),
+    ...(input.skillsFace !== undefined
+      ? { skillsFace: { chars: input.skillsFace.chars, dropped: input.skillsFace.dropped, nameOnly: input.skillsFace.nameOnly } }
+      : {}),
     ...(input.kernelReason !== undefined ? { kernelReason: input.kernelReason } : {}),
   };
 }
@@ -212,6 +252,21 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
       detail: "插件装载状态变了：" + pluginStateLabel(logged.pluginState) + "→" + pluginStateLabel(current.pluginState),
     });
   }
+  // MCP 失败清单：同一批插件、同样的清单，连上与否决定模型看不看得见那批工具。
+  if (logged.mcpFailed !== undefined && current.mcpFailed !== undefined) {
+    const before = new Set(logged.mcpFailed);
+    const after = new Set(current.mcpFailed);
+    const added = current.mcpFailed.filter((m) => !before.has(m));
+    const removed = logged.mcpFailed.filter((m) => !after.has(m));
+    if (added.length > 0 || removed.length > 0) {
+      out.push({
+        face: "plugin",
+        detail: "MCP 失败清单变了" +
+          (added.length > 0 ? "；新增失败 " + added.join(", ") : "") +
+          (removed.length > 0 ? "；恢复 " + removed.join(", ") : ""),
+      });
+    }
+  }
   // 模块包面：只在一侧**完全没记**时跳过（没记 ≠ 清空了）。内容指纹变化时同名条目会同时出现在
   // 新增与移除里——那正是「换了实现」的可见形状，不合并成一句模糊的「变了」。
   if (logged.bundleFace !== undefined && current.bundleFace !== undefined &&
@@ -250,6 +305,43 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
       });
     }
   }
+  // 内容包面：它改的是系统提示词正文。账本状态与包清单分开比——`broken` 时清单缺席。
+  if (logged.contentPackState !== undefined && current.contentPackState !== undefined &&
+      logged.contentPackState !== current.contentPackState) {
+    out.push({
+      face: "settings",
+      detail: "内容包账本状态变了：" + contentPackStateLabel(logged.contentPackState) +
+        "→" + contentPackStateLabel(current.contentPackState),
+    });
+  }
+  if (logged.contentPacks !== undefined && current.contentPacks !== undefined) {
+    const before = new Set(logged.contentPacks);
+    const after = new Set(current.contentPacks);
+    const added = current.contentPacks.filter((c) => !before.has(c));
+    const removed = logged.contentPacks.filter((c) => !after.has(c));
+    if (added.length > 0 || removed.length > 0) {
+      out.push({
+        face: "settings",
+        detail: "注入的内容包变了" +
+          (added.length > 0 ? "；新增 " + added.join(", ") : "") +
+          (removed.length > 0 ? "；移除 " + removed.join(", ") : ""),
+      });
+    }
+  }
+  if (logged.contentPacksSkipped !== undefined && current.contentPacksSkipped !== undefined) {
+    const before = new Set(logged.contentPacksSkipped);
+    const after = new Set(current.contentPacksSkipped);
+    const added = current.contentPacksSkipped.filter((c) => !before.has(c));
+    const removed = logged.contentPacksSkipped.filter((c) => !after.has(c));
+    if (added.length > 0 || removed.length > 0) {
+      out.push({
+        face: "settings",
+        detail: "没注入的内容包变了" +
+          (added.length > 0 ? "；新增 " + added.join(", ") : "") +
+          (removed.length > 0 ? "；恢复 " + removed.join(", ") : ""),
+      });
+    }
+  }
   if (logged.settingsFace !== current.settingsFace) {
     const keys = [...new Set([...Object.keys(logged.settings), ...Object.keys(current.settings)])].sort();
     const changed = keys.filter((k) => logged.settings[k] !== current.settings[k]);
@@ -275,6 +367,19 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
         "（" + (delta > 0 ? "+" : "") + String(delta) + "）",
     });
   }
+  // 技能路由面：成本读数（chars）与截断读数（dropped/nameOnly）都只报变化，不单独成一面。
+  if (logged.skillsFace !== undefined && current.skillsFace !== undefined) {
+    const before = logged.skillsFace;
+    const after = current.skillsFace;
+    if (before.chars !== after.chars || before.dropped !== after.dropped || before.nameOnly !== after.nameOnly) {
+      out.push({
+        face: "settings",
+        detail: "技能路由面变了：" + String(before.chars) + " 字符（丢 " + String(before.dropped) +
+          " / 只列名 " + String(before.nameOnly) + "）→ " + String(after.chars) + " 字符（丢 " +
+          String(after.dropped) + " / 只列名 " + String(after.nameOnly) + "）",
+      });
+    }
+  }
   return out;
 }
 
@@ -287,4 +392,9 @@ export function pluginStateLabel(state: "ok" | "broken"): string {
 /** 账本状态的人读标签（导出理由同 `pluginStateLabel`）。 */
 export function bundleStateLabel(state: "ok" | "broken"): string {
   return state === "broken" ? "账本读不动（本轮跳过装载）" : "正常";
+}
+
+/** 内容包账本状态的人读标签（导出理由同 `pluginStateLabel`）。 */
+export function contentPackStateLabel(state: "ok" | "broken"): string {
+  return state === "broken" ? "账本读不动（本轮跳过注入）" : "正常";
 }

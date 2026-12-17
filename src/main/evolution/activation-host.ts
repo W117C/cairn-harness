@@ -83,13 +83,23 @@ export async function openEvolutionRegistry(
   return { kind: "ok", registry, index };
 }
 
+/** 内容包注入的**状态面**：账本读不动、或盘上有包却没注入，都必须能被运行时面看见。
+ *  `injected` 是真正拼进系统提示词的那些包（`id@version`）；`skipped` 是盘上有、但本轮没注入的
+ *  （拒载/摘要不符/超帽），只记名字——原因文本可能带路径，进面只留 `id@version`。 */
+export interface ContentPackSurface {
+  state: "ok" | "broken";
+  note: string;
+  injected: string[];
+  skipped: string[];
+}
+
 /** 当前 active content-pack 的提示词正文。零包 / 无提示词文件 / 全部超帽 ⇒ 空串（系统提示词逐字节不变）。 */
-export async function activeContentPackNote(
+export async function activeContentPackSurface(
   workspace: string,
   opts: { extraGates?: Iterable<string> } = {},
-): Promise<string> {
+): Promise<ContentPackSurface> {
   const opened = await openEvolutionRegistry(workspace, opts.extraGates ?? []);
-  if (opened.kind === "absent") return "";
+  if (opened.kind === "absent") return { state: "ok", note: "", injected: [], skipped: [] };
   if (opened.kind === "broken") {
     // 坏档 ⇒ **本链**降级：跳过注入并出声。
     // 「读不到」不许折成「没有包」（那把一件事实说成另一件）；出声必须说清是哪一种。
@@ -97,16 +107,18 @@ export async function activeContentPackNote(
       "[evolution-pack] 账本读不动（" + opened.detail + "）——本链跳过注入"
         + "（不是没有包：盘上可能装着包，是这本账读不动；先修账，注入会自动回来）",
     );
-    return "";
+    return { state: "broken", note: "", injected: [], skipped: [] };
   }
   const { registry, index } = opened;
   const ids = Object.entries(index.bundles)
     .filter(([, entry]) => entry.kind === "content-pack" && entry.active !== undefined)
     .map(([id]) => id)
     .sort();
-  if (ids.length === 0) return "";
+  if (ids.length === 0) return { state: "ok", note: "", injected: [], skipped: [] };
   const loader = new RuntimeLoader(registry);
   const chunks: string[] = [];
+  const injected: string[] = [];
+  const skipped: string[] = [];
   let total = 0;
   for (const id of ids) {
     if (chunks.length >= MAX_PACKS) break;
@@ -115,9 +127,11 @@ export async function activeContentPackNote(
       loaded = await loader.load(id);
     } catch (err) {
       console.warn("[evolution-pack] " + id + " 装载失败，跳过（不等于没有这个包）: " + (err instanceof Error ? err.message : String(err)));
+      skipped.push(id);
       continue;
     }
-    if (loaded.kind !== "content-pack") continue;
+    if (loaded.kind !== "content-pack") continue; // 账本里写了 kind=tool 却落在 content 那支：不是包面的事
+    const face = id + "@" + loaded.version;
     let record;
     try {
       record = await readCandidateRecord(workspace, id, loaded.version);
@@ -126,10 +140,12 @@ export async function activeContentPackNote(
         "[evolution-pack] " + id + "@" + loaded.version + " 的候选档案读不了，拒绝注入: "
           + (err instanceof Error ? err.message : String(err)),
       );
+      skipped.push(face);
       continue;
     }
     if (record === null) {
       console.warn("[evolution-pack] " + id + "@" + loaded.version + " 没有候选档案，拒绝注入（无法核验内容摘要）");
+      skipped.push(face);
       continue;
     }
     const diskDigest = digestFiles(Object.fromEntries(loaded.files.map((file) => [file.rel, file.text])));
@@ -138,6 +154,7 @@ export async function activeContentPackNote(
         "[evolution-pack] " + id + "@" + loaded.version + " 内容摘要不符（档案 " + record.contentDigest
           + " / 盘上 " + diskDigest + "），拒绝注入",
       );
+      skipped.push(face);
       continue;
     }
     const bodies = loaded.files
@@ -151,12 +168,22 @@ export async function activeContentPackNote(
         "[evolution-pack] " + id + "@" + loaded.version + " 的提示词越过帽（单包 " + String(MAX_PACK_BYTES)
           + " / 总量 " + String(MAX_TOTAL_BYTES) + " 字节），跳过",
       );
+      skipped.push(face);
       continue;
     }
     total += bytes;
     chunks.push("\n\n[evolution-pack] " + id + "@" + loaded.version + "\n" + body);
+    injected.push(face);
   }
-  return chunks.join("");
+  return { state: "ok", note: chunks.join(""), injected, skipped };
+}
+
+/** 旧调用方（判卷/诊断）只关心正文：保持原签名，内部走同一个实现。 */
+export async function activeContentPackNote(
+  workspace: string,
+  opts: { extraGates?: Iterable<string> } = {},
+): Promise<string> {
+  return (await activeContentPackSurface(workspace, opts)).note;
 }
 
 async function hasOpenCanaryRecords(workspace: string): Promise<boolean> {

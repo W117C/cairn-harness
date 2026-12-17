@@ -262,6 +262,7 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     appVersion: "0.2.0",
     protocolVersion: 90,
     toolSpecChars: 4321,
+    skillsFace: { chars: 1200, dropped: 2, nameOnly: 1 },
     kernelReason: "auto:deep-hint",
   };
   const withFace = [
@@ -280,6 +281,8 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     expect(html).toContain("高");
     expect(html).toContain("2 把");
     expect(html).toContain("4321");
+    expect(html).toContain(">技能路由<");
+    expect(html).toContain("1200 字符 · 丢 2 条 · 只列名 1 条");
     expect(html).toContain("deepseek-chat");
     expect(html).toContain(">质量模式<");
     expect(html).toContain(">方案门（未批准禁写）<");
@@ -321,6 +324,38 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     expect(html).toContain("读不动（本轮跳过装载）");
     expect(html).toContain("查看未进面的模块包");
     expect(html).toContain("bundle.tool.sum@1.0.0:refused");
+  });
+
+  it("MCP 连不上 ⇒ 显示条数并可展开看 server 名", () => {
+    const withMcp = {
+      ...face,
+      mcpFailed: ["office/xlsx", "demo/slow"],
+    };
+    const eventsMcp = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: withMcp, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={eventsMcp} initialTab="kernel" />);
+    expect(html).toContain(">连不上的 MCP<");
+    expect(html).toContain("查看连不上的 MCP server");
+    expect(html).toContain("office/xlsx");
+  });
+
+  it("内容包账本读不动 ⇒ 显式说「跳过注入」；没注入的包可展开", () => {
+    const broken = {
+      ...face,
+      contentPackState: "broken",
+      contentPacksSkipped: ["pack.style@1.0.0"],
+    };
+    const eventsBroken = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: broken, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={eventsBroken} initialTab="kernel" />);
+    expect(html).toContain(">内容包注入<");
+    expect(html).toContain("账本读不动（本轮跳过注入）");
+    expect(html).toContain("查看没注入的内容包");
+    expect(html).toContain("pack.style@1.0.0");
   });
 
   it("没有面 ⇒ 不摆内核 Tab（无数据不占位）；旧会话不显示假 0", () => {

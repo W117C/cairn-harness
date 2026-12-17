@@ -464,10 +464,30 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         <div className="isp-section-title">{STR.inspector.kernelFace}</div>
         {row(STR.inspector.kernelTools, STR.inspector.kernelToolCount.replace("{n}", String(v.toolCount)))}
         {row(STR.inspector.kernelToolChars, v.toolSpecChars === null ? null : String(v.toolSpecChars))}
+        {row(STR.inspector.kernelSkillsFace,
+          v.skillsChars === null ? null : STR.inspector.kernelSkillsFaceValue
+            .replace("{chars}", String(v.skillsChars))
+            .replace("{dropped}", String(v.skillsDropped ?? 0))
+            .replace("{nameOnly}", String(v.skillsNameOnly ?? 0)))}
         {row(STR.inspector.kernelPlugins, String(v.pluginCount))}
         {row(STR.inspector.kernelPluginState, v.pluginState === null ? null : (STR.inspector.kernelPluginStateValues[v.pluginState] ?? v.pluginState))}
+        {row(STR.inspector.kernelMcpFailed, v.mcpFailed === null ? null : String(v.mcpFailed.length))}
+        {v.mcpFailed !== null && v.mcpFailed.length > 0 && (
+          <details className="isp-more">
+            <summary>{STR.inspector.kernelMcpFailedDetail}</summary>
+            <div className="isp-names">{v.mcpFailed.join(" · ")}</div>
+          </details>
+        )}
         {row(STR.inspector.kernelBundles, v.bundleCount === null ? null : STR.inspector.kernelBundleCount.replace("{n}", String(v.bundleCount)))}
         {row(STR.inspector.kernelBundleState, v.bundleState === null ? null : (STR.inspector.kernelBundleStateValues[v.bundleState] ?? v.bundleState))}
+        {row(STR.inspector.kernelContentPacks,
+          v.contentPackState === null ? null : (STR.inspector.kernelContentPackStateValues[v.contentPackState] ?? v.contentPackState))}
+        {v.contentPacksSkipped !== null && v.contentPacksSkipped.length > 0 && (
+          <details className="isp-more">
+            <summary>{STR.inspector.kernelContentPacksSkippedDetail}</summary>
+            <div className="isp-names">{v.contentPacksSkipped.join(" · ")}</div>
+          </details>
+        )}
         {v.bundleSkipped !== null && v.bundleSkipped.length > 0 && (
           <details className="isp-more">
             <summary>{STR.inspector.kernelBundleSkippedDetail}</summary>

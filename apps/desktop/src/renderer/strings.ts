@@ -4,6 +4,7 @@
 // 2026-11-07 设置面整批收编后本表超行数帽（I4=1200）⇒ 进化分区文案独立成表
 // ./strings-evolve（EVOLVE_STR），此处并入；设置面其余各段仍在本表。
 import { EVOLVE_STR } from "./strings-evolve";
+import { INSPECTOR_STR } from "./strings-inspector";
 export const STR = {
   sessionLoad: {
     loading: "正在读取会话…",
@@ -682,59 +683,8 @@ export const STR = {
     lowSample: "样本不足，不绘制趋势图",
     drawerClose: "关闭详情",
   },
-  // 2026-12-17 检查器「内核」页：运行时面印章的只读读数。
-  inspector: {
-    kernelTab: "内核",
-    kernelTitle: "这一轮的内核档位",
-    kernelFace: "本轮能力面",
-    kernelProfile: "档位",
-    kernelReason: "选档依据",
-    kernelReasonValues: {
-      explicit: "你显式指定的档位",
-      quality: "质量模式固定用深度档",
-      "auto:read-only-question": "只读问答，自动选精简档",
-      "auto:long-task": "任务描述较长，自动选深度档",
-      "auto:deep-hint": "出现多阶段/重构类动词，自动选深度档",
-      "auto:default": "普通任务，自动选标准档",
-    } as Readonly<Record<string, string>>,
-    kernelSteps: "步数上限",
-    kernelThinking: "思考档",
-    /** 运行时面里的思考档：质量档逐请求变（规划/返修高、执行低），不是一个静态档。 */
-    kernelThinkingValues: { off: "关闭", low: "低", medium: "中", high: "高", xhigh: "极高", staged: "分阶段（规划/返修高、执行低）" } as Readonly<Record<string, string>>,
-    kernelVerifyRepair: "验证返修",
-    kernelDeliveryRepair: "交付返修",
-    kernelQuality: "质量模式",
-    kernelPlanRequired: "方案门（未批准禁写）",
-    kernelCustomInstructions: "全局指令",
-    kernelCustomInstructionsChars: "{n} 字",
-    kernelCompaction: "压缩时机",
-    kernelTools: "可用工具",
-    kernelToolCount: "{n} 把",
-    kernelToolChars: "工具说明字符数",
-    kernelPlugins: "插件",
-    kernelPluginState: "插件装载",
-    /** 装载失败时空清单是「降级」而不是「本来没有插件」——两件事必须分开显示。 */
-    kernelPluginStateValues: { ok: "正常", broken: "装载失败（本轮零插件降级）" } as Readonly<Record<string, string>>,
-    kernelBundles: "模块包",
-    kernelBundleCount: "{n} 个",
-    kernelBundleState: "模块包账本",
-    kernelBundleStateValues: { ok: "正常", broken: "读不动（本轮跳过装载）" } as Readonly<Record<string, string>>,
-    kernelBundleSkipped: "未进面的模块包",
-    kernelBundleSkippedDetail: "查看未进面的模块包",
-    kernelBundlesDetail: "查看模块包清单",
-    kernelProvider: "Provider",
-    kernelModel: "模型",
-    kernelApp: "应用版本",
-    kernelProtocol: "记录协议",
-    kernelEvent: "记录行号",
-    kernelOn: "开",
-    kernelOff: "关",
-    kernelUnrecorded: "未记录",
-    kernelAbsent: "这条会话没有记运行时面（旧日志，或那次 run 没有会话 id）——无法判断当时按哪张面跑。",
-    kernelBad: "第 {n} 行的运行时面印章读不动（{detail}）——无法判断当时的工具/插件/配置面。",
-    kernelToolsDetail: "查看全部 {n} 个工具名",
-    kernelPluginsDetail: "查看插件清单",
-  },
+  // 2026-12-17 检查器「内核」页文案（2026-12-17 拆到 ./strings-inspector：本表已贴 1200 行帽）。
+  inspector: INSPECTOR_STR,
   // 2026-10-18 关于段：更新源此前只能改 settings.json，界面上是死胡同（永远显示「未配置」）。
   update: {
     manifestLabel: "更新源地址",

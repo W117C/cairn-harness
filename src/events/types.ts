@@ -263,6 +263,14 @@ export interface RuntimeFaceStamp {
    *  `broken` = 装载抛错、本轮零插件降级；此时 `plugins: []` 是「一个都没载进来」，
    *  不是「本来就没有插件」。 */
   pluginState?: "ok" | "broken";
+  /** 本轮连不上的 MCP server（`plugin/server`，只记名字）。**缺席 = 这个版本没记**。 */
+  mcpFailed?: string[];
+  /** 内容包账本状态。**缺席 = 这个版本没记**；`broken` = 账本读不动、本轮跳过注入。 */
+  contentPackState?: "ok" | "broken";
+  /** 真正拼进系统提示词的包（`id@version`）。**缺席 = 没记**。 */
+  contentPacks?: string[];
+  /** 盘上有、本轮没注入的包（`id@version`）。**缺席 = 没记**。 */
+  contentPacksSkipped?: string[];
   /** 模块包面指纹。**缺席 = 这个版本没记**（不等于「没有模块包」）。 */
   bundleFace?: string;
   /** 模块包清单（`bundle.<id>@指纹前 16 位`，按名字排序）。**缺席 = 这个版本没记**。 */
@@ -278,6 +286,8 @@ export interface RuntimeFaceStamp {
   protocolVersion: number;
   /** 工具面（模型可见规格）字符数。**缺席 = 这个版本没记**（不等于 0）。 */
   toolSpecChars?: number;
+  /** 技能路由面的实际交付读数（字符数 + 被丢/只列名的条数）。**缺席 = 这个版本没记**。 */
+  skillsFace?: { chars: number; dropped: number; nameOnly: number };
   /** 内核档位的选档依据。**缺席 = 这个版本没记**；不参与指纹、不产生漂移，只供人读。 */
   kernelReason?: string;
 }
