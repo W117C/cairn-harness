@@ -2023,7 +2023,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     }
     // M2f 安全 report：验证门收敛后 hook 触发（默认 report / off 不跑；不阻断主流程）
     {
-      const safeMode = (await store().get()).safeMode;
+      // 与工具闸/编排器同一口径：显式 env 优先、缺省读设置页。两处各读一半会分叉——
+      // 例如 `M1E_SAFE_MODE=gate` 时工具闸在拦写，而安全报告仍按设置里的 report 跑。
+      const safeMode = await resolveSafeMode();
       await runSecurityReportHook(opts.logPath, safeMode, pipeline, rawWriteEvents);
     }
     // M1d 演示通道：M1D_COMPACTION_DEMO=1 时每轮跑完对手动压缩走一遍真实链路
