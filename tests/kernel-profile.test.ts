@@ -63,7 +63,9 @@ describe("内核档位：确定性选档", () => {
     expect(p.autoVerifyRepair).toBe(false);
     expect(p.deliveryRepair).toBe(false);
     expect(p.thinking).toBeUndefined(); // 不覆盖用户/provider 的思考档
-    expect(p.compactionRatio).toBe(0.9);
+    // 与产品缺省**同源**（0.8，2026-11-05 调过）：写死 0.9 会让装配处误判「与缺省不同」，
+    // 结果实跑 0.8、面记 0.9。
+    expect(p.compactionRatio).toBe(0.8);
   });
 
   it("选档依据与实际档位一一对应（自动档也能说清「为什么是这一档」）", () => {

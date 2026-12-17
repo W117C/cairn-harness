@@ -79,6 +79,9 @@ export function runtimeFaceSettingsOf(
     /** 质量模式：它换工具面、强制绿验、改思考策略，是**整轮行为**的一级开关。
      *  不记它，回放就分不出「同一档位、同一工具数，但这一轮是质量模式」的两次 run。 */
     quality?: boolean;
+    /** 本轮**实际生效**的压缩触发线：质量档 / 自进化「提前压缩」都能压过档位表。
+     *  面记档位表原文会把「实际 0.7」读成「0.9」，回放据此解释上下文预算就会错。 */
+    compactionRatio?: number;
     actionFusion?: boolean;
     routingBandit?: boolean;
     routingCascade?: boolean;
@@ -103,6 +106,7 @@ export function runtimeFaceSettingsOf(
     webAutoApprove: s.webAutoApprove,
     ...(effective?.quality !== undefined ? { quality: effective.quality } : {}),
     ...kernelProfileFace(profile),
+    ...(effective?.compactionRatio !== undefined ? { kernelCompactionRatio: effective.compactionRatio } : {}),
     ...(effective?.autoVerifyRepair !== undefined ? { kernelAutoVerifyRepair: effective.autoVerifyRepair } : {}),
     ...(effective?.deliveryRepair !== undefined ? { kernelDeliveryRepair: effective.deliveryRepair } : {}),
     ...(kernelThinkingEffective !== undefined ? { kernelThinking: kernelThinkingEffective } : {}),

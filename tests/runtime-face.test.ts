@@ -423,4 +423,16 @@ describe("运行时面进事件流 + 回放审计", () => {
     expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { quality: false }).quality).toBe(false);
     expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { quality: true }).quality).toBe(true);
   });
+
+  it("压缩线记**实际生效值**：质量档/提前压缩压过档位表时，面不许抄档位表原文", () => {
+    const s = {
+      provider: "deepseek" as const, model: "deepseek-flash", mode: "default" as const, safeMode: "off" as const,
+      subagentTools: true, autoVerify: false, actionFusion: false, routingBandit: false,
+      routingCascade: false, impactAnalysis: true, webAutoApprove: false,
+    };
+    // 没给实际值 ⇒ 保持档位表读数（旧日志/未装配场景）
+    expect(runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard).kernelCompactionRatio).toBe(KERNEL_PROFILES.standard.compactionRatio);
+    const early = runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { compactionRatio: 0.7 });
+    expect(early.kernelCompactionRatio).toBe(0.7);
+  });
 });

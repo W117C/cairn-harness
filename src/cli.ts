@@ -62,6 +62,7 @@ import { SettingsStore } from "./main/settings";
 import { IPC_PROTOCOL_VERSION } from "./main/ipc-protocol";
 import { runtimeFaceSettingsOf } from "./main/runtime-face-store";
 import { effectiveRepairFlags, selectKernelProfile } from "./agent/kernel-profile";
+import { qualityCompactionConfig } from "./agent/quality/policy";
 import { faceReportFromEvents, formatFaceReport } from "./agent/runtime-face-report";
 import { isValidSessionName, listSessions, pathOf, sessionIdProblem } from "./main/sessions";
 import { SessionMetadataRepository } from "./main/session-metadata";
@@ -1571,6 +1572,8 @@ async function main(): Promise<number> {
           autoVerifyRepair: replayFlags.autoVerifyRepair,
           deliveryRepair: replayFlags.deliveryRepair,
           quality: opts.quality,
+          // 回放不重跑 loop，也没有当时的自进化偏置读数；质量档能确定，其余按档位表。
+          compactionRatio: opts.quality ? qualityCompactionConfig().ratio : replayProfile.compactionRatio,
         }))
           .map(([k, v]) => [k, String(v)]),
       );

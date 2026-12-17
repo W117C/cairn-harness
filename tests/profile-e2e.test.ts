@@ -141,7 +141,7 @@ describe("三档真实 HTTP/SSE 端到端", () => {
     }
   });
 
-  it("standard：全量工具面、50 步、压缩线 0.9；不把 deep 的 high 写进请求", async () => {
+  it("standard：全量工具面、50 步、压缩线与产品缺省同源；不把 deep 的 high 写进请求", async () => {
     const events = await runProfile("standard");
     expect(bodies).toHaveLength(2);
     const first = bodies[0]!;
@@ -153,6 +153,7 @@ describe("三档真实 HTTP/SSE 端到端", () => {
     if (face.kind === "ok") {
       expect(face.face.settings.kernelProfile).toBe("standard");
       expect(face.face.settings.kernelMaxSteps).toBe(String(KERNEL_PROFILES.standard.maxSteps));
+      // 面记的是实际生效线（=产品缺省），不是档位表里那句过期的 0.9。
       expect(face.face.settings.kernelCompactionRatio).toBe(String(KERNEL_PROFILES.standard.compactionRatio));
       expect(face.face.kernelReason).toBe("explicit");
     } else {

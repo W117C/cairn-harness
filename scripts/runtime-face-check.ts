@@ -27,6 +27,7 @@ import {
   type RuntimeFaceInput,
 } from "../src/agent/runtime-face";
 import { faceReportFromEvents, formatFaceReport } from "../src/agent/runtime-face-report";
+import { DEFAULT_COMPACTION_CONFIG } from "../src/agent/compaction";
 import { buildRuntimeFaceFile, readRuntimeFaceFile, runtimeFaceSettingsOf, writeRuntimeFaceFile } from "../src/main/runtime-face-store";
 import {
   KERNEL_PROFILES,
@@ -183,8 +184,9 @@ console.log("[runtime-face-check] 运行时面指纹");
     JSON.stringify(selectKernelProfile({ task, mode: "default" })));
   const standard = selectKernelProfile({ task, mode: "default" });
   check("RF8 普通任务 ⇒ standard", standard.id === "standard");
-  check("RF8 standard 与产品缺省逐项相同（50 步 / 不返修 / 压缩 0.9）",
-    standard.maxSteps === 50 && !standard.autoVerifyRepair && !standard.deliveryRepair && standard.compactionRatio === 0.9);
+  check("RF8 standard 与产品缺省逐项相同（50 步 / 不返修 / 压缩线与缺省同源）",
+    standard.maxSteps === 50 && !standard.autoVerifyRepair && !standard.deliveryRepair &&
+    standard.compactionRatio === DEFAULT_COMPACTION_CONFIG.ratio);
   check("RF8 显式档位优先于判据", selectKernelProfile({ task, mode: "default", requested: "deep" }).id === "deep");
   check("RF8 质量档固定 deep", selectKernelProfile({ task, mode: "default", quality: true }).id === "deep");
   const autoLean = selectKernelProfile({ task: "解释一下这个函数", mode: "read-only" });
@@ -231,6 +233,8 @@ console.log("[runtime-face-check] 运行时面指纹");
   check("RF8 质量模式进面（换工具面/强制绿验是一级行为开关，回放要分得出）",
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { quality: true }).quality === true &&
     runtimeFaceSettingsOf(s, KERNEL_PROFILES.deep, { quality: false }).quality === false);
+  check("RF8 压缩线记实际生效值（提前压缩 0.7 压过 standard 缺省时不抄档位表）",
+    runtimeFaceSettingsOf(s, KERNEL_PROFILES.standard, { compactionRatio: 0.7 }).kernelCompactionRatio === 0.7);
 }
 
 // RF9：面进事件流 + 回放审计（「记了面」必须真的有人读，否则审计能力等于没发货）

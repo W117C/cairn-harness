@@ -1730,6 +1730,15 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     /** 实际生效的返修开关：档位 + CLI/调用方旗标 + 质量模式在此合成一次，
      *  loop 与运行时面都吃这一份，避免「面说开、loop 没收到」（ADR 0010）。 */
     const repairFlags = effectiveRepairFlags(kernelProfile, opts);
+    /** 这一轮**实际**用的压缩触发线：与下面 `compactionConfig` 的装配条件逐字同源。
+     *  质量档 0.7 > 自进化提前压缩 0.7 > 档位表（lean 0.85 / standard 产品缺省 / deep 0.7）。
+     *  面里记它，不记档位表原文——否则「日志说 0.9、实际 0.8」正是 ADR 0010 要防的失真。 */
+    const compactionRatioEffective =
+      opts.quality === true
+        ? qualityCompactionConfig().ratio
+        : evolutionBias.contextAction === "compress-early"
+          ? COMPRESS_EARLY_RATIO
+          : kernelProfile.compactionRatio;
     /** 这一轮**实际**发给 provider 的档位思考档：用户显式档压过档位；否则是夹到模型能力内的档位值。
      *  审计面记的是它，不是档位表里的原始值——否则「日志说 high、实发 medium」正是本 ADR 要防的失真。 */
     const kernelThinkingEffective: ThinkingEffort | undefined = (() => {
@@ -1813,6 +1822,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
             autoVerifyRepair: repairFlags.autoVerifyRepair,
             deliveryRepair: repairFlags.deliveryRepair,
             quality: opts.quality === true,
+            compactionRatio: compactionRatioEffective,
             ...(opts.actionFusion !== undefined ? { actionFusion: opts.actionFusion } : {}),
             ...resolveRoutingFlags(opts.routing ?? {}, faceSettings),
           }, kernelThinkingEffective),

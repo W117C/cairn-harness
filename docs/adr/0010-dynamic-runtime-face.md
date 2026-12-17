@@ -112,14 +112,16 @@ loop 的语义一旦可变，「为什么这轮花了这么多钱、为什么停
   步数帽、思考档、两个返修开关、压缩触发线。loop 的事件模型、权限层、终止语义一个字不动。
 - 选档是**纯函数**：显式 `--profile` > 质量档（固定 deep）> 任务形状判据（只读短问答 ⇒ lean；
   长文/多阶段动词 ⇒ deep；其余 ⇒ standard）。同一句话重放必选到同一档。
-- `standard` 与引入档位前的产品缺省逐项相同（50 步、两个返修都关、压缩 0.9、不覆盖思考档）
+- `standard` 与产品缺省逐项相同（50 步、两个返修都关、压缩线直接引用 `DEFAULT_COMPACTION_CONFIG.ratio`、不覆盖思考档）
   ⇒ **不选档 = 零行为变化**。档位只能把返修**加上**，不能把用户显式打开的开关摘掉。
 - 档位 id 与参数一起进运行时面指纹（`kernelProfileFace()`）⇒ 回放时 `diffRuntimeFaces()` 会逐项点名
   「当时是 deep、步数 120，现在是 standard、步数 50」，而不是只报一句「配置面变了」。
-- 返修开关（`kernelAutoVerifyRepair` / `kernelDeliveryRepair`）记的是**实际生效值**，不是档位表原文：
+- 返修开关（`kernelAutoVerifyRepair` / `kernelDeliveryRepair`）、压缩触发线（`kernelCompactionRatio`）与
+  质量模式（`quality`）记的是**实际生效值**，不是档位表原文：
   `effectiveRepairFlags()` 在装配处把档位、CLI 旗标、质量模式、用户设置合成一次，loop 与运行时面
   吃同一份。deep 档在 `autoVerify` 闸未开时，面里写 `kernelAutoVerifyRepair: false`——
   档位只能加返修，不能凭档位偷开「真跑 lint/test」那道花钱闸。
+  压缩线同理：质量档 0.7 或自进化「提前压缩」压过档位表时，面记实际那一档。
 - 生效边界与配置热加载相同：**下一个 run 起点**。在途 run 不换档。
 
 ### 补篇二：选档依据（自动档必须能解释自己）
