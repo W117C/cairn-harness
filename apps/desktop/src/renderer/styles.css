@@ -2727,10 +2727,14 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 /* markdown 表格（2026-10-22 减法）：此前**每个格子**都有边框 ⇒ 一张 Excel 表落在阅读面里，
    竖线把一列列文字切碎，读起来只剩格子。改成**只留横线**（表头下一条 ＋ 行与行之间一条），
    靠列对齐与横线表达结构——这是 markdown 表格的通行做法，也更安静。 */
-/* 定宽布局（2026-10-24 业主：宽表把阅读面撑出横向滚动，读表要左右拖）：列宽随容器均分、
-   单元格内换行——宽表变高不变宽。wrapper 的 overflow-x:auto 保留作最后防线。 */
-.md-table { width: 100%; max-width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-caption-md); }
-.md-table th, .md-table td { border: 0; padding: 5px 14px 5px 0; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+/* 自动列宽（2026-12-17 修）：2026-10-24 曾改 `table-layout: fixed` 治「宽表撑出横向滚动」，
+   但均分列宽会让**首列标识符**在窄栏里从中间断行——真实截图里 `routingCascade` 被切成
+   `routingCasc` / `ade`，读者认不出这是同一个名字（实测 1060px 窗口、首列 122px）。
+   改回 `auto`：浏览器按内容分配列宽，窄栏下首列实测 186px（900px 窗口）仍单行，且
+   `overflow-x` 未触发。`break-word` 只在真的放不下时才断，且优先在词边界断。
+   wrapper 的 overflow-x:auto 仍作最后防线（超长不可断内容）。 */
+.md-table { width: 100%; max-width: 100%; min-width: 0; table-layout: auto; border-collapse: collapse; font-size: var(--fs-caption-md); }
+.md-table th, .md-table td { border: 0; padding: 5px 14px 5px 0; text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .md-table th:first-child, .md-table td:first-child { padding-left: 0; }
 .md-table thead th {
   border-bottom: 1px solid var(--hairline-strong);

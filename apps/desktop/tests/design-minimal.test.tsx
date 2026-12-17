@@ -91,6 +91,15 @@ describe("设计面·减法", () => {
     expect(css).toMatch(/\.md-table thead th\s*{[^}]*border-bottom:\s*1px solid var\(--hairline-strong\)/s);
     expect(css).toMatch(/\.md-table tbody tr \+ tr td\s*{[^}]*border-top:\s*1px solid var\(--hairline\)/s);
   });
+
+  // 2026-12-17 真实截图事故：`table-layout: fixed` 把列宽均分，窄栏里首列的
+  // `routingCascade` 被切成 `routingCasc` / `ade`——读者认不出这是同一个标识符。
+  // 实测（1060px 窗口、首列 122px）fixed 断成两行、auto 首列 188px 单行且无横向滚动。
+  it("⑦b markdown 表格按内容分列宽（标识符不被从中间切断）", () => {
+    expect(block(".md-table")).toContain("table-layout: auto");
+    // `anywhere` 允许在任意字符处断（英文标识符照样被切）；`break-word` 优先在词边界断。
+    expect(block(".md-table th, .md-table td")).toContain("overflow-wrap: break-word");
+  });
 });
 
 describe("次级说明不许替布局说话（2026-11-01 第 866 页 · 业主口径「让布局说话」）", () => {

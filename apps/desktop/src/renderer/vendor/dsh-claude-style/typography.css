@@ -99,7 +99,8 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="table-scroll"] table {
   border-spacing: 0 !important;
   border-collapse: collapse !important;
   /* 2026-10-24 业主：max-content 让宽表铺到 3260px（Codex 对比表实测），左右拖没法读——
-     改回随容器收口：styles.css 的 .md-table 已设 table-layout:fixed，列宽均分、单元格内换行。
+     改回随容器收口：styles.css 的 .md-table 用 table-layout:auto（按内容分配列宽，
+     窄栏下首列标识符不被从中间切断），单元格内 break-word。
      wrapper 的 overflow-x:auto 保留，兜真正的不可收窄内容。 */
   width: 100% !important;
   min-width: 0 !important;
