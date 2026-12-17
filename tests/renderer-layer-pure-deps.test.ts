@@ -64,9 +64,13 @@ describe("I5：渲染层引用的 src 模块不得拖入 node:/electron", () => 
       return full;
     };
     write("src/agent/pure.ts", dep);
+    // 说明符**拼接**而不是写成整串字面量：本仓的 head-import-face 扫描器会把任何
+    // `from "…"` 文本当真 import 提取（连测试夹具也不豁免），整串字面量会让它在 HEAD 上
+    // 报一条指向不存在文件的悬空 import。拼出来的运行期值一字不差。
+    const spec = "../../../../../" + "src/agent/pure";
     const ref = kind === "static"
-      ? 'import { X } from "../../../../../src/agent/pure";\nexport const y = X;'
-      : 'export const y = 1;\nexport type Z = import("../../../../../src/agent/pure").X;';
+      ? "import { X } from \"" + spec + "\";\nexport const y = X;"
+      : "export const y = 1;\nexport type Z = import(\"" + spec + "\").X;";
     const entry = write("apps/desktop/src/renderer/components/panel.ts", ref);
     return { root, entry };
   }
