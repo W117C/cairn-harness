@@ -259,6 +259,10 @@ export interface RuntimeFaceStamp {
   toolNames: string[];
   pluginFace: string;
   plugins: string[];
+  /** 模块包面指纹。**缺席 = 这个版本没记**（不等于「没有模块包」）。 */
+  bundleFace?: string;
+  /** 模块包清单（`bundle.<id>@指纹前 16 位`，按名字排序）。**缺席 = 这个版本没记**。 */
+  bundles?: string[];
   settingsFace: string;
   settings: Record<string, string>;
   appVersion: string;

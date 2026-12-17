@@ -443,6 +443,7 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
     : STR.inspector.kernelReasonValues[v.profileReason] ?? v.profileReason;
   const tools = v.state.kind === "ok" ? v.state.face.toolNames : [];
   const plugins = v.state.kind === "ok" ? v.state.face.plugins : [];
+  const bundles = v.state.kind === "ok" ? (v.state.face.bundles ?? []) : [];
   return (
     <div className="isp-kernel">
       <section className="isp-section">
@@ -460,6 +461,7 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelTools, STR.inspector.kernelToolCount.replace("{n}", String(v.toolCount)))}
         {row(STR.inspector.kernelToolChars, v.toolSpecChars === null ? null : String(v.toolSpecChars))}
         {row(STR.inspector.kernelPlugins, String(v.pluginCount))}
+        {row(STR.inspector.kernelBundles, v.bundleCount === null ? null : STR.inspector.kernelBundleCount.replace("{n}", String(v.bundleCount)))}
         {row(STR.inspector.kernelProvider, v.provider)}
         {row(STR.inspector.kernelModel, v.model)}
         {row(STR.inspector.kernelApp, v.appVersion)}
@@ -475,6 +477,12 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
           <details className="isp-more">
             <summary>{STR.inspector.kernelPluginsDetail}</summary>
             <div className="isp-names">{plugins.join(" · ")}</div>
+          </details>
+        )}
+        {bundles.length > 0 && (
+          <details className="isp-more">
+            <summary>{STR.inspector.kernelBundlesDetail}</summary>
+            <div className="isp-names">{bundles.join(" · ")}</div>
           </details>
         )}
       </section>

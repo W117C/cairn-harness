@@ -12,7 +12,7 @@ import { EvolutionPlane } from "../src/main/evolution/evolution-plane";
 import { GateRunner } from "../src/main/evolution/gate-runner";
 import { ModuleRegistry } from "../src/main/evolution/registry";
 import { Installer } from "../src/main/evolution/installer";
-import { loadExecutableBundleTools } from "../src/main/evolution/bundle-runtime";
+import { loadExecutableBundleSurface, loadExecutableBundleTools } from "../src/main/evolution/bundle-runtime";
 import { bundleToolName } from "../src/main/evolution/bundle-tools";
 import { checkSandbox } from "../src/main/sandbox";
 
@@ -95,6 +95,32 @@ describe("模块包端到端：账本 → 工具面", () => {
   it("已激活但没声明 shell.exec ⇒ 不进工具面（拒载，不是默认允许）", async () => {
     await activateToolBundle(["net.fetch"]);
     expect(await loadExecutableBundleTools(root)).toEqual([]);
+    // 拒载项逐条点名（不是静默消失）。
+    const surface = await loadExecutableBundleSurface(root);
+    expect(surface.active).toEqual([]);
+    expect(surface.refused).toHaveLength(1);
+    expect(surface.refused[0]!.id).toBe("tool.demo-sum");
+    expect(surface.refused[0]!.reason).toContain("shell.exec");
+  });
+
+  it("装载面带内容指纹：目录内容一变指纹就变（工具名没变，审计仍看得见）", async () => {
+    await activateToolBundle(["shell.exec"]);
+    const first = await loadExecutableBundleSurface(root);
+    expect(first.active).toHaveLength(1);
+    const entry = first.active[0]!;
+    expect(entry.id).toBe("tool.demo-sum");
+    expect(entry.version).toBe("0.1.0");
+    expect(entry.toolName).toBe(bundleToolName("tool.demo-sum"));
+    expect(entry.name).toBe("bundle.tool.demo-sum");
+    expect(entry.fingerprint).toMatch(/^[0-9a-f]{32}$/u);
+    // 修改安装目录里的非入口文件：装载器仍放行（它只核对 manifest 四面），但审计指纹必须变。
+    const dir = join(root, "modules", "installed", "tool.demo-sum", "0.1.0");
+    await writeFile(join(dir, "helper.txt"), "one", "utf8");
+    const second = (await loadExecutableBundleSurface(root)).active[0]!.fingerprint;
+    await writeFile(join(dir, "helper.txt"), "two", "utf8");
+    const third = (await loadExecutableBundleSurface(root)).active[0]!.fingerprint;
+    expect(second).not.toBe(entry.fingerprint);
+    expect(third).not.toBe(second);
   });
 
   it("账本在但读不动 ⇒ 跳过装载并出声（不折成『没有包』）", async () => {

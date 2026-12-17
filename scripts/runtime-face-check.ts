@@ -10,6 +10,8 @@
 //   RF8 内核档位：选档确定性、standard=产品缺省、档位进指纹且漂移逐项点名。
 //   RF9 事件流可审计：面进 `session_meta_update`（不是 `session_meta`，不抢首行）、回放取最后一次、
 //       未记录/读不动/漂移三态分得开、且**不重算工具面**（回放器没有当时的插件运行时，重算必误报）。
+//   RF10 模块包面：已进模型面的 SEMA tool 包带内容指纹进印章；内容变了/增删都点名；
+//       旧日志（没记模块包面）不折成空数组、不报假的「移除了模块包」。
 //
 // 为什么要有这道门：动态加载的前提是「同一份日志回放能看见当时用了哪张面」。指纹不稳、
 // 或者把环境事实编进身份，这条前提就静默失效——功能测试全绿，审计面开始说谎。
@@ -252,6 +254,48 @@ console.log("[runtime-face-check] 运行时面指纹");
   check("RF9 未记录 ⇒ absent（不折成空面）", runtimeFaceFromEvents([task]).kind === "absent");
   const bad = runtimeFaceFromEvents([task, meta({ toolFace: 1 })]);
   check("RF9 读不动 ⇒ bad 且带行号", bad.kind === "bad" && bad.eventId === 2);
+}
+
+// RF10：模块包面（SEMA bundle 与插件/散装 skill 同样是动态能力，也必须可回放）
+{
+  const bare = buildRuntimeFace(BASE);
+  check("RF10 未传模块包面 ⇒ 不写字段（旧调用方/旧日志零变化）",
+    bare.bundleFace === undefined && bare.bundles === undefined);
+  const withBundles = (bundles: readonly { name: string; fingerprint?: string | null }[]) =>
+    buildRuntimeFace({ ...BASE, bundles });
+  const a = withBundles([{ name: "bundle.tool.sum", fingerprint: "a".repeat(64) }]);
+  const b = withBundles([{ name: "bundle.tool.sum", fingerprint: "b".repeat(64) }]);
+  const order = withBundles([
+    { name: "bundle.tool.zeta", fingerprint: "c".repeat(64) },
+    { name: "bundle.tool.sum", fingerprint: "a".repeat(64) },
+  ]);
+  check("RF10 模块包指纹进印章（bundle.<id>@指纹前 16 位）",
+    a.bundleFace !== undefined && /^[0-9a-f]{16}$/u.test(a.bundleFace ?? "") &&
+    a.bundles?.length === 1 && a.bundles[0] === "bundle.tool.sum@" + "a".repeat(16));
+  check("RF10 内容指纹变化 ⇒ 模块包面指纹变化（工具名没变也看得见）",
+    a.bundleFace !== b.bundleFace);
+  check("RF10 模块包面不牵连工具/插件/配置指纹",
+    b.toolFace === a.toolFace && b.pluginFace === a.pluginFace && b.settingsFace === a.settingsFace);
+  check("RF10 输入顺序不影响模块包面（清单已排序）",
+    JSON.stringify(order.bundles) === JSON.stringify([...order.bundles ?? []].sort()));
+  // 同时覆盖内容指纹变化（sum@a→sum@b）与新增（zeta@c）。
+  const drift = diffRuntimeFaces(b, order);
+  const bundleDrift = drift.find((d) => d.face === "bundle");
+  check("RF10 漂移逐条点名：新增与内容变化都带模块包名",
+    drift.length === 1 && bundleDrift !== undefined &&
+    bundleDrift.detail.includes("bundle.tool.zeta@") &&
+    bundleDrift.detail.includes("bundle.tool.sum@" + "a".repeat(16)) &&
+    bundleDrift.detail.includes("bundle.tool.sum@" + "b".repeat(16)));
+  check("RF10 一侧缺席不报漂移（没记 ≠ 清空）",
+    diffRuntimeFaces(bare, a).length === 0 && diffRuntimeFaces(a, bare).length === 0);
+  const parsed = parseRuntimeFaceStamp(JSON.parse(JSON.stringify(a)) as unknown);
+  check("RF10 带模块包面的印章可读回且逐字段相等",
+    parsed !== null && JSON.stringify(parsed) === JSON.stringify(a));
+  check("RF10 只有指纹没清单（或反之）拒读（半残形状不猜）",
+    parseRuntimeFaceStamp({ ...a, bundles: undefined }) === null &&
+    parseRuntimeFaceStamp({ ...a, bundleFace: undefined }) === null);
+  check("RF10 缺席指纹按 unrecorded 记（不冒充空串指纹）",
+    withBundles([{ name: "bundle.tool.sum", fingerprint: null }]).bundles?.[0] === "bundle.tool.sum@unrecorded");
 }
 
 console.log(`\n[runtime-face-check] ${String(checks - failures)}/${String(checks)} 通过`);

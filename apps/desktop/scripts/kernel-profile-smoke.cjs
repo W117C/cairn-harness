@@ -125,6 +125,8 @@ async function main() {
       toolNames: ["grep", "read_file", "write_file"],
       pluginFace: "bbbbbbbbbbbbbbbb",
       plugins: ["office@cccccccccccccccc"],
+      bundleFace: "eeeeeeeeeeeeeeee",
+      bundles: ["bundle.tool.probe@ffffffffffffffff"],
       settingsFace: "dddddddddddddddd",
       settings: {
         provider: "deepseek", model: "deepseek-chat",
@@ -153,6 +155,9 @@ async function main() {
   check("读数逐项在场：deep / 120 / high / 工具 3 把 / 4321 / deepseek-chat / 行号",
     ["deep", "120", "high", "3 把", "4321", "deepseek-chat"].every((t) => kernel.text.includes(t)) && /#\d+/.test(kernel.text),
     kernel.rows);
+  check("模块包面有读数（1 个）",
+    kernel.rows.some((r) => r.includes("模块包") && r.includes("1 个")),
+    kernel.rows.filter((r) => r.includes("模块包")));
   // 选档依据翻成人话，不把 auto:deep-hint 这种内部 id 直接甩给用户。
   check("选档依据翻成人话（不显示内部 id）",
     kernel.text.includes("选档依据") && kernel.text.includes("出现多阶段/重构类动词，自动选深度档") && !kernel.text.includes("auto:deep-hint"),

@@ -11,6 +11,7 @@ import { KERNEL_PROFILES, kernelProfileFace } from "../../../src/agent/kernel-pr
 const face = buildRuntimeFace({
   toolNames: ["read_file", "grep"],
   plugins: [{ name: "office", fingerprint: "abc" }],
+  bundles: [{ name: "bundle.tool.sum", fingerprint: "d".repeat(64) }],
   settings: {
     provider: "deepseek",
     model: "deepseek-chat",
@@ -41,6 +42,8 @@ describe("runtimeFaceViewOf（检查器读数）", () => {
     expect(v.toolCount).toBe(2);
     expect(v.toolSpecChars).toBeNull(); // 这份面没记字符数 ⇒ 未记录，不是 0
     expect(v.pluginCount).toBe(1);
+    expect(v.bundleCount).toBe(1);
+    expect(v.bundleFace).toMatch(/^[0-9a-f]{16}$/u);
     expect(v.provider).toBe("deepseek");
     expect(v.model).toBe("deepseek-chat");
     expect(v.appVersion).toBe("0.2.0");
@@ -54,6 +57,8 @@ describe("runtimeFaceViewOf（检查器读数）", () => {
     expect(v.profile).toBeNull();
     expect(v.profileReason).toBeNull();
     expect(v.maxSteps).toBeNull();
+    expect(v.bundleCount).toBeNull(); // 没记模块包面 ≠ 0 个模块包
+    expect(v.bundleFace).toBeNull();
   });
 
   it("读不动：bad 带 1-based 行号（与回放 #N 同源）", () => {
@@ -78,5 +83,20 @@ describe("runtimeFaceViewOf（检查器读数）", () => {
     expect(v.maxSteps).toBeNull();
     expect(v.toolSpecChars).toBe(123);
     expect(v.model).toBeNull(); // 空串 = 没记具体模型，不显示一个空值
+    expect(v.bundleCount).toBeNull(); // 旧版本面没有模块包字段 ⇒ 未记录
+  });
+
+  it("记了空模块包清单 ⇒ 0（与『未记录』分得开）", () => {
+    const none = buildRuntimeFace({
+      toolNames: ["read_file"],
+      plugins: [],
+      bundles: [],
+      settings: { provider: "demo", model: "" },
+      appVersion: "0.2.0",
+      protocolVersion: 90,
+    });
+    const v = runtimeFaceViewOf(withFace(none));
+    expect(v.bundleCount).toBe(0);
+    expect(v.bundleFace).toMatch(/^[0-9a-f]{16}$/u);
   });
 });

@@ -23,6 +23,10 @@ export interface RuntimeFaceInput {
   /** 插件/散装 skill 的 `name@指纹` 清单。指纹缺席的条目按 `name@unrecorded` 记——
    *  「没算指纹」与「指纹是空串」必须分得开。 */
   plugins: readonly { name: string; fingerprint?: string | null }[];
+  /** 模块包（SEMA bundle）的 `bundle.<id>@指纹` 清单。**可选**：缺席 = 这个调用方不记录
+   *  模块包面（旧调用方/旧日志），不折成空数组——否则「没记」会被漂移报告读成
+   *  「移除了所有模块包」。 */
+  bundles?: readonly { name: string; fingerprint?: string | null }[];
   /** 影响行为的配置项（只放会影响模型面/权限面的键，不放界面偏好）。 */
   settings: Readonly<Record<string, string | number | boolean | null>>;
   /** 应用版本（`app.getVersion()` / package.json 版本）。 */
@@ -77,12 +81,18 @@ export function normalizeToolNames(names: readonly string[]): string[] {
   return [...new Set(names)].sort();
 }
 
-/** 插件清单归一：`name@指纹`，按名字排序。同名多条（不同作用域）保留并各自带指纹——
- *  合并成一条会把「项目级覆盖了用户级」这件事抹掉。 */
-export function normalizePlugins(plugins: readonly { name: string; fingerprint?: string | null }[]): string[] {
-  return plugins
+/** 「名字 @ 指纹」清单归一（插件/散装 skill 与模块包共用一条口径）：按条排序。
+ *  同名多条（不同作用域）保留并各自带指纹——合并成一条会把「项目级覆盖了用户级」抹掉。 */
+function normalizeFingerprintedEntries(entries: readonly { name: string; fingerprint?: string | null }[]): string[] {
+  return entries
     .map((p) => p.name + "@" + (typeof p.fingerprint === "string" && p.fingerprint.length > 0 ? p.fingerprint.slice(0, RUNTIME_FACE_HASH_CHARS) : "unrecorded"))
     .sort();
+}
+export function normalizePlugins(plugins: readonly { name: string; fingerprint?: string | null }[]): string[] {
+  return normalizeFingerprintedEntries(plugins);
+}
+export function normalizeBundles(bundles: readonly { name: string; fingerprint?: string | null }[]): string[] {
+  return normalizeFingerprintedEntries(bundles);
 }
 
 /** 配置面归一：只保留影响行为的键，值统一成字符串（`true` / `42` / `"x"` 各自稳定）。 */
@@ -99,6 +109,7 @@ export function normalizeSettings(settings: Readonly<Record<string, string | num
 export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
   const toolNames = normalizeToolNames(input.toolNames);
   const plugins = normalizePlugins(input.plugins);
+  const bundles = input.bundles !== undefined ? normalizeBundles(input.bundles) : undefined;
   const settings = normalizeSettings(input.settings);
   // 字符数必须是有限非负整数：坏值进指纹会让「同一张面」算出两个身份（同 stableStringify 的纪律）。
   if (input.toolSpecChars !== undefined &&
@@ -113,6 +124,7 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
     toolNames,
     pluginFace: stableFingerprint(plugins),
     plugins,
+    ...(bundles !== undefined ? { bundleFace: stableFingerprint(bundles), bundles } : {}),
     settingsFace: stableFingerprint(settings),
     settings,
     appVersion: input.appVersion,
@@ -124,8 +136,8 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
 
 /** 一次对比里的一处漂移。 */
 export interface RuntimeFaceDrift {
-  /** 哪一面变了：工具 / 插件 / 配置 / 版本 / 协议。 */
-  face: "tool" | "plugin" | "settings" | "app" | "protocol";
+  /** 哪一面变了：工具 / 插件 / 模块包 / 配置 / 版本 / 协议。 */
+  face: "tool" | "plugin" | "bundle" | "settings" | "app" | "protocol";
   /** 人读的一句话：变了什么、从什么变成什么。 */
   detail: string;
 }
@@ -156,6 +168,21 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
     out.push({
       face: "plugin",
       detail: "插件面变了" +
+        (added.length > 0 ? "；新增 " + added.join(", ") : "") +
+        (removed.length > 0 ? "；移除 " + removed.join(", ") : ""),
+    });
+  }
+  // 模块包面：只在一侧**完全没记**时跳过（没记 ≠ 清空了）。内容指纹变化时同名条目会同时出现在
+  // 新增与移除里——那正是「换了实现」的可见形状，不合并成一句模糊的「变了」。
+  if (logged.bundleFace !== undefined && current.bundleFace !== undefined &&
+      logged.bundleFace !== current.bundleFace) {
+    const before = new Set(logged.bundles ?? []);
+    const after = new Set(current.bundles ?? []);
+    const added = (current.bundles ?? []).filter((b) => !before.has(b));
+    const removed = (logged.bundles ?? []).filter((b) => !after.has(b));
+    out.push({
+      face: "bundle",
+      detail: "模块包面变了" +
         (added.length > 0 ? "；新增 " + added.join(", ") : "") +
         (removed.length > 0 ? "；移除 " + removed.join(", ") : ""),
     });

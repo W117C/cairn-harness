@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   buildRuntimeFace,
   diffRuntimeFaces,
+  normalizeBundles,
   normalizePlugins,
   normalizeSettings,
   normalizeToolNames,
@@ -195,6 +196,63 @@ describe("运行时面：协议形状与落盘", () => {
   it("非法 sessionId 直接拒（不把路径拼进工作区外）", () => {
     expect(() => runtimeFacePathFor("/ws", "../escape")).toThrow(/非法/u);
     expect(() => runtimeFacePathFor("/ws", "")).toThrow(/非法/u);
+  });
+});
+
+describe("运行时面：模块包面（SEMA bundle）", () => {
+  const withBundles = (bundles: RuntimeFaceInput["bundles"]) => buildRuntimeFace({ ...BASE, bundles });
+
+  it("记录模块包清单与指纹；内容变化/增删改变模块包面，不影响其它面", () => {
+    const before = withBundles([{ name: "bundle.tool.sum", fingerprint: "a".repeat(64) }]);
+    expect(before.bundleFace).toMatch(/^[0-9a-f]{16}$/u);
+    expect(before.bundles).toEqual(["bundle.tool.sum@" + "a".repeat(16)]);
+    const changed = withBundles([{ name: "bundle.tool.sum", fingerprint: "b".repeat(64) }]);
+    expect(changed.bundleFace).not.toBe(before.bundleFace);
+    expect(changed.toolFace).toBe(before.toolFace);
+    expect(changed.pluginFace).toBe(before.pluginFace);
+    expect(changed.settingsFace).toBe(before.settingsFace);
+    const added = withBundles([
+      { name: "bundle.tool.sum", fingerprint: "a".repeat(64) },
+      { name: "bundle.tool.other", fingerprint: "c".repeat(64) },
+    ]);
+    expect(added.bundleFace).not.toBe(before.bundleFace);
+    expect(normalizeBundles([
+      { name: "bundle.tool.z", fingerprint: "d".repeat(64) },
+      { name: "bundle.tool.a", fingerprint: null },
+    ])).toEqual(["bundle.tool.a@unrecorded", "bundle.tool.z@" + "d".repeat(16)]);
+    // 缺席不写字段：旧调用方/旧日志形状零变化（不能折成空数组）。
+    expect(buildRuntimeFace(BASE).bundleFace).toBeUndefined();
+    expect(buildRuntimeFace(BASE).bundles).toBeUndefined();
+  });
+
+  it("漂移：内容变化/新增/移除都点名；一侧缺席不报", () => {
+    const before = withBundles([{ name: "bundle.tool.sum", fingerprint: "a".repeat(64) }]);
+    const after = withBundles([
+      { name: "bundle.tool.sum", fingerprint: "b".repeat(64) },
+      { name: "bundle.tool.other", fingerprint: "c".repeat(64) },
+    ]);
+    const drift = diffRuntimeFaces(before, after);
+    expect(drift).toHaveLength(1);
+    expect(drift[0]!.face).toBe("bundle");
+    expect(drift[0]!.detail).toContain("bundle.tool.sum@" + "b".repeat(16));
+    expect(drift[0]!.detail).toContain("bundle.tool.sum@" + "a".repeat(16));
+    expect(drift[0]!.detail).toContain("bundle.tool.other@");
+    expect(diffRuntimeFaces(buildRuntimeFace(BASE), after)).toEqual([]);
+    expect(diffRuntimeFaces(after, buildRuntimeFace(BASE))).toEqual([]);
+  });
+
+  it("读回：旧印章（无模块包字段）仍可读；带字段往返相等；半残形状拒", () => {
+    const withB = withBundles([{ name: "bundle.tool.sum", fingerprint: null }]);
+    expect(withB.bundles).toEqual(["bundle.tool.sum@unrecorded"]);
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(withB)) as unknown)).toEqual(withB);
+    const old = parseRuntimeFaceStamp(JSON.parse(JSON.stringify(buildRuntimeFace(BASE))) as unknown);
+    expect(old).not.toBeNull();
+    expect(old?.bundles).toBeUndefined();
+    expect(parseRuntimeFaceStamp({ ...withB, bundles: undefined })).toBeNull();
+    expect(parseRuntimeFaceStamp({ ...withB, bundleFace: undefined })).toBeNull();
+    expect(parseRuntimeFaceStamp({ ...withB, bundles: [1] })).toBeNull();
+    const asProtocol: ProtocolStamp = withB;
+    expect(asProtocol.bundles).toEqual(withB.bundles);
   });
 });
 

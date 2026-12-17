@@ -134,6 +134,9 @@ describe("三档真实 HTTP/SSE 端到端", () => {
       expect(face.face.kernelReason).toBe("explicit");
       // 面清单按装配顺序记，请求体里的 tools 数组另一序；判同一集合，不押排列。
       expect([...face.face.toolNames].sort()).toEqual([...names].sort());
+      // 新日志把「本轮没有模块包」记成空清单（与旧日志「没记」分得开）。
+      expect(face.face.bundles).toEqual([]);
+      expect(face.face.bundleFace).toMatch(/^[0-9a-f]{16}$/u);
     }
   });
 

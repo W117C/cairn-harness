@@ -164,7 +164,12 @@ import {
 import { getAppVersion, setSettingsHostDeps, store } from "./settings-handlers";
 import { IPC_PROTOCOL_VERSION } from "./ipc-protocol";
 import { buildRuntimeFaceFile, runtimeFaceSettingsOf, writeRuntimeFaceFile } from "./runtime-face-store";
-import { bundleToolDescription, installBundleTools, loadExecutableBundleTools } from "./evolution/bundle-runtime";
+import {
+  bundleToolDescription,
+  installBundleTools,
+  loadExecutableBundleSurface,
+  type ExecutableBundleSurface,
+} from "./evolution/bundle-runtime";
 import { requireSessionsDir, resolveSessionRoot } from "./session-handlers";
 import { acquireSessionRunLock, type SessionRunLock } from "./session-lock";
 // 会话/编排器装配面（唯一构造口 + 崩溃恢复兜底 + 扩展接线 + worker shell 出口）2026-10-17 搬去
@@ -1477,15 +1482,15 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // SEMA 模块包（动态加载的 tool 面）：账本里**已激活**的 tool 包 → 可执行工具。
     // 零 modules/ 目录 = 零行为（不建目录、不改工具面字节）。装载失败只出声：
     // 一个坏包不该让整场 run 跑不起来（与插件装载同一条降级纪律）。
-    let bundleTools: Tool[] = [];
+    let bundleSurface: ExecutableBundleSurface = { tools: [], active: [], refused: [], failed: [] };
     try {
-      bundleTools = await loadExecutableBundleTools(opts.workspace);
-      if (bundleTools.length > 0) {
-        injectedToolNames.push(...installBundleTools(bundleTools));
+      bundleSurface = await loadExecutableBundleSurface(opts.workspace);
+      if (bundleSurface.tools.length > 0) {
+        injectedToolNames.push(...installBundleTools(bundleSurface.tools));
       }
     } catch (err) {
       console.warn("[bundles] 模块包装载失败，跳过:", err instanceof Error ? err.message : String(err));
-      bundleTools = [];
+      bundleSurface = { tools: [], active: [], refused: [], failed: [] };
     }
     // §9.4 prompt 命令派发（`commands/*.md` → 渲染成用户消息进事件流）。命中即换正文，未命中逐字
     // 不变（零行为）。放在 UserPromptSubmit **之前** ⇒ 钩子与模型看到的是真正要出门的那段文本，
@@ -1699,7 +1704,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       ...pluginToolSpecsFromRuntime(rt).filter(t => !recall || t.name !== "obs_recall"),
       // SEMA 模块包（已激活的 tool 包）：与插件工具同一张面、同一个「逐请求重算」口径。
       // 执行面在 `installBundleTools` 里同源装表；两面读同一份 `bundleTools`。
-      ...bundleTools.map((t) => ({
+      ...bundleSurface.tools.map((t) => ({
         name: t.name,
         description: bundleToolDescription(t.name),
         parameters: { type: "object", properties: {}, additionalProperties: true },
@@ -1770,6 +1775,14 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         const faceFile = buildRuntimeFaceFile(opts.sessionId, {
           toolNames: initialFace.tools.map((spec) => spec.function.name),
           plugins,
+          // 模块包面：只记**本轮真的进了模型面**的包（被权限拒载/被档位摘掉的都不算模型可见）；
+          // 指纹来自已安装目录的内容快照，内容换了即便工具名没变，指纹也会变。
+          bundles: (() => {
+            const visible = new Set(initialFace.tools.map((spec) => spec.function.name));
+            return bundleSurface.active
+              .filter((b) => visible.has(b.toolName))
+              .map((b) => ({ name: b.name, fingerprint: b.fingerprint }));
+          })(),
           // **实际生效值**优先于设置里的偏好：CLI 旗标（--mode / --auto-verify / --bandit…）、
           // 环境变量与自进化偏置都能改掉这一轮的真实行为。审计要的是「这一轮到底按哪张面跑」。
           settings: runtimeFaceSettingsOf(faceSettings, kernelProfile, {
