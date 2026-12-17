@@ -16,6 +16,10 @@ export interface RuntimeFaceStamp {
   pluginFace: string;
   /** 插件清单（按名字排序）：`name@指纹前 16 位`。 */
   plugins: string[];
+  /** 插件装载状态：`ok` = 装载成功；`broken` = 装载抛错、本轮零插件降级。
+   *  **缺席 = 这个版本没记**（不折成 ok）。为什么要它：失败降级后 `plugins` 是空数组，
+   *  与「本来就没有插件」同形——没有这一位，审计会把一次装载失败读成一份正常配置。 */
+  pluginState?: "ok" | "broken";
   /** 模块包面指纹：`sha256` 前 16 位十六进制。**缺席 = 这个版本没记**（不等于「没有模块包」）。 */
   bundleFace?: string;
   /** 模块包清单（按名字排序）：`bundle.<id>@指纹前 16 位`。**缺席 = 这个版本没记**。 */
@@ -42,6 +46,7 @@ export function parseRuntimeFaceStamp(raw: unknown): RuntimeFaceStamp | null {
   if (typeof r.toolFace !== "string" || typeof r.pluginFace !== "string" || typeof r.settingsFace !== "string") return null;
   if (!Array.isArray(r.toolNames) || r.toolNames.some((n) => typeof n !== "string")) return null;
   if (!Array.isArray(r.plugins) || r.plugins.some((p) => typeof p !== "string")) return null;
+  if (r.pluginState !== undefined && r.pluginState !== "ok" && r.pluginState !== "broken") return null;
   if (r.bundleFace !== undefined || r.bundles !== undefined) {
     // 两个字段要么都记、要么都不记：只有指纹没有清单（或反之）无法审计也无法点名。
     if (typeof r.bundleFace !== "string") return null;
@@ -67,6 +72,7 @@ export function parseRuntimeFaceStamp(raw: unknown): RuntimeFaceStamp | null {
     toolNames: r.toolNames as string[],
     pluginFace: r.pluginFace,
     plugins: r.plugins as string[],
+    ...(r.pluginState !== undefined ? { pluginState: r.pluginState } : {}),
     ...(r.bundleFace !== undefined ? { bundleFace: r.bundleFace } : {}),
     ...(r.bundles !== undefined ? { bundles: r.bundles as string[] } : {}),
     settingsFace: r.settingsFace,

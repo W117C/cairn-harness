@@ -462,6 +462,7 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
         {row(STR.inspector.kernelTools, STR.inspector.kernelToolCount.replace("{n}", String(v.toolCount)))}
         {row(STR.inspector.kernelToolChars, v.toolSpecChars === null ? null : String(v.toolSpecChars))}
         {row(STR.inspector.kernelPlugins, String(v.pluginCount))}
+        {row(STR.inspector.kernelPluginState, v.pluginState === null ? null : (STR.inspector.kernelPluginStateValues[v.pluginState] ?? v.pluginState))}
         {row(STR.inspector.kernelBundles, v.bundleCount === null ? null : STR.inspector.kernelBundleCount.replace("{n}", String(v.bundleCount)))}
         {row(STR.inspector.kernelProvider, v.provider)}
         {row(STR.inspector.kernelModel, v.model)}

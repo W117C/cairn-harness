@@ -31,6 +31,8 @@ export interface RuntimeFaceView {
   toolCount: number;
   toolSpecChars: number | null;
   pluginCount: number;
+  /** 插件装载状态；`null` = 这份日志没记（旧版本，不折成正常）。 */
+  pluginState: "ok" | "broken" | null;
   /** 模块包数；`null` = 这份日志没记模块包面（旧版本，不是 0）。 */
   bundleCount: number | null;
   bundleFace: string | null;
@@ -83,6 +85,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
       toolCount: 0,
       toolSpecChars: null,
       pluginCount: 0,
+      pluginState: null,
       bundleCount: null,
       bundleFace: null,
       provider: null,
@@ -110,6 +113,7 @@ export function runtimeFaceViewOf(events: readonly { type: string }[]): RuntimeF
     // 缺席 = 这个版本没记（不是 0）：老日志不该被读成「工具面 0 字符」。
     toolSpecChars: face.toolSpecChars ?? null,
     pluginCount: face.plugins.length,
+    pluginState: face.pluginState ?? null,
     bundleCount: face.bundles === undefined ? null : face.bundles.length,
     bundleFace: face.bundleFace ?? null,
     provider: strOf(face.settings, "provider"),

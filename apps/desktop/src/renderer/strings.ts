@@ -709,6 +709,9 @@ export const STR = {
     kernelToolCount: "{n} 把",
     kernelToolChars: "工具说明字符数",
     kernelPlugins: "插件",
+    kernelPluginState: "插件装载",
+    /** 装载失败时空清单是「降级」而不是「本来没有插件」——两件事必须分开显示。 */
+    kernelPluginStateValues: { ok: "正常", broken: "装载失败（本轮零插件降级）" } as Readonly<Record<string, string>>,
     kernelBundles: "模块包",
     kernelBundleCount: "{n} 个",
     kernelBundlesDetail: "查看模块包清单",

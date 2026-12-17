@@ -12,6 +12,8 @@
 //       未记录/读不动/漂移三态分得开、且**不重算工具面**（回放器没有当时的插件运行时，重算必误报）。
 //   RF10 模块包面：已进模型面的 SEMA tool 包带内容指纹进印章；内容变了/增删都点名；
 //       旧日志（没记模块包面）不折成空数组、不报假的「移除了模块包」。
+//   RF11 插件装载状态：`broken`（装载失败、零插件降级）与「本来没插件」都是空清单，
+//       必须靠状态位分开；非法值拒读；一侧缺席不报漂移（没记 ≠ 变了）。
 //
 // 为什么要有这道门：动态加载的前提是「同一份日志回放能看见当时用了哪张面」。指纹不稳、
 // 或者把环境事实编进身份，这条前提就静默失效——功能测试全绿，审计面开始说谎。
@@ -311,6 +313,37 @@ console.log("[runtime-face-check] 运行时面指纹");
     parseRuntimeFaceStamp({ ...a, bundleFace: undefined }) === null);
   check("RF10 缺席指纹按 unrecorded 记（不冒充空串指纹）",
     withBundles([{ name: "bundle.tool.sum", fingerprint: null }]).bundles?.[0] === "bundle.tool.sum@unrecorded");
+}
+
+// RF11：插件装载状态
+{
+  const none = buildRuntimeFace({ ...BASE, plugins: [] });
+  const broken = buildRuntimeFace({ ...BASE, plugins: [], pluginState: "broken" });
+  const ok = buildRuntimeFace({ ...BASE, plugins: [], pluginState: "ok" });
+  check("RF11 失败降级与「本来没插件」清单同为空，但状态位分得开",
+    broken.plugins.length === 0 && none.plugins.length === 0 &&
+    broken.pluginFace === none.pluginFace && broken.pluginState === "broken" && none.pluginState === undefined);
+  check("RF11 状态位往返可读", (() => {
+    const parsed = parseRuntimeFaceStamp(JSON.parse(JSON.stringify(broken)) as unknown);
+    return parsed !== null && JSON.stringify(parsed) === JSON.stringify(broken);
+  })());
+  check("RF11 非法状态值拒读（不猜）",
+    parseRuntimeFaceStamp({ ...broken, pluginState: "exploded" }) === null &&
+    parseRuntimeFaceStamp({ ...broken, pluginState: 1 }) === null);
+  const drift = diffRuntimeFaces(broken, ok);
+  check("RF11 状态变化被点名（清单没变也看得见）",
+    drift.length === 1 && drift[0]!.face === "plugin" && drift[0]!.detail.includes("装载失败"));
+  check("RF11 一侧缺席不报漂移（旧日志没记 ≠ 变了）",
+    diffRuntimeFaces(none, ok).length === 0 && diffRuntimeFaces(ok, none).length === 0);
+  // 回放报告的人读行：装载失败要单独出声，成功时不刷屏。
+  const cur = { appVersion: BASE.appVersion, protocolVersion: BASE.protocolVersion };
+  const brokenText = formatFaceReport(
+    faceReportFromEvents([{ type: "session_meta_update", runtimeFace: broken }], cur), cur);
+  const okText = formatFaceReport(
+    faceReportFromEvents([{ type: "session_meta_update", runtimeFace: ok }], cur), cur);
+  check("RF11 回放报告在装载失败时点名「零插件降级」",
+    brokenText.includes("插件面：装载失败") && brokenText.includes("零插件降级"));
+  check("RF11 回放报告在装载正常时不加插件行", !okText.includes("插件面："));
 }
 
 console.log(`\n[runtime-face-check] ${String(checks - failures)}/${String(checks)} 通过`);

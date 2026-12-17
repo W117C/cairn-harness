@@ -27,6 +27,10 @@ export interface RuntimeFaceInput {
    *  模块包面（旧调用方/旧日志），不折成空数组——否则「没记」会被漂移报告读成
    *  「移除了所有模块包」。 */
   bundles?: readonly { name: string; fingerprint?: string | null }[];
+  /** 插件/散装 skill 的**装载状态**。缺席 = 旧调用方没记（不折成 ok）。
+   *  `broken` = 装载过程抛错、本轮零插件降级——此时 `plugins: []` 说的是「一个都没载进来」，
+   *  不是「本来就没有插件」。两者混成同一个空清单，审计就把一次失败读成了正常配置。 */
+  pluginState?: "ok" | "broken";
   /** 影响行为的配置项（只放会影响模型面/权限面的键，不放界面偏好）。 */
   settings: Readonly<Record<string, string | number | boolean | null>>;
   /** 应用版本（`app.getVersion()` / package.json 版本）。 */
@@ -119,11 +123,15 @@ export function buildRuntimeFace(input: RuntimeFaceInput): RuntimeFaceStamp {
   if (input.kernelReason !== undefined && (typeof input.kernelReason !== "string" || input.kernelReason.length === 0)) {
     throw new Error("runtime-face: kernelReason 必须是非空字符串");
   }
+  if (input.pluginState !== undefined && input.pluginState !== "ok" && input.pluginState !== "broken") {
+    throw new Error("runtime-face: pluginState 只能是 ok / broken");
+  }
   return {
     toolFace: stableFingerprint(toolNames),
     toolNames,
     pluginFace: stableFingerprint(plugins),
     plugins,
+    ...(input.pluginState !== undefined ? { pluginState: input.pluginState } : {}),
     ...(bundles !== undefined ? { bundleFace: stableFingerprint(bundles), bundles } : {}),
     settingsFace: stableFingerprint(settings),
     settings,
@@ -172,6 +180,16 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
         (removed.length > 0 ? "；移除 " + removed.join(", ") : ""),
     });
   }
+  // 装载状态单独比：`broken` 时清单按实际装载结果记空数组，于是「本来没插件」与
+  // 「装载失败降级成零插件」的 pluginFace 完全相同。只比清单会把一次失败读成正常配置。
+  // 一侧缺席（旧日志）不报——「没记」不是「变了」。
+  if (logged.pluginState !== undefined && current.pluginState !== undefined &&
+      logged.pluginState !== current.pluginState) {
+    out.push({
+      face: "plugin",
+      detail: "插件装载状态变了：" + pluginStateLabel(logged.pluginState) + "→" + pluginStateLabel(current.pluginState),
+    });
+  }
   // 模块包面：只在一侧**完全没记**时跳过（没记 ≠ 清空了）。内容指纹变化时同名条目会同时出现在
   // 新增与移除里——那正是「换了实现」的可见形状，不合并成一句模糊的「变了」。
   if (logged.bundleFace !== undefined && current.bundleFace !== undefined &&
@@ -213,4 +231,8 @@ export function diffRuntimeFaces(logged: RuntimeFaceStamp, current: RuntimeFaceS
     });
   }
   return out;
+}
+
+function pluginStateLabel(state: "ok" | "broken"): string {
+  return state === "broken" ? "装载失败（零插件降级）" : "正常";
 }

@@ -1475,6 +1475,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // M2e：插件运行时（会话启动静态扫描产加载清单，不新增事件类型）。
     // 零插件环境（无 .agent/plugins、无 M2E_USER_PLUGINS/M2E_LOOSE_SKILLS）= 空清单 = 零行为。
     let rt: PluginRuntime | null = null;
+    /** 装载状态：`broken` 时清单为空但**原因不同**（失败降级 ≠ 本来没有），要单独进面。 */
+    let pluginState: "ok" | "broken" = "ok";
     try {
       rt = await PluginRuntime.load({ ...pluginRuntimeOpts(opts.workspace), mode: opts.mode, ...(opts.sessionId ? { sessionId: opts.sessionId } : {}) });
       setCurrentPluginRuntime(rt);
@@ -1484,6 +1486,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     } catch (err) {
       console.warn("[plugins] 运行时装载失败，零插件降级:", err instanceof Error ? err.message : String(err));
       rt = null;
+      pluginState = "broken";
     }
     // SEMA 模块包（动态加载的 tool 面）：账本里**已激活**的 tool 包 → 可执行工具。
     // 零 modules/ 目录 = 零行为（不建目录、不改工具面字节）。装载失败只出声：
@@ -1804,6 +1807,7 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         const faceFile = buildRuntimeFaceFile(opts.sessionId, {
           toolNames: visibleToolNames(),
           plugins,
+          pluginState,
           // 模块包面：只记**本轮真的进了模型面**的包（被权限拒载/被档位摘掉的都不算模型可见）；
           // 指纹来自已安装目录的内容快照，内容换了即便工具名没变，指纹也会变。
           ...(bundleSurface.state === "ok"

@@ -283,6 +283,25 @@ describe("⑥ 内核 Tab（运行时面读数，2026-12-17）", () => {
     expect(html).toContain("#12");
   });
 
+  it("插件装载失败 ⇒ 显式说「降级」，不把空清单当正常", () => {
+    const broken = {
+      ...face,
+      plugins: [],
+      pluginState: "broken",
+    };
+    const eventsBroken = [
+      ...events,
+      { type: "session_meta_update", patch: {}, runtimeFace: broken, ts: 1700 },
+    ] as unknown as AgentEvent[];
+    const html = renderToStaticMarkup(<Inspector events={eventsBroken} initialTab="kernel" />);
+    expect(html).toContain(">插件装载<");
+    expect(html).toContain("装载失败（本轮零插件降级）");
+    // 旧日志没记这一位 ⇒ 显示「未记录」，不冒充正常。
+    const legacy = renderToStaticMarkup(<Inspector events={withFace} initialTab="kernel" />);
+    expect(legacy).toContain(">插件装载<");
+    expect(legacy).toMatch(/插件装载<\/span><span class="isp-v muted">未记录</);
+  });
+
   it("没有面 ⇒ 不摆内核 Tab（无数据不占位）；旧会话不显示假 0", () => {
     const html = renderToStaticMarkup(<Inspector events={events} />);
     expect(html).not.toContain(">这一轮的内核档位<");

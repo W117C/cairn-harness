@@ -163,6 +163,23 @@ describe("运行时面：协议形状与落盘", () => {
     expect(parseRuntimeFaceStamp({ ...face, kernelReason: "" })).toBeNull();
   });
 
+  it("插件装载状态：往返可读，非法值拒读，且失败降级与「本来没插件」分得开", () => {
+    const ok = buildRuntimeFace({ ...BASE, plugins: [], pluginState: "ok" });
+    const broken = buildRuntimeFace({ ...BASE, plugins: [], pluginState: "broken" });
+    const none = buildRuntimeFace({ ...BASE, plugins: [] });
+    expect(parseRuntimeFaceStamp(JSON.parse(JSON.stringify(broken)) as unknown)).toEqual(broken);
+    // 清单同为空：只比清单会把一次失败读成正常配置。
+    expect(broken.pluginFace).toBe(none.pluginFace);
+    expect(broken.pluginState).toBe("broken");
+    expect(none.pluginState).toBeUndefined();
+    expect(parseRuntimeFaceStamp({ ...broken, pluginState: "exploded" })).toBeNull();
+    expect(parseRuntimeFaceStamp({ ...broken, pluginState: null })).toBeNull();
+    const drift = diffRuntimeFaces(broken, ok);
+    expect(drift.map((d) => d.detail).join("\n")).toContain("装载失败");
+    // 一侧缺席（旧日志）不报漂移：没记 ≠ 变了。
+    expect(diffRuntimeFaces(none, ok).filter((d) => d.detail.includes("装载状态"))).toEqual([]);
+  });
+
   it("选档依据：缺席不折成空串；有值时随印章往返，但不参与指纹、不产生漂移", () => {
     const bare = buildRuntimeFace(BASE);
     const why = buildRuntimeFace({ ...BASE, kernelReason: "auto:long-task" });

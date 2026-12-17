@@ -125,6 +125,7 @@ async function main() {
       toolNames: ["grep", "read_file", "write_file"],
       pluginFace: "bbbbbbbbbbbbbbbb",
       plugins: ["office@cccccccccccccccc"],
+      pluginState: "ok",
       bundleFace: "eeeeeeeeeeeeeeee",
       bundles: ["bundle.tool.probe@ffffffffffffffff"],
       settingsFace: "dddddddddddddddd",
@@ -163,6 +164,9 @@ async function main() {
   check("模块包面有读数（1 个）",
     kernel.rows.some((r) => r.includes("模块包") && r.includes("1 个")),
     kernel.rows.filter((r) => r.includes("模块包")));
+  check("插件装载状态有读数（正常）",
+    kernel.rows.some((r) => r.includes("插件装载") && r.includes("正常")),
+    kernel.rows.filter((r) => r.includes("插件装载")));
   // 选档依据翻成人话，不把 auto:deep-hint 这种内部 id 直接甩给用户。
   check("选档依据翻成人话（不显示内部 id）",
     kernel.text.includes("选档依据") && kernel.text.includes("出现多阶段/重构类动词，自动选深度档") && !kernel.text.includes("auto:deep-hint"),

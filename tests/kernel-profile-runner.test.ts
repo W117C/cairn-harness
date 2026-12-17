@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleAgentRun, initSessionsDir, initSettingsStore } from "../src/main/agent-runner";
 import { replay, type AgentEvent } from "../src/events";
 import { runtimeFaceFromEvents } from "../src/agent/runtime-face";
+import type { RuntimeFaceStamp } from "../src/agent/runtime-face";
 
 let dir = "";
 let appData = "";
@@ -39,6 +40,13 @@ function faceOf(events: AgentEvent[]): { profile: string | undefined; steps: str
   expect(r.kind, "生产入口没有落运行时面").toBe("ok");
   if (r.kind !== "ok") return { profile: undefined, steps: undefined, reason: undefined };
   return { profile: r.face.settings.kernelProfile, steps: r.face.settings.kernelMaxSteps, reason: r.face.kernelReason };
+}
+
+function fullFaceOf(events: AgentEvent[]): RuntimeFaceStamp {
+  const r = runtimeFaceFromEvents(events);
+  expect(r.kind, "生产入口没有落运行时面").toBe("ok");
+  if (r.kind !== "ok") throw new Error("unreachable");
+  return r.face;
 }
 
 beforeEach(async () => {
@@ -93,5 +101,22 @@ describe("内核档位：设置盘 → 生产入口 → 运行时面", () => {
     expect(face.profile).toBe("lean");
     expect(face.steps).toBe("16");
     expect(face.reason).toBe("explicit");
+  });
+});
+
+describe("插件装载状态进面：降级 ≠ 本来没有插件", () => {
+  it("信任表落在工作区内 ⇒ 装载被拒，面记 broken（清单为空但原因可见）", async () => {
+    await settings({ provider: "demo", safeMode: "off" });
+    // beforeEach 的 M2E_TRUST_FILE 就在工作区里：PluginRuntime.load 会 fail loud 拒载。
+    const face = fullFaceOf(await run());
+    expect(face.pluginState).toBe("broken");
+    expect(face.plugins).toEqual([]);
+  });
+
+  it("信任表在工作区外 ⇒ 装载成功，面记 ok", async () => {
+    vi.stubEnv("M2E_TRUST_FILE", join(appData, "trust.json"));
+    await settings({ provider: "demo", safeMode: "off" });
+    const face = fullFaceOf(await run());
+    expect(face.pluginState).toBe("ok");
   });
 });

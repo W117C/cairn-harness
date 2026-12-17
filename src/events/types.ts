@@ -259,6 +259,10 @@ export interface RuntimeFaceStamp {
   toolNames: string[];
   pluginFace: string;
   plugins: string[];
+  /** 插件装载状态。**缺席 = 这个版本没记**（不折成 ok）。
+   *  `broken` = 装载抛错、本轮零插件降级；此时 `plugins: []` 是「一个都没载进来」，
+   *  不是「本来就没有插件」。 */
+  pluginState?: "ok" | "broken";
   /** 模块包面指纹。**缺席 = 这个版本没记**（不等于「没有模块包」）。 */
   bundleFace?: string;
   /** 模块包清单（`bundle.<id>@指纹前 16 位`，按名字排序）。**缺席 = 这个版本没记**。 */
