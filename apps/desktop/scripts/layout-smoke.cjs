@@ -86,13 +86,22 @@ async function main() {
       const px = fs(el);
       if (px > loudest.px) loudest = { t: (el.className || el.tagName).toString().slice(0, 24), px };
     }
-    return { greetPx: fs(greet), taPx: fs(ta), loudest, headingLeft: h.left, composerLeft: c.left, footer: document.querySelector('.avatar').textContent, railSettings: document.querySelector('.app-rail-settings')?.getAttribute('aria-label') ?? null,
+    return { greetPx: fs(greet), taPx: fs(ta), loudest, headingLeft: h.left, composerLeft: c.left,
+      // 2026-12-18：设置入口早已从侧栏页脚搬到全局左轨底部（AccountMenu 头像）。旧断言找
+      // .app-rail-settings（源码里不存在）⇒ 恒红。现在钉的是「唯一入口 + 不复制」。
+      railAvatars: document.querySelectorAll('.app-rail .avatar').length,
+      railSettings: document.querySelector('.app-rail .avatar')?.getAttribute('aria-label') ?? null,
+      sideAvatars: document.querySelectorAll('.side .avatar').length,
       canvas: getComputedStyle(document.body).backgroundColor,
       radius: getComputedStyle(document.querySelector('.composer-card')).borderRadius,
       upstream: document.body.hasAttribute('data-dsh-claude-style') };
   })()`);
   check("首页标题、项目与输入区共用阅读起点", Math.abs(home.headingLeft - home.composerLeft) <= 24, home);
-  check("设置入口只在能力轨，页脚账户位不再复制一枚", home.railSettings === "设置" && home.footer.trim() === "", home);
+  check(
+    "设置入口只在能力轨（头像），侧栏页脚不再复制一枚",
+    home.railAvatars === 1 && home.railSettings === "设置、外观与用量" && home.sideAvatars === 0,
+    home,
+  );
   // 第 870 页（业主「让布局说话」）：屏幕上最大的一档字不能再归给一句不能点、不能输入的
   // 装饰性问候。改前真机 1440 实测：问候 44.2px vs 输入正文 14px（3.2:1 倒挂）。
   check("首页问候不再以装饰大字压过输入区（≤ 24px 且 ≤ 输入正文 1.8 倍）", home.greetPx <= 24 && home.taPx > 0 && home.greetPx / home.taPx <= 1.8, home);
@@ -122,33 +131,43 @@ async function main() {
     open: !document.querySelector('.inspector-col')?.hasAttribute('inert'),
     toolbarTitles: document.querySelectorAll('.tb-title').length,
     toolbarTitle: document.querySelector('.tb-title')?.textContent?.trim() ?? '',
-    overviewNames: document.querySelectorAll('.isp-ov-name').length,
-    overviewContext: !!document.querySelector('.isp-ov-context'),
+    // 2026-12-18：检查器已没有「概览」面板（旧断言找 .isp-ov-* 永远为空，红的是尺子不是产品）。
+    // 现在钉的是同一件事的两半：顶栏只留一个会话名，且检查器**没有**重复一份会话名。
+    sessionNames: document.querySelectorAll('.tb-title').length,
+    inspectorNames: document.querySelectorAll('.inspector-col .s-title, .inspector-col .tb-title').length,
   }))()`);
   check(
-    "检查器概览不重复顶栏会话名，只保留上下文与运行事实",
-    inspectorOverview.open && inspectorOverview.toolbarTitles === 1 && inspectorOverview.toolbarTitle !== "" && inspectorOverview.overviewNames === 0 && inspectorOverview.overviewContext,
+    "顶栏只有一个会话名，检查器不重复一份",
+    inspectorOverview.open && inspectorOverview.toolbarTitles === 1 && inspectorOverview.toolbarTitle !== "" && inspectorOverview.inspectorNames === 0,
     inspectorOverview,
   );
   await shot("02b-inspector-overview");
-  // 运行态 chip 的**可读性**（第 903 页）：它是文字（--fs-caption-2xs），按文本 4.5:1 判。
-  // 不靠"看着还行"——页内取计算色与它自己那层淡染底，现算 WCAG 相对亮度比。
-  // 属性是这一档的唯一开关（真实运行时由状态机写），这里按同一形制临时置上再量，量完还原。
+  // 任务窗格要有真实在跑的 worker，运行色才有真消费者可量（fixture 里 worker-demo 已收尾，
+  // 另有一条 worker-live 停在 running）。先开窗格再量，避免量到不存在的元素。
+  await js('window.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", metaKey: true, shiftKey: true, bubbles: true }))');
+  await pause();
+  // 运行黄的可读性（第 903 页）：旧断言量的是概览 chip（.isp-ov-status），那个面板已撤，
+  // 同一档色现在落在任务窗格的运行圆点（.wk-dot.running）上——它是一枚 aria-hidden 的图标
+  // （状态词「运行中」另有文字 chip 承担），所以按 WCAG 1.4.11 非文本对比 3:1 判，不套 4.5:1 文本档。
+  // 量不到元素就算未证（present:false ⇒ 红）。
   const runChip = await js(`(() => {
-    const el = document.querySelector('.isp-ov-status');
+    const el = document.querySelector('.wk-dot.running');
     if (!el) return { present: false };
-    const was = el.getAttribute('data-running');
-    el.setAttribute('data-running', 'true');
     const cs = getComputedStyle(el);
-    const rgba = (s) => { const m = s.match(/[\\d.]+/g); if (!m) return null; return { c: m.slice(0, 3).map(Number), a: m.length > 3 ? Number(m[3]) : 1 }; };
+    // 现代 Chromium 对 CDS token 返回 \`color(srgb 1 1 1)\`（0..1 浮点），旧正则会把三个 1
+    // 当成 1/255 的近黑色 ⇒ 底色算错、比值虚高/虚低。两种语法都要认。
+    const rgba = (s) => {
+      const cs = s.match(/^color\\(srgb ([\\d.]+) ([\\d.]+) ([\\d.]+)(?: \\/ ([\\d.]+))?\\)$/);
+      if (cs) return { c: [+cs[1] * 255, +cs[2] * 255, +cs[3] * 255], a: cs[4] === undefined ? 1 : +cs[4] };
+      const m = s.match(/[\\d.]+/g);
+      if (!m) return null;
+      return { c: m.slice(0, 3).map(Number), a: m.length > 3 ? Number(m[3]) : 1 };
+    };
     const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    // getComputedStyle 返回的是**活对象**：还原属性后再读 cs.color 会拿到空闲态的灰，
-    // 于是读数看着"过了线"其实量错了对象 ⇒ 所有取值必须在还原之前落成字符串/数字。
     const fgStr = cs.color;
     const size = cs.fontSize;
     const fg = rgba(fgStr);
     const chip = rgba(cs.backgroundColor) || { c: [255, 255, 255], a: 0 };
-    // 底是 6% 淡染 ⇒ 必须先与宿主底色混成不透明色再算（拿带 alpha 的值直接当亮度会算错）。
     let host = { c: [255, 255, 255], a: 1 };
     for (let n = el.parentElement; n; n = n.parentElement) {
       const h = rgba(getComputedStyle(n).backgroundColor);
@@ -157,14 +176,16 @@ async function main() {
     const bg = chip.c.map((v, i) => v * chip.a + host.c[i] * (1 - chip.a));
     const lf = lum(fg.c), lb = lum(bg);
     const ratio = +(((Math.max(lf, lb) + 0.05) / (Math.min(lf, lb) + 0.05))).toFixed(2);
-    if (was === null) el.removeAttribute('data-running'); else el.setAttribute('data-running', was);
-    return { present: true, ratio, fg: fgStr, bg: bg.map((v) => Math.round(v)).join(','), size };
+    return { present: true, ratio, fg: fgStr, bg: bg.map((v) => Math.round(v)).join(','), size, host: host.c.join(',') };
   })()`);
   check(
-    "运行态 chip 的文字与它自己的淡染底过 AA 文本 4.5:1",
-    runChip.present === true && runChip.ratio >= 4.5 && runChip.fg === "rgb(162, 89, 5)",
+    "运行黄图标在它的真实底色上过 AA 非文本 3:1",
+    runChip.present === true && runChip.ratio >= 3 && runChip.fg === "rgb(162, 89, 5)",
     runChip,
   );
+  // 收起任务窗格再量检查器：窗格打开时检查器内容让位（data-panes-open），Tab 不在场。
+  await js('window.dispatchEvent(new KeyboardEvent("keydown", { key: "t", code: "KeyT", metaKey: true, shiftKey: true, bubbles: true }))');
+  await pause();
   await js(`(() => {
     const current = document.querySelector('.isp-tab[aria-selected="true"]');
     current?.focus();
@@ -179,7 +200,9 @@ async function main() {
   }))()`);
   check(
     "检查器方向键切 Tab，焦点与面板语义同步，只保留一个 Tab 停点",
-    inspectorTabState.selected === "改动" && inspectorTabState.focused === "改动" && inspectorTabState.panel !== "" && inspectorTabState.rovingStops === 1,
+    // 不钉具体 Tab 名：可用 Tab 随事件流变化，钉死名字等于把夹具当契约。
+    inspectorTabState.selected !== "" && inspectorTabState.selected === inspectorTabState.focused
+      && inspectorTabState.panel !== "" && inspectorTabState.rovingStops === 1,
     inspectorTabState,
   );
   await shot("02c-inspector-changes");

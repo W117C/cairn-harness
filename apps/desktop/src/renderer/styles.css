@@ -4108,8 +4108,11 @@ body[data-dsh-claude-style] .md-body .md-code pre { color: hsl(var(--text-000));
    960–1200 收正文列，≥1200 恢复完整列宽。动效仍只走 --t-*。 */
 .chat-workspace { container-type: inline-size; }
 @container (max-width: 1200px) {
-  .reading { max-width: min(46rem, 100%); }
-  .zone-gate, .zone-composer { max-width: min(46rem, 100%); }
+  /* 收阅读列走**变量**，不逐选择器抄 46rem：2026-12-18 真机实测，1133px 主区下
+     只有 `.reading` / `.zone-gate` / `.zone-composer` 被收到 736px，空态的 `.empty`
+     仍按 `--reading` 的 832px 排 ⇒ 首页问候与项目按钮的左缘比输入卡左移 48px，
+     右侧同样多出 48px。改一处变量，空态、正文、门卡、输入区一起收，不会再漏第四处。 */
+  .main { --reading: 46rem; }
 }
 @container (max-width: 960px) {
   .main-group > [data-panel].pane-panel { display: none; }
