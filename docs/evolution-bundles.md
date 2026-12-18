@@ -109,6 +109,24 @@ active/previous 指针。三件防呆与装载面同源：目标版本必须仍�
 账本读不动就抛而不降级代写。账面上的 actor 是 `desktop-human`，与 canary 的自动回退分开记。
 安装与装载仍不在这个面上。
 
+## 安装入口（CLI）
+
+桌面不提供安装按钮：跑门要起子进程、执行 `package.json` 里的验收命令，这属于 TCB，不属于渲染层。
+安装走 `scripts/evolve-install.ts`，默认只做安全的前两步：
+
+```bash
+# 只注册 + 跑门 + 落账（dry-run，不安装）
+node --import tsx scripts/evolve-install.ts content-pack.demo@0.1.0 --workspace <ws>
+# 人确认门全绿之后，带上审批者才安装并激活
+node --import tsx scripts/evolve-install.ts content-pack.demo@0.1.0 --workspace <ws> --approve owner
+# 看账上每个版本与每道门的结论
+node --import tsx scripts/evolve-install.ts list --workspace <ws>
+```
+
+拒绝原因原样上屏：门红（点名哪道门与失败尾巴）、未授权（`modules/grants.json` 没覆盖）、
+高危权限缺人工确认、自审批（`approvedBy` = CLI 自己的 actor `evolve-install-cli`）、
+安装位已存在（版本不可变，重装请 bump version）。
+
 ## 哪些 kind 真的会生效
 
 运行面只收 `tool` 与 `content-pack`：

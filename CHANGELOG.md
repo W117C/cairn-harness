@@ -14,6 +14,12 @@
 
 ### 新增
 
+- **模块包安装有了产线出口**：`GateRunner` 与 `EvolutionPlane.installApprovedProposal` 此前只有
+  判卷在调——`evolve-promote` 把包写进 `modules/staging` 之后就永远停在那儿，桌面只能看、只能
+  回滚，装不了。新增 `scripts/evolve-install.ts`：默认只注册 + 跑 manifest 声明的门 + 落账，
+  **不安装**；`--approve <人>` 才进安装序。跑门命令仍取自 `scripts/gate-manifest` 与
+  `package.json`（`src` 只编排跑哪几道）；自审批被拒、授权面从 `modules/grants.json` 现读、
+  高危权限缺人工确认即拒装。`list` 子命令列出账上每个版本的每道门结论。
 - **模块包人工回滚**：「设置 → 进化 → 模块包」此前只写「出问题可回滚到 0.1.0」，却没有任何按钮
   ——文案承诺了一个不存在的动作。现在有 previous 位的包多一枚「回滚到 x」：确认卡点名包、
   from → to 与后果，确认后才调 `Installer.rollbackInstalled` 对换指针。目标版本不在盘上、
