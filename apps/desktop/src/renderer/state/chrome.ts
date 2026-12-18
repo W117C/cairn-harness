@@ -269,7 +269,11 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       window.setTimeout(() => { inspectorRef.current?.expand(); setInspectorCollapsed(false); }, expandDelay);
       return;
     }
+    // 与下面 collapse() 那一支同一条理由：imperative expand() 不保证触发 Panel onResize。
+    // 只等回调落状态的话，面板已经展开到 420px、React 仍以为收起 ⇒ inert 挂在可见面板上，
+    // 整列看得见点不动（⌘⌥I 从「显式关闭」重开后必现）。
     ref.expand();
+    setInspectorCollapsed(false);
   }, [sidebarCollapsed]);
   const revealInspectorRef = useRef<(() => void) | null>(null);
   revealInspectorRef.current = revealInspector; // 供上方 openPreview 绕开 TDZ 调用

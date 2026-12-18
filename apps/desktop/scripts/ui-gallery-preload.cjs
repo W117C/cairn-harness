@@ -610,7 +610,8 @@ const stub = {
     const text = FAKE_TEXT[rel];
     res(text === undefined
       ? { ok: false, error: `文件不存在：${rel}` }
-      : { ok: true, path: rel, text, truncated: false, size: Buffer.byteLength(text) });
+      // 沙箱化 preload 里没有 Node Buffer；用 TextEncoder 量 UTF-8 字节数（与主进程同口径）。
+      : { ok: true, path: rel, text, truncated: false, size: new TextEncoder().encode(text).length });
   }, 30)),
   // 命令面板正文搜索（v18）三态之一的最小合法桩：不搜真会话，但形状必须完整；
   // 空对象兜底会让 SessionSearchResults 在 .map 上抛错（真机冒烟抓到的）。

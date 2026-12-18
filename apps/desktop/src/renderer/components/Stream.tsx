@@ -111,12 +111,10 @@ function ToolGlyph(props: { pending?: boolean; interrupted?: boolean; ok?: boole
   return <span className="glyph ok" aria-label="完成"><Check size={12} /></span>;
 }
 
-const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void }) {
+const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { open: boolean; onToggle: () => void; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void }) {
   // Verbose 档默认全展开（蓝本 §3.4）；不给 view（旧消费者/判卷）保持折叠默认。
-  const [open, setOpen] = useState(props.view === "verbose");
-  useEffect(() => {
-    if (props.view !== undefined) setOpen(props.view === "verbose");
-  }, [props.view]);
+  // 展开态由 Stream 持有（同工具簇那条理由：收口会把这一行卸载重挂，组件内 state 会归零）。
+  const open = props.open;
   const r = props;
   const verb = toolVerb(r.tool);
   const bodyId = useId();
@@ -145,7 +143,7 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
   }, [open, r.ok, diffPath]);
   return (
     <div className={`row tool${open ? " open" : ""}`} data-event-id={String(r.seq + 1)} data-state={state} data-tool-status={state}>
-      <button className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={() => setOpen(!open)}>
+      <button className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={props.onToggle}>
         <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
         <ToolGlyph pending={r.pending} interrupted={r.interrupted} ok={r.ok} />
         <span className="tool-kind" aria-hidden="true"><ToolKindGlyph tool={r.tool} /></span>
@@ -237,11 +235,13 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
   );
 });
 
-/** 摘要 → 调用列表 → 单次输入/输出；展开选择不随流式追加或收口重置。 */
-function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: StreamActions["onOpenArtifact"] }) {
-  const [expanded, setExpanded] = useState(false);
+/** 摘要 → 调用列表 → 单次输入/输出；展开选择不随流式追加或收口重置。
+ *
+ *  `expanded` 由 Stream 持有（按簇首 seq 记）：收口/展开过程带会把这一簇卸载重挂，
+ *  组件内部 state 会随之归零——那正是「收口后展开状态丢了」的成因。 */
+function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; expanded: boolean; onToggle: () => void; openRows: ReadonlySet<number>; onToggleRow: (seq: number) => void; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: StreamActions["onOpenArtifact"] }) {
   const id = useId();
-  const open = props.view === undefined || props.view === "verbose" || expanded;
+  const open = props.view === undefined || props.view === "verbose" || props.expanded;
   const pending = props.rows.filter((r) => toolStatusOf(r) === "pending");
   const failures = props.rows.filter((r) => toolStatusOf(r) === "failed");
   const interrupted = props.rows.filter((r) => toolStatusOf(r) === "interrupted");
@@ -276,7 +276,7 @@ function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; view
   return (
     <div className="toolcluster" data-tool-group={String(props.rows[0]?.seq)} data-open={open ? "true" : "false"}>
       {props.view !== undefined && props.view !== "verbose" && (
-        <button className="tool-group-toggle" aria-expanded={open} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+        <button className="tool-group-toggle" aria-expanded={open} aria-controls={id} onClick={props.onToggle}>
           <span className="tool-group-main">
             <ChevronRight className="chev" size={12} aria-hidden="true" />
             <ToolGlyph pending={latest !== undefined} interrupted={latest === undefined && interrupted.length > 0} ok={groupOk} />
@@ -302,6 +302,8 @@ function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; view
       )}
       <div id={id} className="tool-group-body" hidden={!open}>
         {props.rows.map((r) => <ToolRow key={r.seq} {...r}
+          open={props.view === "verbose" || props.openRows.has(r.seq)}
+          onToggle={() => { props.onToggleRow(r.seq); }}
           {...(props.view !== undefined ? { view: props.view } : {})}
           {...(props.onCopyText !== undefined ? { onCopyText: props.onCopyText } : {})}
           {...(props.onOpenArtifact !== undefined ? { onOpenArtifact: props.onOpenArtifact } : {})} />)}
@@ -644,6 +646,24 @@ export const Stream = memo(function Stream(props: {
   const actions = props.actions;
   const view = props.view;
   const folded = props.foldedRounds;
+  // 工具簇的展开选择按「簇首 seq」存在 Stream 上：收口折进过程带、过程带再展开时，
+  // 这一簇会卸载重挂；状态留在组件里就会归零（注释承诺的「收口不重置」也就不成立）。
+  const [openClusters, setOpenClusters] = useState<ReadonlySet<number>>(() => new Set());
+  const [openRows, setOpenRows] = useState<ReadonlySet<number>>(() => new Set());
+  const toggleCluster = (seq: number): void => {
+    setOpenClusters((prev) => {
+      const next = new Set(prev);
+      if (next.has(seq)) next.delete(seq); else next.add(seq);
+      return next;
+    });
+  };
+  const toggleRow = (seq: number): void => {
+    setOpenRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(seq)) next.delete(seq); else next.add(seq);
+      return next;
+    });
+  };
   const refOfRow = (seq: number): EventRef | undefined => props.refs?.get(seq);
   const keyOf = (prefix: string, seq: number): string => {
     const ref = refOfRow(seq);
@@ -707,6 +727,10 @@ export const Stream = memo(function Stream(props: {
         key,
         node: (
           <ToolCluster rows={toolRows}
+            expanded={openClusters.has(toolRows[0]!.seq)}
+            onToggle={() => { toggleCluster(toolRows[0]!.seq); }}
+            openRows={openRows}
+            onToggleRow={toggleRow}
             {...(view !== undefined ? { view } : {})}
             {...(actions?.onCopyText !== undefined ? { onCopyText: actions.onCopyText } : {})}
             {...(actions?.onOpenArtifact !== undefined ? { onOpenArtifact: actions.onOpenArtifact } : {})} />

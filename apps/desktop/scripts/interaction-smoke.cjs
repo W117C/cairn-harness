@@ -33,12 +33,27 @@ async function main() {
   const errors = [];
   win.webContents.on("console-message", (details) => { if (details.level === "error") { errors.push(details.message); console.error("renderer:", details.message); } });
   const js = (source) => win.webContents.executeJavaScript(source).catch((err) => { console.error("操作失败:", source); throw err; });
-  const pause = () => new Promise((r) => setTimeout(r, 350));
+  const pause = (ms = 350) => new Promise((r) => setTimeout(r, ms));
+  /** 等到谓词为真（渲染/焦点由 rAF 落位，固定睡眠会随机踩在中间帧）。 */
+  const waitFor = async (source, label, timeout = 8000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      if (await js(source).catch(() => false)) return true;
+      await pause(80);
+    }
+    throw new Error("Timeout: " + label);
+  };
   const shot = async (name) => { await pause(); writeFileSync(join(out, name + ".png"), (await win.webContents.capturePage()).toPNG()); };
   const checks = [];
   const check = (name, ok, detail) => { checks.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${JSON.stringify(detail)}`); };
   await win.loadFile(join(__dirname, "../dist/index.html"));
-  await pause();
+  // 首帧只是外壳：会话列表由异步 listSessions 填。等到会话行真的在盘上再点，
+  // 否则 `querySelector('.session').click()` 会读到 null——这是启动竞态，不是交互回归。
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (await js(`!!document.querySelector('.session')`).catch(() => false)) break;
+    await pause();
+  }
   const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const pointerClick = async (selector) => {
     const point = await js(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: Math.round(r.left + r.width/2), y: Math.round(r.top+r.height/2) }; })()`);
@@ -53,22 +68,39 @@ async function main() {
   })()`);
   await click('.session'); await pause();
   let state = await read(`const b = document.querySelector('.tool-group-toggle'); return { text: b.textContent, open: b.getAttribute('aria-expanded'), hidden: document.querySelector('.tool-group-body').hidden };`);
-  check('停转会话的工具组明确未收到结果，失败原因仍可见', state.open === 'false' && state.hidden && state.text.includes('未收到结果') && state.text.includes('Assertion failed'), state);
+  // 2026-11-01 产品改动：收起态只给人话摘要，机器面原文退到悬停提示（title）——断言两件事：
+  // 状态说清「未收到结果」，原文仍可达（不是被丢掉）。
+  state = await read(`const b = document.querySelector('.tool-group-toggle'); const tip = b.querySelector('.tool-group-failure')?.getAttribute('title') ?? ''; return { text: b.textContent, open: b.getAttribute('aria-expanded'), hidden: document.querySelector('.tool-group-body').hidden, tip };`);
+  check('停转会话的工具组明确未收到结果，失败原因仍可见', state.open === 'false' && state.hidden && state.text.includes('未收到结果') && state.text.includes('run_shell 调用失败') && state.tip.includes('Assertion failed'), state);
   await shot('01-tools-folded');
   await click('.tool-group-toggle'); await pause();
   await click('.tool-head'); await pause();
   check('展开调用可读真实返回内容', await read(`return document.querySelector('.tool-output').innerText.includes('export const desktop = true;');`));
-  await js(`document.querySelector('.toolcluster').dataset.identity = 'retained'; window.agent.run({ sessionId: 's1', text: 'synthetic completion' });`);
+  await js(`window.agent.run({ sessionId: 's1', text: 'synthetic completion' });`);
   await pause();
-  state = await read(`const g = document.querySelector('.toolcluster'); return { identity: g.dataset.identity, open: g.querySelector('.tool-group-toggle').getAttribute('aria-expanded'), body: g.querySelector('.tool-output')?.innerText, count: g.querySelectorAll('.tool-head').length, summary: g.querySelector('.tool-group-toggle').textContent };`);
-  check('流式追加、收口和最终答复保留组与单次展开状态', state.identity === 'retained' && state.open === 'true' && state.body.includes('export const desktop') && state.count === 4 && !state.summary.includes('执行中'), state);
+  // 收口后这一轮的过程（思考 + 工具）会被过程带折成一行；展开外层才能看到组本身。
+  await click('.process-fold-toggle'); await pause();
+  // 收口会把这一簇折进过程带（DOM 节点会重挂），但**展开选择必须还在**——
+  // 状态由 Stream 持有，不是组件内部 state（2026-12-18 真机缺陷）。
+  state = await read(`const g = document.querySelector('.toolcluster'); return { open: g.querySelector('.tool-group-toggle').getAttribute('aria-expanded'), body: g.querySelector('.tool-output')?.innerText ?? null, count: g.querySelectorAll('.tool-head').length, summary: g.querySelector('.tool-group-toggle').textContent };`);
+  check('流式追加、收口和最终答复保留组与单次展开状态', state.open === 'true' && state.body.includes('export const desktop') && state.count === 4 && !state.summary.includes('执行中'), state);
   await shot('02-tools-expanded');
+  await click('.process-fold-toggle'); await pause();
   await click('.tool-group-toggle'); await pause();
   await click('.group-toggle'); await pause();
   check('项目组收起状态已保存', await read(`return JSON.parse(localStorage.getItem('cairn.sidebar.groups.v1')).length === 1;`));
   await win.reload(); await pause();
+  // reload 后侧栏由异步 listSessions 重填；等组头回来再量，否则读到的是启动中的空壳。
+  {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      if (await js(`!!document.querySelector('.group')`).catch(() => false)) break;
+      await pause();
+    }
+  }
   check('重载恢复项目组收起状态', await read(`return document.querySelector('.group').dataset.collapsed === 'true';`));
   await pointerClick('[data-sidebar-search-toggle]'); await pause();
+  await waitFor(`!!document.querySelector('.side-search') && document.activeElement?.classList.contains('side-search-input')`, '侧栏搜索展开并聚焦');
   check(
     '侧栏搜索按需展开并自动聚焦',
     await read(`return !!document.querySelector('.side-search') && document.activeElement?.classList.contains('side-search-input');`),
@@ -83,6 +115,7 @@ async function main() {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   })()`);
   await pause();
+  await waitFor(`!document.querySelector('.side-search') && document.activeElement?.hasAttribute('data-sidebar-search-toggle')`, 'Esc 收起并把焦点还给入口');
   check(
     '空搜索 Esc 收起并把焦点还给搜索入口',
     await read(`return !document.querySelector('.side-search') && document.activeElement?.hasAttribute('data-sidebar-search-toggle');`),

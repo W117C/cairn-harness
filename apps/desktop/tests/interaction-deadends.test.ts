@@ -157,4 +157,14 @@ describe("窄窗检查器一键开（⌘⌥B）", () => {
     expect(revealBlock).not.toContain("window.requestAnimationFrame");
     expect(revealBlock).toContain("INSPECTOR_SIDEBAR_COLLAPSE_BELOW");
   });
+
+  it("每条展开分支都自己落「已展开」状态，不等 Panel onResize", () => {
+    // 2026-12-18 真机：显式关掉检查器后再按 ⌘⌥I，宽度回到 420 但 inert 仍在 ⇒ 看得见点不动。
+    // imperative expand() 不保证回调 onResize；只靠回调落状态的展开分支必现这个洞。
+    const revealBlock = app.slice(app.indexOf("const revealInspector = useCallback"), app.indexOf("revealInspectorRef.current = revealInspector"));
+    const expandCalls = revealBlock.match(/inspectorRef\.current\?\.expand\(\)|ref\.expand\(\)/g) ?? [];
+    const stateWrites = revealBlock.match(/setInspectorCollapsed\(false\)/g) ?? [];
+    expect(expandCalls.length).toBe(2);
+    expect(stateWrites.length).toBe(expandCalls.length);
+  });
 });
