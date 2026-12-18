@@ -64,6 +64,13 @@ export function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.E
             {w.role !== undefined && <span className="vchip">{w.role}</span>}
             <span className="vchip">{w.mode}</span>
             <span className="vchip">{statusWord(w.status)}</span>
+            {/* 运行面三格：模型档 / 真拨模型 / 权限档。只显示日志里真有的，旧日志缺席就不摆。 */}
+            {w.model !== undefined && <span className="vchip" title="派工时选中或申报的模型档">{w.model}</span>}
+            {w.usageModel !== undefined && w.usageModel !== w.model && (
+              <span className="vchip" title="这一跳实际拨的模型（价表反查键）">{w.usageModel}</span>
+            )}
+            {w.permissionMode !== undefined && <span className="vchip" title="有效权限档（≤ 父会话）">{w.permissionMode}</span>}
+            {w.maxTurns !== undefined && <span className="vchip num" title="步数上限">{String(w.maxTurns)} 步</span>}
             {w.acceptance !== undefined && (
               <span className={"chip " + acceptanceCls(w.acceptance, w.status)}>
                 验收：{acceptanceLabelFor(w.acceptance)}

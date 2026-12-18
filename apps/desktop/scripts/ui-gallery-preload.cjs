@@ -76,6 +76,7 @@ const EVENTS = [
   {
     type: "agent_spawned", agent_id: "worker-demo", parent_event_id: 4, mode: "read",
     task: "核对运行时面的字段与回放漂移", role: "review",
+    model: "deepseek-chat", usage_model: "deepseek-chat", permission_mode: "default", max_turns: 24,
     tool_names: ["git_read", "glob", "grep", "lsp", "read_file", "shell_ro"],
     tool_spec_chars: 4218, max_turns: 24, permission_mode: "default", ts: now - 80_000,
   },
@@ -94,8 +95,9 @@ const EVENTS = [
   {
     type: "agent_spawned", agent_id: "worker-live", parent_event_id: 4, mode: "write",
     task: "把模块包的装载状态接到设置面", role: "build",
+    model: "deepseek-chat", usage_model: "deepseek-reasoner", permission_mode: "acceptEdits", max_turns: 16,
     tool_names: ["edit_file", "read_file", "shell"], tool_spec_chars: 3072,
-    max_turns: 16, permission_mode: "default", ts: now - 40_000,
+    ts: now - 40_000,
   },
 ];
 

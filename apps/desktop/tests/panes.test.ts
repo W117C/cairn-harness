@@ -87,6 +87,27 @@ describe("projectWorkers：worker 四事件归组", () => {
     expect(legacy[0]?.toolSpecChars).toBeUndefined();
   });
 
+  it("spawn 记了模型/权限/步数就透出；旧日志四格全缺席（不编默认值）", () => {
+    const withFace = projectWorkers([
+      ev({
+        type: "agent_spawned", agent_id: "w1", parent_event_id: 1, mode: "write", task: "改实现",
+        model: "deepseek-chat", usage_model: "deepseek-reasoner", permission_mode: "default", max_turns: 24,
+      }),
+    ]);
+    expect(withFace[0]?.model).toBe("deepseek-chat");
+    expect(withFace[0]?.usageModel).toBe("deepseek-reasoner");
+    expect(withFace[0]?.permissionMode).toBe("default");
+    expect(withFace[0]?.maxTurns).toBe(24);
+
+    const legacy = projectWorkers([
+      ev({ type: "agent_spawned", agent_id: "w2", parent_event_id: 1, mode: "read", task: "调研" }),
+    ]);
+    expect(legacy[0]?.model).toBeUndefined();
+    expect(legacy[0]?.usageModel).toBeUndefined();
+    expect(legacy[0]?.permissionMode).toBeUndefined();
+    expect(legacy[0]?.maxTurns).toBeUndefined();
+  });
+
   it("缺席不编：无 started 或 ended ⇒ 无时长；无 spent_usd ⇒ undefined（不是 0）", () => {
     const out = projectWorkers([
       ev({ type: "agent_spawned", agent_id: "w2", parent_event_id: 1, mode: "read", task: "调研" }),

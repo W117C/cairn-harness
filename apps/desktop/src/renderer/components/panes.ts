@@ -83,6 +83,14 @@ export interface WorkerPaneItem {
   toolNames?: string[];
   /** 上述工具规格的 JSON 字符数（与主面同口径）。缺席 = 旧日志没记。 */
   toolSpecChars?: number;
+  /** spawn 时申报/路由选中的模型档 id（agent_spawned.model）。缺席 = 没路由也没点名。 */
+  model?: string;
+  /** 真拨的模型名（价表反查键，agent_spawned.usage_model）。缺席 = 剧本/演示通道或旧日志。 */
+  usageModel?: string;
+  /** worker 有效权限档（≤ 父档）。缺席 = 旧日志没记。 */
+  permissionMode?: string;
+  /** 单 worker 的步数上限（agent_spawned.max_turns）。 */
+  maxTurns?: number;
   status: "running" | "waiting_approval" | "waiting_input" | "done" | "failed" | "cancelled";
   reason?: string;
   /** 进度行（agent_message.kind=progress，按到达顺序）。 */
@@ -125,6 +133,7 @@ export function projectWorkers(events: readonly AgentEvent[]): WorkerPaneItem[] 
       const sp = e as {
         agent_id: string; mode: string; task: string; role?: string; ts?: number;
         tool_names?: string[]; tool_spec_chars?: number;
+        model?: string; usage_model?: string; permission_mode?: string; max_turns?: number;
       };
       const item: WorkerPaneItem = {
         agentId,
@@ -136,6 +145,10 @@ export function projectWorkers(events: readonly AgentEvent[]): WorkerPaneItem[] 
         ...(sp.ts !== undefined ? { startedTs: sp.ts } : {}),
         ...(Array.isArray(sp.tool_names) ? { toolNames: sp.tool_names } : {}),
         ...(typeof sp.tool_spec_chars === "number" ? { toolSpecChars: sp.tool_spec_chars } : {}),
+        ...(typeof sp.model === "string" && sp.model !== "" ? { model: sp.model } : {}),
+        ...(typeof sp.usage_model === "string" && sp.usage_model !== "" ? { usageModel: sp.usage_model } : {}),
+        ...(typeof sp.permission_mode === "string" && sp.permission_mode !== "" ? { permissionMode: sp.permission_mode } : {}),
+        ...(typeof sp.max_turns === "number" ? { maxTurns: sp.max_turns } : {}),
       };
       out.push(item);
       byId.set(agentId, item);

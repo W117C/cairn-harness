@@ -28,6 +28,25 @@ describe("TasksPane 执行状态与交付验收结论分离", () => {
     expect(legacy).not.toContain("工具面 ·");
   });
 
+  it("spawn 带模型/权限/步数：卡片逐格透出，真拨模型与申报档相同时不重复摆一枚", () => {
+    const html = renderToStaticMarkup(
+      <TasksPane
+        events={[
+          ev({
+            type: "agent_spawned", agent_id: "w-face2", parent_event_id: 1, mode: "write", task: "改实现",
+            model: "deepseek-chat", usage_model: "deepseek-chat", permission_mode: "default", max_turns: 24, ts: 1000,
+          }),
+        ]}
+      />,
+    );
+    expect(html).toContain("deepseek-chat");
+    expect(html).toContain("default");
+    expect(html).toContain("24 步");
+    // 两格同值时只留一枚 chip（重复摆两遍是噪声，不是信息）。
+    expect(html.match(/deepseek-chat/g)).toHaveLength(1);
+    expect(html).not.toContain("undefined");
+  });
+
   it("write worker status=done + verified=failed：同时渲染「执行完成」与「交付未通过」，提示先修复或复核且合并按钮降级为非主按钮", () => {
     const html = renderToStaticMarkup(
       <TasksPane
