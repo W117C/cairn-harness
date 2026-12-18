@@ -274,6 +274,10 @@
 
 ### 修复
 
+- **CDS 实测探针坏了却一直没声响**：`apps/desktop/scripts/cds-values-probe.cjs` 缺了 `geom` 助手、
+  还多了一个 `};`，从公开树首版起一跑就 `Script failed to execute`——依赖它的 14 条
+  「真机 getComputedStyle」判卷因取料文件不存在而静默跳过。补回几何读数并修语法；重跑探针后
+  46 条 CDS 判卷全过。新增 `script-syntax.test.ts` 把 84 个 `scripts/*.cjs` 逐一解析。
 - **长会话流式卡顿**：400 轮夹具（约 5.7 万 DOM 节点）里每帧样式重算约 150ms，帧 p95
   254ms。两处 `:has()` 判据换成等价属性（`data-picking`），屏幕外的助手行、过程带与用户
   气泡用 `content-visibility: auto` 移出重算面（用户行本体不裁——时间戳浮层挂在行框外）。

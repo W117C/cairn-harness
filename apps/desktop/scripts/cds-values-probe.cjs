@@ -64,6 +64,19 @@ async function main() {
       codeBlock: paint(".md-code"),
     };
     out.probe = { bodyColor: probe.color, bodyBg: probe.backgroundColor };
+    // 几何读数：cds-components.test.ts 的「真机几何」一组按这些属性名逐条比对。
+    // 元素不存在时整格回 null（不折成空对象——「没量到」和「量到 0」不是一回事）。
+    const geom = (sel) => {
+      const el = document.querySelector(sel);
+      if (el === null) return null;
+      const s = getComputedStyle(el);
+      return {
+        borderRadius: s.borderRadius,
+        paddingTop: s.paddingTop, paddingRight: s.paddingRight, paddingBottom: s.paddingBottom, paddingLeft: s.paddingLeft,
+        fontSize: s.fontSize, lineHeight: s.lineHeight, maxWidth: s.maxWidth,
+        backgroundColor: s.backgroundColor, borderInlineStartWidth: s.borderInlineStartWidth,
+        animationName: s.animationName, animationDuration: s.animationDuration, marginBottom: s.marginBottom,
+      };
     };
     const mk = (tag, cls, attrs) => { const el = document.createElement(tag); el.className = cls; for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v); return el; };
     const bubbleRow = mk("div", "row user", { "data-cds": "UserMessage" });
