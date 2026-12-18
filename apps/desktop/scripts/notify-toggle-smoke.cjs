@@ -43,6 +43,7 @@ async function main() {
     while (Date.now() < deadline) { if (await predicate()) return true; await pause(80); }
     throw new Error("Timeout: " + label);
   }
+  const notifySwitch = `[...document.querySelectorAll('button[role="switch"]')].find((el) => el.getAttribute('aria-label') === '任务完成时通知')`;
   const pointerOn = async (findExpr) => {
     const point = await js(`(() => { const el = ${findExpr}; if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
     if (point === null) return false;
@@ -51,7 +52,6 @@ async function main() {
     await pause(300);
     return true;
   };
-  const notifySwitch = `[...document.querySelectorAll('button[role="switch"]')].find((el) => el.getAttribute('aria-label') === '任务完成时通知')`;
   const switchState = () => js(`(() => { const el = ${notifySwitch}; return el === undefined ? null : el.getAttribute('aria-checked'); })()`);
 
   await win.loadFile(join(__dirname, "../dist/index.html"));
@@ -59,7 +59,8 @@ async function main() {
   await win.webContents.focus();
   win.webContents.sendInputEvent({ type: "keyDown", keyCode: ",", modifiers: ["meta"] });
   win.webContents.sendInputEvent({ type: "keyUp", keyCode: ",", modifiers: ["meta"] });
-  await waitFor(() => js(`!!document.querySelector('.sp-nav')`), "settings panel");
+  // 设置页先画出导航、再异步读回设置；开关在「正在载入设置…」之后才挂上。
+  await waitFor(() => js(`!!document.querySelector('.sp-nav') && !!${notifySwitch}`), "settings switch");
 
   check("通用段有「任务完成时通知」开关", (await switchState()) !== null, null);
   check("缺省开（与既有行为一致：默认就会通知）", (await switchState()) === "true", await switchState());

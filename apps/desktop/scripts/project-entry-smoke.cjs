@@ -45,8 +45,20 @@ async function main() {
   };
   const fill = async (s, value) => { await js(`(() => { const el=${select(s)};el.focus();el.select(); })()`); win.webContents.insertText(value); await pause(); };
   const menu = async label => { await click(select('.add-project-btn')); await click(text('[role="menuitem"]', label)); };
+  // 命令面板是 lazy 分包：插字与 Enter 都必须等它真挂上，否则 Enter 落在空页上，
+  // 后面的断言就在一个不存在的对话框里找元素（此前读到 null 才失败）。
+  const waitFor = async (predicate, label, timeout = 15000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) { if (await predicate()) return; await pause(60); }
+    throw new Error('Timeout: ' + label);
+  };
   const openNew = async () => {
-    win.webContents.focus(); await key('K', ['meta']); win.webContents.insertText('添加项目'); await pause(); await key('Enter'); await pause(220);
+    win.webContents.focus(); await key('K', ['meta']);
+    await waitFor(() => js(`!!document.querySelector('.cp-input')`), 'command palette');
+    win.webContents.insertText('添加项目');
+    await waitFor(() => js(`[...document.querySelectorAll('.cp-item')].some(e => e.textContent.includes('添加项目'))`), 'palette item');
+    await key('Enter');
+    await waitFor(() => js(`!!document.querySelector('.modal-card[aria-label="新建项目"]')`), 'new project dialog');
   };
   const recent = async () => {
     await click(select('.add-project-btn'));
