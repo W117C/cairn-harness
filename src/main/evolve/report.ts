@@ -428,7 +428,8 @@ export function formatEvolveReport(report: EvolveReport): string {
           ? "｜运行权限不足：" + (version.execution.reason ?? "未知")
           : "";
         // 「已生效但没人消费」必须点名：账本绿、屏幕不变，是本仓最忌的假绿。
-        const unconsumed = version.loadable ? "" : "｜不会生效：" + (version.unconsumedReason ?? "运行面没有消费方");
+        // 直接挂原因整句，不再另写一句短前缀——短句挑不出可判的连续中文，会多占一格「尺读不出」。
+        const unconsumed = version.loadable ? "" : "｜" + (version.unconsumedReason ?? "运行面没有消费方");
         return version.version + "（" + version.state + "；" + gates + refusal + unconsumed + "）";
       }).join("；");
       lines.push(

@@ -130,7 +130,8 @@ describe("Evolve 报告里的模块包快照", () => {
     expect(active.loadable).toBe(false);
     expect(active.unconsumedReason).toContain("还没有加载它的入口");
     expect(active.execution).toBeNull();
-    expect(formatEvolveReport(report)).toContain("不会生效");
+    // 人读行直接带原因整句（不再另写一句「｜不会生效：」的短前缀）。
+    expect(formatEvolveReport(report)).toContain("还没有加载它的入口");
   });
 
   it("只读面不落缓存、也不改写账本（看一眼账本不该留下写痕迹）", async () => {

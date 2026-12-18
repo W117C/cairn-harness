@@ -123,7 +123,10 @@ describe("运行面装载（RuntimeLoader：只装已激活版本，逐层重验
     const reg = registry();
     await stageBundle("desktop-panel.usage-chart", "0.1.0", { deps: ["apps/desktop/src/panels"] });
     await installBundle(reg, "desktop-panel.usage-chart", "0.1.0");
-    await expect(new RuntimeLoader(reg).load("desktop-panel.usage-chart")).rejects.toThrow(/还没有加载它的入口/);
+    // 逐字钉住那句原因：它是给用户看的「为什么装了不生效」，不是可以随手改写的措辞。
+    await expect(new RuntimeLoader(reg).load("desktop-panel.usage-chart")).rejects.toThrow(
+      /桌面面板包能安装，但桌面渲染层还没有加载它的入口/,
+    );
   });
 
   it("反向：service 这类不进运行面的 kind 直接拒绝", async () => {
