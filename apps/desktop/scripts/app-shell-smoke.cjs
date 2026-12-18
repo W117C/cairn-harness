@@ -97,6 +97,15 @@ async function main() {
     win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
     await pause(120);
   };
+  // 命令面板是 lazy() 分包：离屏首开实测 331ms，固定 pause 读到的是还没挂载的面板。
+  const waitFor = async (predicate, label, timeout = 15000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      if (await predicate()) return true;
+      await pause(60);
+    }
+    throw new Error("Timeout: " + label);
+  };
   const typeText = async (text) => {
     win.webContents.insertText(text);
     await pause(140);
@@ -322,6 +331,7 @@ async function main() {
   await pause(150);
   win.webContents.focus();
   await pressKey("K", ["meta"]);
+  await waitFor(() => js(`!!document.querySelector('.cp-panel')`), "command palette");
   check("command palette opens from the real Meta+K input path", await isVisible(".cp-panel"));
   check("command palette focuses its search field", await js(`document.activeElement?.classList.contains("cp-input")`), await js(`({ tag: document.activeElement?.tagName, className: document.activeElement?.className })`));
   check("command palette lists the page group", await js(`[...document.querySelectorAll("[cmdk-group-heading]")].some(el => el.textContent === "页面")`));
