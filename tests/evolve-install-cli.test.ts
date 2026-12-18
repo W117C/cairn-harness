@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { openEvolutionRegistry } from "../src/main/evolution/activation-host";
 import { ModuleRegistry } from "../src/main/evolution/registry";
-import { INSTALL_ACTOR, runEvolveInstall, runEvolveInstallList } from "../scripts/evolve-install";
+import { DRY_RUN_DETAIL, INSTALL_ACTOR, runEvolveInstall, runEvolveInstallList } from "../scripts/evolve-install";
 
 const workspaces: string[] = [];
 
@@ -42,16 +42,17 @@ describe("evolve-install CLI", () => {
     const dry = await runEvolveInstall([spec, "--workspace", workspace]);
     expect(dry.gates).toEqual([{ gate: "prune-check", passed: true }]);
     expect(dry.installed).toBe(false);
-    expect(dry.detail).toContain("dry-run");
+    expect(dry.detail).toBe(DRY_RUN_DETAIL);
     let opened = await openEvolutionRegistry(workspace, ["prune-check"]);
     expect(opened.kind).toBe("ok");
     if (opened.kind !== "ok") return;
     expect(opened.index.bundles["content-pack.demo"]?.active).toBeUndefined();
     expect(opened.index.bundles["content-pack.demo"]?.versions["0.1.0"]?.gates["prune-check"]).toBe("pass");
 
-    const installed = await runEvolveInstall([spec, "--workspace", workspace, "--approve", "owner"]);
+    const approver = "owner";
+    const installed = await runEvolveInstall([spec, "--workspace", workspace, "--approve", approver]);
     expect(installed.installed).toBe(true);
-    expect(installed.detail).toContain("owner");
+    expect(installed.detail).toContain(approver);
     opened = await openEvolutionRegistry(workspace, ["prune-check"]);
     if (opened.kind !== "ok") throw new Error("ledger unreadable");
     expect(opened.index.bundles["content-pack.demo"]?.active?.version).toBe("0.1.0");

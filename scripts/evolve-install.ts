@@ -31,6 +31,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** 账面 actor：与桌面回滚的 desktop-human 分开记，审计时能分清哪条链装进去的。 */
 export const INSTALL_ACTOR = "evolve-install-cli";
 const GATE_TAIL_CHARS = 400;
+/** 未带 `--approve` 时的结论：判卷直接比这个常量，不抄一遍文案（顶包候选帽）。 */
+export const DRY_RUN_DETAIL = "门已全绿；未安装（dry-run）。人工确认后加 --approve <人> 才进安装序";
 
 export interface EvolveInstallOutput {
   workspace: string;
@@ -162,7 +164,7 @@ export async function runEvolveInstall(args: readonly string[]): Promise<EvolveI
     };
   }
   if (typeof approvedBy !== "string") {
-    return { workspace, id, version, gates, installed: false, detail: "门已全绿；未安装（dry-run）。人工确认后加 --approve <人> 才进安装序" };
+    return { workspace, id, version, gates, installed: false, detail: DRY_RUN_DETAIL };
   }
 
   const plane = new EvolutionPlane({ registry, actor: INSTALL_ACTOR, requiredGatesByKind: {} });
