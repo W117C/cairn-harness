@@ -9,6 +9,7 @@ import { registerBrowserLinkHandler } from "../browser-link";
 import { Group, Panel } from "react-resizable-panels";
 import { BackgroundCommands } from "../components/BackgroundCommands";
 import { CairnMark } from "../components/CairnMark";
+import { WaitingForModel } from "../components/CairnLoader";
 import { ChangeSummaryCard } from "../components/ChangeSummaryCard";
 import type { ChangesFocus } from "../components/ChangesPane";
 import { Composer } from "../components/Composer";
@@ -318,7 +319,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                   <div className="stream" id="stream" ref={setStreamEl}>
                     <div className="reading" id="reading">
                       <div className="stream-fade-top" data-on={!stick.atTop} aria-hidden="true" />
-                      <Suspense fallback={null}>
+                      <Suspense fallback={pendingSession ? <WaitingForModel /> : null}>
                         <Stream
                           key={activeId ?? "home"}
                           rows={streamRows}

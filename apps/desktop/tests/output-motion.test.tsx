@@ -65,6 +65,14 @@ describe("逐词到达（对标 Codex 的 _reveal-response-word）", () => {
 });
 
 describe("等待 Logo 的展示生命周期", () => {
+  it("lazy 分包的 Suspense 兜底复用同一行等待占位（首页首发不再空 300ms）", () => {
+    const surface = readAppSurface();
+    expect(surface).toContain('import { WaitingForModel } from "../components/CairnLoader"');
+    expect(surface).toContain("<Suspense fallback={pendingSession ? <WaitingForModel /> : null}>");
+    const loaderSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/CairnLoader.tsx", import.meta.url)), "utf8");
+    expect(loaderSrc).toContain("export function WaitingForModel()");
+  });
+
   it.each(["error", "done", "failed", "cancelled"])("%s 之后的未结增量不能在下一轮起跑时复活动效", (kind) => {
     const terminal = kind === "error" ? { type: "error" as const, message: "失败" } : { type: "agent_status" as const, status: kind };
     const rows = projectStream([

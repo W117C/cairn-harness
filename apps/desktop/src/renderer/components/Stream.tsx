@@ -28,7 +28,7 @@ import { userMessageCopy } from "../transcript";
 import { useNow } from "../useNow";
 import type { ViewMode } from "../view-mode";
 // 助手行标不用 lucide（ADR 0003 的例外）：品牌标 = CairnMark，与启动屏/Dock 同一图形。
-import { CairnLoader } from "./CairnLoader";
+import { CairnLoader, WaitingForModel } from "./CairnLoader";
 import { CairnMark } from "./CairnMark";
 import { DiffView } from "./DiffView";
 import { canFoldRound,truncateSummary } from "./stream-model";
@@ -882,11 +882,7 @@ export const Stream = memo(function Stream(props: {
     <>
       <div className="gen-bar" data-running={streaming ? "true" : "false"} aria-hidden="true" />
       {out.map((o) => <Fragment key={o.key}>{o.node}</Fragment>)}
-      {streaming && props.waiting === true && lastLiveSeq === -1 && (
-        <div className="row assistant assistant-waiting" role="status" aria-label="等待模型输出">
-          <span className="spark" aria-hidden="true"><CairnLoader /></span>
-        </div>
-      )}
+      {streaming && props.waiting === true && lastLiveSeq === -1 && <WaitingForModel />}
     </>
   );
 });

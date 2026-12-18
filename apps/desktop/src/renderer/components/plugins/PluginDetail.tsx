@@ -103,7 +103,7 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
           <div className="plugin-head-actions">
             <button
               type="button"
-              className="plugin-icon-btn"
+              className="plugin-icon-btn plugin-favorite"
               aria-label={props.row.favorite ? `取消收藏 ${props.row.name}` : `收藏 ${props.row.name}`}
               title={props.row.favorite ? "取消收藏" : "收藏"}
               aria-pressed={props.row.favorite}

@@ -15,3 +15,13 @@ export function CairnLoader({ className = "" }: { className?: string }) {
     </svg>
   );
 }
+
+/** 等待模型输出的占位行。Stream 首事件前与 lazy 分包的 Suspense 兜底共用同一份标记：
+ *  首页首发时 Stream 分包首次下载要 ~300ms，兜底为 null 的话这段时间屏幕上什么也没有。 */
+export function WaitingForModel() {
+  return (
+    <div className="row assistant assistant-waiting" role="status" aria-label="等待模型输出">
+      <span className="spark" aria-hidden="true"><CairnLoader /></span>
+    </div>
+  );
+}

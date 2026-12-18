@@ -72,7 +72,7 @@ function DiscoverRow(props: {
       <div className="plugin-store-actions">
         <button
           type="button"
-          className="plugin-icon-btn plugin-hover-act"
+          className="plugin-icon-btn plugin-hover-act plugin-favorite"
           aria-label={row.favorite ? `取消收藏 ${row.name}` : `收藏 ${row.name}`}
           title={row.favorite ? "取消收藏" : "收藏"}
           aria-pressed={row.favorite}
