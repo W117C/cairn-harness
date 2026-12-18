@@ -65,9 +65,15 @@ async function main() {
   await waitFor(() => js('!!document.querySelector(".composer-card textarea")'), 'composer');
   await waitFor(() => js('!!document.querySelector(".mp-trigger")'), 'model picker');
   await waitFor(() => js('!document.getElementById("boot") || getComputedStyle(document.getElementById("boot")).visibility === "hidden"'), 'startup overlay dismissed');
-  // 页脚只留用户菜单。
-  check('页脚不显示服务状态，用户菜单名称可见', await js(`!document.querySelector('.provider-dot') && document.querySelector('.side-foot .avatar')?.textContent.includes('设置与偏好') === true`));
-  check('首启直接进入工作界面，不显示设置检查、说明或开始使用按钮', await js(`!document.querySelector('.onboard') && !document.querySelector('.empty-sub') && ![...document.querySelectorAll('button')].some(el => el.textContent.trim() === '开始使用')`));
+  // 工作区由窗口上下文决定（v55）：CAIRN_DESKTOP_WORKSPACE 只是启动默认，未选项目时主进程会
+  // 分配临时工作区。这条冒烟判的是「同一工作区的会话连续性」，先显式落到本跑工作区。
+  const selected = await js(`window.agent.setWorkspaceContext(${JSON.stringify(workspace)})`);
+  if (selected?.ok !== true) throw new Error('setWorkspaceContext failed: ' + JSON.stringify(selected));
+  // 左轨底部的账户入口（2026-11-03 起设置不再挂在侧栏页脚）。
+  check('页脚不显示服务状态，用户菜单名称可见', await js(`!document.querySelector('.provider-dot') && document.querySelector('.app-rail-user .avatar')?.getAttribute('aria-label') === '设置、外观与用量'`));
+  // 首启说明已被业主删除：工作界面里不许再出现检查清单或「开始使用」按钮。
+  // 空态副标题（描述任务……）是正式文案，不算首启引导。
+  check('首启直接进入工作界面，不显示设置检查、说明或开始使用按钮', await js(`!document.querySelector('.onboard') && !document.querySelector('.first-run-checklist') && ![...document.querySelectorAll('button')].some(el => el.textContent.trim() === '开始使用')`));
   check('首启输入框和模型入口可直接操作', await js(`!!document.querySelector('.composer-card textarea:not(:disabled)') && !!document.querySelector('.mp-trigger:not(:disabled)')`));
   check('旧的 onboarded=false 偏好无需改写即可使用', (await js('window.agent.getSettings()')).onboarded === false);
   await js('new Promise((resolve) => setTimeout(resolve, 500))');

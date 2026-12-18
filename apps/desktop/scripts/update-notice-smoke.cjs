@@ -61,8 +61,9 @@ async function main() {
   const calls = await js(`window.agent.getSettings().then(() => true)`);
   check("设置读取成功（没有把未配置源当错误）", calls === true, calls);
   // 第 811 页：notice 会随会话走，头像上的点不随会话走——点开菜单能到「关于与更新」。
-  check("头像按钮带更新红点", await js(`document.querySelector('.side-foot .avatar')?.getAttribute('data-update') === 'true'`), null);
-  const avatarClicked = await pointerOn(`document.querySelector('.side-foot .avatar')`);
+  // 2026-11-03 起账户入口在左轨底部（.app-rail-user），不在侧栏页脚。
+  check("头像按钮带更新红点", await js(`document.querySelector('.app-rail-user .avatar')?.getAttribute('data-update') === 'true'`), null);
+  const avatarClicked = await pointerOn(`document.querySelector('.app-rail-user .avatar')`);
   await waitFor(() => js(`document.body.innerText.includes('发现新版本 0.2.0')`), "update menu item");
   check("头像菜单里有「发现新版本 0.2.0」", avatarClicked === true && await js(`[...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent.includes('发现新版本 0.2.0'))`), null);
   const clicked = await js(`(() => { const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.includes('发现新版本 0.2.0')); if (!item) return false; item.click(); return true; })()`);
