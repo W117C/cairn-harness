@@ -92,6 +92,15 @@ async function main() {
   const queueB = await js(`JSON.stringify([...document.querySelectorAll('.queue-item .q-text')].map((n) => n.textContent))`);
   check("乙侧只看到乙的排队消息（限定键生效，甲的没串过来）", queueB === JSON.stringify(["乙项目排队的那条"]), { queueB });
 
+  // 乙侧也移出一条 ⇒ 侧车应按 (workspace, sid) 修乙那条，甲那条不动（下面切回甲验证）。
+  const removedB = await js(`(() => {
+    const btn = document.querySelector('.queue-item button[aria-label^="移出队列"]');
+    if (!btn) return { clicked: false };
+    btn.click();
+    return { clicked: true };
+  })()`);
+  await pause(700);
+
   // 切回甲 ⇒ 甲的队列还在（没被乙的覆盖）
   const backA = await openByTitle("同名会话 · 项目甲");
   await pause(900);
@@ -116,14 +125,14 @@ async function main() {
   const calls = await js(`JSON.stringify((window.__cairnSameId ? window.__cairnSameId.calls().queueSet : []))`);
   let parsed = [];
   try { parsed = JSON.parse(calls); } catch { parsed = []; }
-  const wsOf = (w: string) => parsed.filter((c) => c.workspace === w);
+  const wsOf = (w) => parsed.filter((c) => c.workspace === w);
   check(
     "队列写回按 workspace 区分（两个同名会话各写一次 ⇒ 侧车两条、workspace 不同）",
     removed?.clicked === true
       && parsed.length >= 2
       && wsOf("/tmp/demo-ws").length >= 1
       && wsOf("/tmp/demo-ws-other").length >= 1,
-    { removed, calls },
+    { removedB, removed, calls },
   );
 
   check("渲染过程无控制台错误", errors.length === 0, errors);

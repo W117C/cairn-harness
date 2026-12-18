@@ -63,11 +63,15 @@ async function main() {
   await waitFor(() => (trigger()).then ? true : true);
   await pause(400);
   const hydrated = await trigger();
-  check("列表里的会话级模型/思考回读进选择器（不是全局 deepseek 缺省）", hydrated.includes("deepseek-chat") && hydrated.includes("思考 强"), hydrated);
+  // 档位短词 2026-11-05 起直接用英文标准名（off/low/medium/high/xhigh/max）。
+  check("列表里的会话级模型/思考回读进选择器（不是全局 deepseek 缺省）", hydrated.includes("deepseek-chat") && hydrated.includes("思考 high"), hydrated);
 
   await pointerOn(`document.querySelector('.mp-trigger')`);
   await waitFor(() => js(`!!document.querySelector('.mp-pop')`), "model menu");
-  await pointerOn(`[...document.querySelectorAll('.mp-pop [role="option"]')].find((el) => el.textContent.includes('glm-5.3-flash'))`);
+  // 菜单是两级面板：根面两格（模型 / 思考强度），进「模型」格才见选项列表。
+  await pointerOn(`document.querySelector('.mp-cell')`);
+  await waitFor(() => js(`!!document.querySelector('.mp-models [role="option"]')`), "model list");
+  await pointerOn(`[...document.querySelectorAll('.mp-models [role="option"]')].find((el) => el.textContent.includes('glm-5.3-flash'))`);
   await waitFor(() => js(`window.__cairnSessionPrefs().length >= 1`), "model prefs call");
   const modelCall = (await prefsCalls()).at(-1);
   check("换模型 ⇒ sessionPrefsSet({sessionId:'s1', model:'glm-5.3-flash'})", modelCall?.sessionId === "s1" && modelCall?.prefs?.model === "glm-5.3-flash", modelCall);
@@ -78,11 +82,15 @@ async function main() {
   // 思考档：选回 deepseek-chat（支持思考）→ 打开菜单点「中」
   await pointerOn(`document.querySelector('.mp-trigger')`);
   await waitFor(() => js(`!!document.querySelector('.mp-pop')`), "model menu 2");
-  await pointerOn(`[...document.querySelectorAll('.mp-pop [role="option"]')].find((el) => el.textContent.includes('deepseek-chat'))`);
+  await pointerOn(`document.querySelector('.mp-cell')`);
+  await waitFor(() => js(`!!document.querySelector('.mp-models [role="option"]')`), "model list 2");
+  await pointerOn(`[...document.querySelectorAll('.mp-models [role="option"]')].find((el) => el.textContent.includes('deepseek-chat'))`);
   await pause(300);
   await pointerOn(`document.querySelector('.mp-trigger')`);
-  await waitFor(() => js(`!!document.querySelector('.th-row button[data-e="medium"]')`), "thinking rows");
-  await pointerOn(`document.querySelector('.th-row button[data-e="medium"]')`);
+  await waitFor(() => js(`!!document.querySelector('.mp-pop')`), "model menu 3");
+  await pointerOn(`document.querySelector('.mp-cell:nth-child(2)')`);
+  await waitFor(() => js(`!!document.querySelector('.mp-effort button[data-e="medium"]')`), "thinking rows");
+  await pointerOn(`document.querySelector('.mp-effort button[data-e="medium"]')`);
   await waitFor(() => js(`window.__cairnSessionPrefs().some((c) => c.prefs?.thinking !== undefined)`), "thinking prefs call");
   const thinkingCall = (await prefsCalls()).filter((c) => c.prefs?.thinking !== undefined).at(-1);
   check("思考档变化 ⇒ sessionPrefsSet({thinking:'medium'})", thinkingCall?.sessionId === "s1" && thinkingCall?.prefs?.thinking === "medium", thinkingCall);
