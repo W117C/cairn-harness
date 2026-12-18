@@ -79,14 +79,18 @@ async function main() {
     const ta = document.querySelector('.composer-card textarea');
     // 首页可见文字里字号最大的一档归谁（装饰性问候 vs 可操作的输入区）
     let loudest = { t: null, px: 0 };
+    let loudestEl = null;
     for (const el of document.querySelectorAll('.main *, .main')) {
       const r = el.getBoundingClientRect();
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
       if (!own || r.width < 2 || r.height < 2) continue;
       const px = fs(el);
-      if (px > loudest.px) loudest = { t: (el.className || el.tagName).toString().slice(0, 24), px };
+      if (px > loudest.px) { loudest = { t: (el.className || el.tagName).toString().slice(0, 24), px }; loudestEl = el; }
     }
-    return { greetPx: fs(greet), taPx: fs(ta), loudest, headingLeft: h.left, composerLeft: c.left,
+    return { greetPx: fs(greet), taPx: fs(ta), loudest,
+      loudestInGreet: !!(loudestEl && greet.contains(loudestEl)),
+      headingCenter: h.left + h.width / 2, composerCenter: c.left + c.width / 2,
+      headingLeft: h.left, composerLeft: c.left,
       // 2026-12-18：设置入口早已从侧栏页脚搬到全局左轨底部（AccountMenu 头像）。旧断言找
       // .app-rail-settings（源码里不存在）⇒ 恒红。现在钉的是「唯一入口 + 不复制」。
       railAvatars: document.querySelectorAll('.app-rail .avatar').length,
@@ -96,15 +100,22 @@ async function main() {
       radius: getComputedStyle(document.querySelector('.composer-card')).borderRadius,
       upstream: document.body.hasAttribute('data-dsh-claude-style') };
   })()`);
-  check("首页标题、项目与输入区共用阅读起点", Math.abs(home.headingLeft - home.composerLeft) <= 24, home);
+  // 2026-12-18（业主「首页也要优化」，对照 Claude 桌面端）：首页回摆成居中的衬线 hero 大字。
+  // 上一版「标题与输入卡左缘对齐」属于左对齐旧版式，已随设计改版作废。新契约：
+  // hero 与输入卡同轴居中。
+  check("首页 hero 与输入卡同轴居中（中心差 ≤ 24px）", Math.abs(home.headingCenter - home.composerCenter) <= 24, home);
   check(
     "设置入口只在能力轨（头像），侧栏页脚不再复制一枚",
     home.railAvatars === 1 && home.railSettings === "设置、外观与用量" && home.sideAvatars === 0,
     home,
   );
-  // 第 870 页（业主「让布局说话」）：屏幕上最大的一档字不能再归给一句不能点、不能输入的
-  // 装饰性问候。改前真机 1440 实测：问候 44.2px vs 输入正文 14px（3.2:1 倒挂）。
-  check("首页问候不再以装饰大字压过输入区（≤ 24px 且 ≤ 输入正文 1.8 倍）", home.greetPx <= 24 && home.taPx > 0 && home.greetPx / home.taPx <= 1.8, home);
+  // 2026-12-18：旧读数「问候 ≤ 24px」属于上一版；改版后 --fs-hero 是 32px 固定档（不随窗宽流体放大）。
+  // 现在钉的是：大字只归 hero（页面上没有任何别的字比它大）、字号就是 32px 档、输入正文不缩到 14 以下。
+  check(
+    "首页 32px 大字只归 hero（≤ 输入正文 2.4 倍），输入正文 ≥ 14px",
+    home.greetPx === 32 && home.loudestInGreet && home.taPx >= 14 && home.greetPx / home.taPx <= 2.4,
+    home,
+  );
   // 2026-10-25：输入卡圆角按设计规范 §4.5 回到 12px（上游 18px 被 adapter 覆盖层压回 v3 档）；
   // 这条读数原先钉 18px，是改版后没跟上，不是产品回归。
   check("已加载上游 Claude 主题与输入卡样式", home.upstream && home.canvas === "rgb(252, 252, 251)" && home.radius === "12px", home);
