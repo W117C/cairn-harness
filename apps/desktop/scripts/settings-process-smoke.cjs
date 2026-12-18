@@ -89,6 +89,9 @@ async function main() {
   await waitFor(() => js('!!document.querySelector(".session") && (!document.getElementById("boot") || getComputedStyle(document.getElementById("boot")).visibility === "hidden")'), 'ready');
   await js(`[...document.querySelectorAll('.session')].find(el => el.textContent.includes('过程展示')).click()`);
   await waitFor(() => js('!!document.querySelector(".think-toggle")'), 'thinking record');
+  // 一轮收束后过程带默认折成一行，思考/工具摘要在折叠体里（hidden）；先点开它。
+  await js(`document.querySelector('.process-fold-toggle').click()`);
+  await waitFor(() => js(`document.querySelector('.process-fold-toggle').getAttribute('aria-expanded') === 'true'`), 'process fold open');
   check('摘要默认折叠，朗读入口已移除', await js(`document.querySelector('.think-toggle').getAttribute('aria-expanded') === 'false' && document.querySelector('.tool-group-toggle').getAttribute('aria-expanded') === 'false' && ![...document.querySelectorAll('button')].some(el => /朗读|停止朗读/.test(el.getAttribute('aria-label') || ''))`));
   await js(`document.querySelector('.think-toggle').focus()`); await key('Enter');
   check('Enter 展开思考，独立正文可读', await js(`document.querySelector('.think-toggle').getAttribute('aria-expanded') === 'true' && document.querySelector('.think-body').innerText.includes('先确认项目')`));

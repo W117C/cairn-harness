@@ -42,7 +42,8 @@ async function main() {
     return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:innerWidth,height:innerHeight,
       role:p.getAttribute('role'),focused:p.contains(document.activeElement),footer:foot?.textContent,
       headTop:head?.getBoundingClientRect().top, footBottom:foot?.getBoundingClientRect().bottom,
-      panelScroll:p.scrollTop,listScroll:p.querySelector('.ws-items')?.scrollTop??0};
+      panelScroll:p.scrollTop,listScroll:p.querySelector('.ws-items')?.scrollTop??0,
+      activeTag:document.activeElement?.tagName+'.'+document.activeElement?.className,listClient:p.querySelector('.ws-items')?.clientHeight??0,listScrollH:p.querySelector('.ws-items')?.scrollHeight??0};
   })()`);
   const openPanel = async () => { await js(`document.querySelector('.tb-workpill').focus()`); await key("Return"); };
   await win.loadFile(process.env.CAIRN_RENDERER_ENTRY ?? join(__dirname, "../dist/index.html"));
@@ -59,6 +60,9 @@ async function main() {
   check("进度只显示当前轮的 1 步", initial?.footer?.endsWith("· 1 步") === true, initial);
   check("键盘打开后焦点进入可阅读区域", initial?.focused === true && initial.role === "region", initial);
   await shot("01-running-wide");
+  // 离屏 capturePage 之后 webContents 不再被视为聚焦，PageDown 的默认滚动失效（探针实测
+  // listScroll 54 → 0）；把隐藏窗 showInactive 回来即可恢复，测的仍是真键盘默认动作。
+  win.showInactive(); await pause(200);
   await js(`(() => {const push=event=>window.__cairnPushEvent({...event,session_id:'s1'});push({type:'user_message',content:'补充看验证结果',origin:{kind:'steering',step:1}});push({type:'tool_call',name:'read_file',id:'status-after-steer',args:{path:'STATE.md'}});})()`);
   await pause();
   const steered = await read();

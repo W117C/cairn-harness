@@ -31,7 +31,7 @@ async function main() {
     },
   });
   const errors = [];
-  win.webContents.on("console-message", (details) => { if (details.level === "error") errors.push(details.message); });
+  win.webContents.on("console-message", (details) => { if (details.level === "error") { errors.push(details.message); console.error("renderer:", details.message); } });
   const js = (source) => win.webContents.executeJavaScript(source);
   const pause = () => new Promise((r) => setTimeout(r, 350));
   const shot = async (name) => { await pause(); writeFileSync(join(out, name + ".png"), (await win.webContents.capturePage()).toPNG()); };
@@ -39,11 +39,15 @@ async function main() {
   const check = (name, ok, detail) => { checks.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"} ${name} ${JSON.stringify(detail)}`); };
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause();
+  // 首屏会话列表与打开会话后的消息行都是异步的：固定 pause 会偶尔（今天必）早于它们到达。
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const waitFor = async (expr) => { for (let i = 0; i < 150; i++) { if (await js(expr)) return; await sleep(60); } throw new Error("waitFor 超时：" + expr); };
+  await waitFor(`document.querySelectorAll('.session').length === 2`);
   const row = (event, label) => `[data-event-id="${event}"] button[aria-label="${label}"]`;
   const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const mark = (event, label) => js(`document.querySelector(${JSON.stringify(row(event, label))})?.getAttribute('aria-pressed') === 'true'`);
   const settle = async (kind, index, ok) => { await js(`window.__cairnFixture.settle(${JSON.stringify(kind)}, ${index}, ${ok})`); await pause(); };
-  await click('.session'); await pause();
+  await click('.session'); await waitFor(`!!document.querySelector(${JSON.stringify(row(2, '踩这条输出'))})`); await pause();
   await click(row(2, '踩这条输出')); await pause();
   check('提交中的同一条反馈禁止重复发送', await js(`document.querySelector(${JSON.stringify(row(2,'取消点踩'))}).disabled`));
   await click(row(2, '取消点踩')); await pause();

@@ -76,7 +76,7 @@ async function main(): Promise<void> {
     protocolVersion: () => IPC_PROTOCOL_VERSION,
     getSettings: () => settings,
     setSettings: () => settings,
-    getProviderInfo: () => ({ kind: 'demo', provider: 'demo', model: 'demo', modelId: '', models: [], keyConfigured: true }),
+    getProviderInfo: () => ({ kind: 'demo', provider: 'demo', model: 'demo', modelId: '', models: [], providers: [], keyConfigured: true }),
     providerKeyStatus: () => ({ available: true, stored: [], envActive: false, envProviders: [] }),
     listSessions: () => sessions,
     listProjects: () => projects,
@@ -87,6 +87,12 @@ async function main(): Promise<void> {
     queueSet: () => ({ ok: true }),
     listFeedback: () => [],
     listMessagePins: () => [],
+    backgroundTaskList: () => [],
+    backgroundTaskStop: () => null,
+    listBotsTeams: () => ({ bots: [], teams: [] }),
+    projectTemplates: () => [],
+    pluginsInstalled: () => [],
+    scheduleSnapshot: () => ({ tasks: [] }),
     capabilities: () => ({ search: { kind: 'unset' }, vision: { state: 'undeclared', modelId: null, declaredModalities: [] }, workspace }),
     getState: () => ({ plugins: { plugins: [], looseSkills: [], mcpServers: [], toolScopes: [], errors: [], warnings: [] } }),
     gitStatus: () => ({ ok: false }),
@@ -125,7 +131,7 @@ async function main(): Promise<void> {
   const win = new BrowserWindow({ width: 1200, height: 800, show: false, webPreferences: {
     preload: join(__dirname, '../dist-electron/preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
   } });
-  win.webContents.on('console-message', d => { if (d.level === 'error') errors.push(d.message); });
+  win.webContents.on('console-message', d => { if (d.level === 'error') { errors.push(d.message); console.error('renderer:', d.message); } });
   const js = (source: string) => win.webContents.executeJavaScript(source);
   const frame = () => js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
   const shot = async (name: string) => {
