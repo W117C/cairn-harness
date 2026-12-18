@@ -69,7 +69,7 @@ async function main() {
   await js(`document.querySelector('.composer-card textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}))`);
   await waitFor(`document.querySelector('.row.assistant:last-of-type')?.textContent.includes('PERF-LIVE-0') || [...document.querySelectorAll('.row.assistant')].at(-1)?.textContent.includes('PERF-LIVE-0')`);
   const streamMetrics=await metrics();
-  const runningStarted=await js(`document.querySelector('.gen-bar')?.dataset.running === 'true'`);
+  const runningStarted=await js(`!!document.querySelector('.send-btn.stop')`);
   const frames=[];
   for(let i=1;i<=samples;i++){
     const started=performance.now();
@@ -92,7 +92,7 @@ async function main() {
     const branch = `[aria-label="从第 ${round} 轮分叉新会话"]`;
     const revert = `[aria-label="撤回第 ${round} 轮的文件改动"]`;
     const confirm = `[role="dialog"][aria-label="还原第 ${round} 轮的改动？"] .cc-actions .danger`;
-    await waitFor(`!!document.querySelector('${branch}') && document.querySelector('.gen-bar')?.dataset.running === 'false'`);
+    await waitFor(`!!document.querySelector('${branch}') && !document.querySelector('.send-btn.stop')`);
     await js(`document.querySelector('${revert}').click()`);
     await waitFor(`!!document.querySelector('${confirm}')`);
     const waitedForConfirm = await js('window.__cairnPerf.calls().reverts.length === 0');

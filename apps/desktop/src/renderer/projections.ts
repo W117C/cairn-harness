@@ -8,7 +8,6 @@
 // 改口 = 一次纯搬家的改动里混进几十处无关 diff ⇒ 判卷红时说不清是"搬错了"还是"改错了"。
 // 门面把"搬家"与"改口"解耦：真身换地方，外部一个字符都不用改。
 export {
-  elapsedSecondsFor,
   isMainSessionTerminalEvent,
   isWorkerSubflowEvent,
   mergeSessionSnapshot,

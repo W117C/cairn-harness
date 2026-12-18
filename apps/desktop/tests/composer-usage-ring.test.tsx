@@ -18,7 +18,6 @@ const base = {
   usage: { inputTokens: 0, outputTokens: 0, usageCount: 0, cacheReadTokens: 0, lastInputTokens: 0 },
   phaseLabel: "执行工具",
   phase: "tool" as const,
-  elapsedSec: 0,
   steps: 0,
   onSend: () => undefined,
   onCancel: () => undefined,
@@ -104,11 +103,11 @@ describe("批 4 输入区：状态条拆入环 / 强调发送 / 运行中红底�
     expect(title).toContain("缓存命中");
   });
 
-  it("用量明细弹层（2026-11-04 工作流形制）：容量标题行 + 步数行照在（源码哨兵钉键名引用）", () => {
-    // 2026-11-04 重排后「上下文已用」行升格为标题行右值（meterCtxDetail），不再是普通明细行。
+  it("用量明细弹层（2026-12-18 上下文面板重做）：占比/窗口 + 剩余空间 + 步数照在", () => {
     expect(meterSrc).toMatch(/<span>\{STR\.composer\.meterSteps\}<\/span>/);
     expect(meterSrc).toContain("STR.composer.ctxCapacityTitle");
-    expect(meterSrc).toContain("STR.composer.meterCtxDetail");
+    expect(meterSrc).toContain("STR.composer.ctxUsedLabel");
+    expect(meterSrc).toContain("STR.composer.ctxFreeSpace");
   });
 
   it("发送 = 强调色圆钮；停止 = 高对比方块，不旋转", () => {
@@ -194,13 +193,15 @@ describe("用量浮层：高度预算 + 剩余行的说法", () => {
     expect(html).toContain(STR.composer.meterCompact);
     // 高度预算写在 styles.css（.meter-pop），本仓只断言接线面
     expect(styles).toMatch(/\.meter-pop\s*{[^}]*max-height:[^}]*overflow-y:\s*auto/s);
-    expect(styles).toMatch(/\.meter-pop \.menu-item\s*{[^}]*position:\s*sticky/s);
+    expect(styles).toMatch(/\.ctx-foot\s*{[^}]*position:\s*sticky/s);
   });
 
-  it("标题行右值 = 「{pct}%（{used} / {max}）」（剩余不再单列一行：低水位走警示行）", () => {
+  it("大号占比行 = 「{pct}% 已用」+「{used} / {max}」，剩余空间单列一行（低水位另有警示）", () => {
     const html = meter();
     expect(html).toContain(STR.composer.ctxCapacityTitle);
-    expect(html).toContain("2%（10.3k / 512.0k）");
+    expect(html).toContain("2% 已用");
+    expect(html).toContain("10.3k / 512.0k");
+    expect(html).toContain(STR.composer.ctxFreeSpace);
     expect(html).not.toContain("{max}");
     // 低水位警示行：余量 ≤10% 时在场（截图没有这一格——它只在真低水位时出现）
     const low = meter({ usage: { inputTokens: 100, outputTokens: 20, usageCount: 3, cacheReadTokens: 50, lastInputTokens: 505_000 } });

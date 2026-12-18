@@ -4,7 +4,7 @@
 //   + markdown 正文（流式期光标；hover 出复制/回放/赞踩）；工具行 = 状态字形 + mono 头 + 展开
 //   （折叠行含 摘要 + 耗时（有 then 显示））；连续工具行成步骤簇；思考行可折叠走动。
 // P3-1 收口（计划稿）：操作条分叉落 user 行（fork 到该轮）、回放落 agent 行（fork + 注入该轮输入不
-//   发送）；四类行带 data-event-id 锚（1-based 行号——timeline 跳转落点）；顶部 .gen-bar 生成中细条。
+//   发送）；四类行带 data-event-id 锚（1-based 行号——timeline 跳转落点）。
 // v7.2 长对话导航（蓝本未及面，§9 登记）：① 轮折叠——已收轮整组收成一行摘要（第 N 轮 + 首句），
 //   运行中的最后一轮不许折（不把正在流的内容藏了）；折叠行保留 data-round-anchor（目录跳转的落点）。
 //   ② 目录所需的纯函数（turnSummaries/truncateSummary/foldAllButLast/canFoldRound）在本文件导出。
@@ -876,11 +876,8 @@ export const Stream = memo(function Stream(props: {
     out.push(...renderGroup(g.rows, g.round !== null && canFoldRound(g.round, lastRound, streaming), gi < lastGroupIdx || !streaming));
   }
   // 行数组经 Fragment 带上 key（out 条目本就持有稳定键；此前裸 map 丢键会刷 dev 警告）。
-  // 生成中顶栏细进度条（P3-1）：sticky 贴顶不随滚动，running 态跑马灯（styles.css），
-  // 亮度由 data-running 驱动——idle 时透明（常驻不推布局，防状态切换抖动）。
   return (
     <>
-      <div className="gen-bar" data-running={streaming ? "true" : "false"} aria-hidden="true" />
       {out.map((o) => <Fragment key={o.key}>{o.node}</Fragment>)}
       {streaming && props.waiting === true && lastLiveSeq === -1 && <WaitingForModel />}
     </>

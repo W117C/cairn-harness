@@ -2,7 +2,7 @@
 //   ① 阅读列 760（tokens.test 反转钉）；
 //   ② user 右气泡 / agent 左无气泡（第十五遍语义，SSR class 断言）；
 //   ③ 工具卡折叠行含耗时（有 then 显示；纯函数 formatDuration）；
-//   ④ 生成中顶栏细进度条（.gen-bar[data-running]，SSR 两态 + styles 源文）；
+//   ④ 生成中流光已删（2026-12-18 业主裁）；
 //   ⑤ hover 操作：user 复制+分叉 / agent 复制+回放，tooltip 说明「从该轮起新建会话，原会话不动」；
 //   ⑥ data-event-id 锚（timeline 跳转落点，四类行全带）；
 //   ⑦ 纯函数 roundOfEvent / userTextOfRound（事件日志 fork/replay 的投影，先红后绿）；
@@ -75,20 +75,18 @@ describe("③ 工具卡折叠行：图标 + 摘要 + 耗时（有 then 显示）
   });
 });
 
-describe("④ 生成中顶栏细进度条（.gen-bar[data-running]）", () => {
-  it("SSR 两态：streaming（缺省 true）→ data-running=true；streaming=false → false", () => {
+describe("④ 生成中不再有顶部流光（2026-12-18 业主裁）", () => {
+  it("Stream 不再输出 .gen-bar 节点（running/idle 两态都没有）", () => {
     const rows = projectStream(events, false);
     const run = renderToStaticMarkup(<Stream rows={rows} />);
     const idle = renderToStaticMarkup(<Stream rows={rows} streaming={false} />);
-    expect(run).toContain('class="gen-bar"');
-    expect(run).toContain('data-running="true"');
-    expect(idle).toContain('data-running="false"');
+    expect(run).not.toContain('class="gen-bar"');
+    expect(idle).not.toContain("gen-bar");
   });
 
-  it("styles.css：.gen-bar 块在场且 running 态可辨（含 reduced-motion 让路）", () => {
-    expect(styles).toContain(".gen-bar");
-    expect(styles).toContain('.gen-bar[data-running="true"]');
-    expect(styles).toMatch(/prefers-reduced-motion/);
+  it("styles.css 不再有 .gen-bar 扫光块与 genbar-sweep 动画", () => {
+    expect(styles).not.toContain(".gen-bar");
+    expect(styles).not.toContain("genbar-sweep");
   });
 });
 

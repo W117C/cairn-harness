@@ -24,7 +24,6 @@ const base = {
   usage: { inputTokens: 0, outputTokens: 0, usageCount: 0, cacheReadTokens: 0, lastInputTokens: 0 },
   phaseLabel: "空闲",
   phase: "idle" as const,
-  elapsedSec: 0,
   steps: 0,
   onSend: () => undefined,
   onCancel: () => undefined,

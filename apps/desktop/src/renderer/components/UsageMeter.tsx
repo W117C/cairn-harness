@@ -1,8 +1,9 @@
 // 用量环 + 明细浮层（2026-10-25）：从 Composer 抽出（Composer 已超 1200 行帽；App 规则要求
 // 先拆再加）。行为、DOM 类名与文案出处保持不变：环心=上下文水位、未知分两种说清、明细与
 // 「压缩历史…」入口原样；外点/Esc 关闭仍走 usePopoverDismiss。
-// 2026-11-04 业主截图形制重排：标题行（上下文容量 + 已用/窗口）→ 分段条 → 六桶图例（彩点 +
-// 百分比）→ 缓存命中率 → 会话累计（输入/输出/缓存读/轮数/步数）→ 低水位警示 + 压缩入口。
+// 2026-11-04 业主截图形制重排；2026-12-18 按参照图再做成 Claude 式上下文面板：
+// 「大号占比 + 已用/窗口 → 分段条 → 六桶图例（彩点 + token + 百分比）→ 剩余空间 →
+// 本会话统计 → 底部余量提示 + 压缩按钮」。只渲染真实数据（不造 auto-compact 阈值）。
 // 分桶估算见 context-breakdown.ts（口径与 contextBudget 同源：总桶 = lastInputTokens）。
 import { useRef } from "react";
 import type { AgentEvent } from "../../../../../src/events";
@@ -124,15 +125,17 @@ export function UsageMeter(props: {
       </button>
       <Popover open={props.open} up role="menu" className="meter-pop" style={{ left: "auto", right: 0 }}>
         <div className="meter-detail">
-          {/* ① 标题行：上下文容量 + 右对齐「{pct}%（{used} / {max}）」——截图同形。 */}
+          {/* ① 标题 + 大号占比 + 已用/窗口（参照图头两行的读法）。 */}
           <div className="ctx-cap-head">
             <span className="ctx-cap-title">{STR.composer.ctxCapacityTitle}</span>
-            <span className="ctx-cap-value">
+          </div>
+          <div className="ctx-summary">
+            <span className="ctx-summary-used" data-empty={ctxPct === null || undefined}>
+              {ctxPct !== null ? STR.composer.ctxUsedLabel.replace("{pct}", String(ctxPct)) : STR.composer.dash}
+            </span>
+            <span className="ctx-summary-window">
               {ctxPct !== null && props.ctxWindow !== undefined
-                ? STR.composer.meterCtxDetail
-                    .replace("{pct}", String(ctxPct))
-                    .replace("{used}", formatTokens(usage.lastInputTokens))
-                    .replace("{max}", formatTokens(props.ctxWindow))
+                ? `${formatTokens(usage.lastInputTokens)} / ${formatTokens(props.ctxWindow)}`
                 : ctxWindowDeclared ? STR.composer.meterCtxNoData : STR.composer.meterCtxUnknown}
             </span>
           </div>
@@ -142,45 +145,59 @@ export function UsageMeter(props: {
               aria-label={STR.composer.ctxCapacityTitle}
               // 估算口径进 tooltip：分段条与图例已经自明，常驻小字只是第二遍解释。
               title={STR.composer.ctxEstimateNote}>
-              {breakdown.shares.filter((s) => s.pct > 0).map((s) => (
-                <span key={s.key} className={`ctx-seg ctx-seg-${s.key}`} style={{ width: `${String(s.pct)}%` }} />
-              ))}
+              {/* 参照图：整条是窗口，有色部分只占「已用」——剩余看得见，不靠猜。 */}
+              <span className="ctx-bar-used" style={{ width: `${String(budget?.pct ?? 100)}%` }}>
+                {breakdown.shares.filter((s) => s.pct > 0).map((s) => (
+                  <span key={s.key} className={`ctx-seg ctx-seg-${s.key}`} style={{ flexGrow: s.pct }} />
+                ))}
+              </span>
             </div>
           )}
-          {/* ③ 图例：彩点 + 桶名 + 百分比（1 位小数，截图同形）。 */}
+          {/* ③ 图例：彩点 + 桶名 + token 数 + 百分比（参照图三列读法）。 */}
           {breakdown !== null && (
             <ul className="ctx-legend">
               {breakdown.shares.filter((s) => s.pct > 0).map((s) => (
                 <li key={s.key} className="ctx-legend-row">
                   <span className={`ctx-dot ctx-seg-${s.key}`} aria-hidden="true" />
                   <span className="ctx-legend-label">{BUCKET_LABEL[s.key]}</span>
+                  <span className="ctx-legend-tokens num">{formatTokens(s.tokens)}</span>
                   <span className="ctx-legend-pct num">{s.pct.toFixed(1)}{STR.composer.pctUnit}</span>
                 </li>
               ))}
             </ul>
           )}
+          {/* ③b 剩余空间：窗口 − 已用（真实预算，不冒充 auto-compact 阈值）。 */}
+          {budget !== null && (
+            <div className="ctx-legend-row ctx-free-row">
+              <span className="ctx-dot ctx-dot-free" aria-hidden="true" />
+              <span className="ctx-legend-label">{STR.composer.ctxFreeSpace}</span>
+              <span className="ctx-legend-tokens num">{formatTokens(budget.remaining)}</span>
+              <span className="ctx-legend-pct num">{String(Math.max(0, 100 - budget.pct))}{STR.composer.pctUnit}</span>
+            </div>
+          )}
           <div className="menu-sep" />
-          {/* ④ 缓存命中率（截图同位）：缓存读 ÷（缓存读 + 未命中输入）。 */}
-          <div className="mt-row">
-            <span>{STR.composer.ctxCacheHitRate}</span>
-            <b>{cachePct !== null ? `${String(cachePct)}${STR.composer.pctUnit}` : STR.composer.dash}</b>
-          </div>
-          <div className="menu-sep" />
-          {/* ⑤ 会话累计：原明细行原样保留（真实数据，不拿「今日余额」冒充——那格是 ZCode 的
+          {/* ④ 会话累计：两列小表（真实数据，不拿「今日余额」冒充——那格是 ZCode 的
               供应商配额面，Cairn 没有这份数据源，硬凑就是摆假仪表）。 */}
           <div className="ctx-section-title" title={STR.composer.meterNote}>{STR.composer.meterTitle}</div>
-          <div className="mt-row"><span>{STR.composer.meterInput}</span><b>{formatTokens(usage.inputTokens)}</b></div>
-          <div className="mt-row"><span>{STR.composer.meterOutput}</span><b>{formatTokens(usage.outputTokens)}</b></div>
-          <div className="mt-row"><span>{STR.composer.meterCacheRead}</span><b>{usage.cacheReadTokens > 0 ? formatTokens(usage.cacheReadTokens) : STR.composer.dash}</b></div>
-          <div className="mt-row"><span>{STR.composer.meterRounds}</span><b>{String(usage.usageCount)}</b></div>
-          <div className="mt-row"><span>{STR.composer.meterSteps}</span><b>{String(props.steps)}</b></div>
+          <div className="ctx-stats">
+            <div className="ctx-stat"><span>{STR.composer.meterInput}</span><b>{formatTokens(usage.inputTokens)}</b></div>
+            <div className="ctx-stat"><span>{STR.composer.meterOutput}</span><b>{formatTokens(usage.outputTokens)}</b></div>
+            <div className="ctx-stat"><span>{STR.composer.meterCacheRead}</span><b>{usage.cacheReadTokens > 0 ? formatTokens(usage.cacheReadTokens) : STR.composer.dash}</b></div>
+            <div className="ctx-stat"><span>{STR.composer.ctxCacheHitRate}</span><b>{cachePct !== null ? `${String(cachePct)}${STR.composer.pctUnit}` : STR.composer.dash}</b></div>
+            <div className="ctx-stat"><span>{STR.composer.meterRounds}</span><b>{String(usage.usageCount)}</b></div>
+            <div className="ctx-stat"><span>{STR.composer.meterSteps}</span><b>{String(props.steps)}</b></div>
+          </div>
           {budget !== null && budget.low && (
             <div className="meter-warn" role="status">
               {STR.composer.meterCtxLow.replace("{n}", formatTokens(budget.remaining))}
             </div>
           )}
-          <div className="menu-sep" />
-          <button className="menu-item" onClick={() => { close(); props.onCompact(); }}>{STR.composer.meterCompact}</button>
+          <div className="ctx-foot">
+            <span className="ctx-foot-note">
+              {budget !== null ? STR.composer.ctxRemainingHint.replace("{n}", formatTokens(budget.remaining)) : ""}
+            </span>
+            <button className="ctx-compact-btn" onClick={() => { close(); props.onCompact(); }}>{STR.composer.meterCompact}</button>
+          </div>
         </div>
       </Popover>
     </div>

@@ -189,11 +189,9 @@ describe("思考块配色（2026-11-03 业主「颜色有问题」）", () => {
   const processCss = readFileSync(new URL("../src/renderer/components/stream-process.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (text: string, selector: RegExp): string => text.match(selector)?.[0] ?? "";
 
-  it("运行光场不再用品牌橙：浅色主题下那层陶土橙会染成粉红/肉色，思考块看着像报错", () => {
-    const glow = rule(css, /\.row\.think\[data-running="true"\]::before\s*\{[^}]*\}/s);
-    expect(glow).not.toBe("");
-    expect(glow).not.toContain("--accent-brand");
-    expect(glow).toContain("hsl(var(--text-000) / 6%)");
+  it("思考行不再有运行光场（2026-12-18 业主：流光删）：::before 规则与品牌橙都不在了", () => {
+    expect(rule(css, /\.row\.think\[data-running="true"\]::before\s*\{[^}]*\}/s)).toBe("");
+    expect(css).not.toContain("think-glow-breathe");
   });
 
   it("正文比 secondary 深一档：primary 的 86%，两处 color 声明同口径（改一处漏一处会漂）", () => {

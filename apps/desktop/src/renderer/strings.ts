@@ -378,7 +378,10 @@ export const STR = {
     meterRounds: "轮数",
     meterSteps: "步数",
     // 上下文容量面板（2026-11-04 业主截图形制）：分段条 + 六桶图例 + 缓存命中率 + 会话累计。
-    ctxCapacityTitle: "上下文容量",
+    ctxCapacityTitle: "上下文",
+    ctxUsedLabel: "{pct}% 已用",
+    ctxFreeSpace: "剩余空间",
+    ctxRemainingHint: "余量 {n}",
     ctxBucketMessages: "消息",
     ctxBucketTools: "工具",
     ctxBucketSkills: "技能",

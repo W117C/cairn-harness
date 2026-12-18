@@ -181,7 +181,6 @@ export interface WorkbenchViewDeps {
   usage: { inputTokens: number; outputTokens: number; usageCount: number; cacheReadTokens: number; lastInputTokens: number; };
   phaseLabel: string;
   phase: RunPhase;
-  elapsedSec: number;
   steps: number;
   runSteps: number;
   chosenCtx: number | undefined;

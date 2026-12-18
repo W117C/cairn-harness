@@ -15,7 +15,6 @@ export interface WorkStatusProps {
   running: boolean;
   /** 阶段人话（runPhaseLabel 出品；运行中才有意义）。 */
   phaseLabel: string;
-  elapsedSec: number;
   steps: number;
   todos: TodoProjection | null;
 }
@@ -70,9 +69,9 @@ export function WorkStatusPill(props: WorkStatusProps): React.JSX.Element | null
   if (!visible) return null;
   const current = currentTodoText(props.todos);
   const label = current
-    ?? (props.running ? `${props.phaseLabel} · ${String(props.elapsedSec)}s` : null);
+    ?? (props.running ? props.phaseLabel : null);
   const footer = props.running
-    ? `${STR.work.runningLabel} ${String(props.elapsedSec)}s · ${String(props.steps)} ${STR.work.stepsUnit}`
+    ? `${STR.work.runningLabel} · ${String(props.steps)} ${STR.work.stepsUnit}`
     : null;
   const toggle = (): void => {
     if (!open) place();

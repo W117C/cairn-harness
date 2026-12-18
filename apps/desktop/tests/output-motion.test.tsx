@@ -102,6 +102,6 @@ describe("等待 Logo 的展示生命周期", () => {
   it("结束或切换到空闲会话后，陈旧 waiting 也不能留下动效", () => {
     const html = renderToStaticMarkup(<Stream rows={[]} streaming={false} waiting />);
     expect(html).not.toContain('class="cairn-loader"');
-    expect(html).toContain('data-running="false"');
+    expect(html).not.toContain("gen-bar");
   });
 });

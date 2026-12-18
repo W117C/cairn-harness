@@ -67,6 +67,9 @@ const EVENTS = [
   { type: "tool_result", callId: "t1", ok: true, ts: now - 86_500 },
   { type: "tool_call", id: "t2", name: "edit_file", args: { path: "src/agent/agent-runner.ts" }, ts: now - 86_000 },
   { type: "tool_result", callId: "t2", ok: true, change: "modified", snapshotId: "snap-4081", ts: now - 85_000 },
+  // 最后一条 surface_account 给上下文面板提供可估的分桶（2026-12-18 面板实拍用）。
+  { type: "surface_account", attemptSeq: 1, sentToolSpecChars: 1800, baseSystemChars: 1400,
+    memoryChars: 300, skillsBlockChars: 400, mapChars: 100, attachmentContextChars: 0, ts: now - 83_500 },
   { type: "usage", inputTokens: 12400, outputTokens: 1830, ts: now - 84_000 },
   { type: "assistant_message", content: mkMarkdown, ts: now - 83_000 },
   // 一条**失败**的工具调用：失败正文那格要有东西可看（错误正文降到正文色、失败标记仍危险色）。

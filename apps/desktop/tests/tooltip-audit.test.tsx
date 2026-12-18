@@ -22,7 +22,6 @@ const COMPOSER = {
   events: [],
   phaseLabel: "执行工具",
   phase: "tool" as const,
-  elapsedSec: 3,
   steps: 2,
   workspacePath: "/w/proj",
   onSend: () => undefined,

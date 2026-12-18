@@ -43,25 +43,6 @@ export function popoutEventBelongsTo(
   return true;
 }
 
-/** 运行秒表读数：起点按**会话**存，读的时候只读**当前会话**那一格。
- *
- *  旧实现是**一个** ref（谁起跑就盖谁）+ 读的时候无条件取它 ⇒ A 起跑、切 B、B 起跑、
- *  切回 A（A 还在跑）时，秒表算的是 `now − B 的起点`：A 真实跑了 3600s 会显示成 0s。
- *  秒表是"这一轮跑了多久"的用户可见读数，读错比不读更坏（用户以为任务刚开始）。
- *
- *  纯函数形态（起点表 + 会话 id + 当前时刻 → 秒数），让判卷能真跑这一格，
- *  不必退化成源码断言。缺起点（这一格还没盖）按"现在起算"⇒ 0s，不编一个假起点。 */
-export function elapsedSecondsFor(
-  startBySession: ReadonlyMap<string, number>,
-  sessionId: string | null,
-  now: number,
-): number {
-  if (sessionId === null) return 0;
-  const t0 = startBySession.get(sessionId);
-  if (t0 === undefined) return 0;
-  return Math.max(0, Math.floor((now - t0) / 1000));
-}
-
 /** 主会话终态判据（运行旗/侧栏黄点唯一处）：worker 的 agent_status 也是 agent_status 且
  *  同样被盖上父会话 session_id（agent-runner 的 outbox 盖章），不能据此摘主会话的运行旗。 */
 export function isMainSessionTerminalEvent(e: AgentEvent): boolean {

@@ -82,6 +82,8 @@ async function main() {
   const apiArgs = [
     "--cairn-api-members=" + JSON.stringify(members),
     "--cairn-protocol-version=" + version,
+    // 插件市场实拍（2026-12-18）：只有显式 fixture 才有可看的目录与已安装插件。
+    "--cairn-plugin-marketplace-fixture",
     // 七组覆盖面交给桩：首启那一趟要显示真清单（手抄一份会漂）。
     "--cairn-onboarding-groups=" + JSON.stringify(onboardingGroupsSurface()),
   ];
@@ -338,6 +340,11 @@ async function main() {
   // 打开演示会话 → markdown 流 + 变更卡
   await js(`document.querySelector(".session")?.click()`);
   await shot("05-stream.png", 900);
+  // 上下文面板（2026-12-18 参照 Claude Context 重做）：打开用量浮层实拍。
+  await js(`document.querySelector(".usage-ring")?.click()`);
+  await shot("05b-context-panel.png", 500);
+  await js(`document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))`);
+  await new Promise((r) => setTimeout(r, 200));
 
   // ⑬ 概览里的数字**刚变过**闪一下：推一个 usage 事件让「输入」变，随即在闪的窗口里截。
   // 闪只有 300ms（--t-slow）⇒ 截晚了就只剩「已经变过」的常态，看不出那一下。
@@ -708,6 +715,12 @@ async function main() {
   // Bot 独立页（2026-12-18）：Bot/Team 从侧栏搬到左轨第 2 个目的地。
   await js(`document.querySelector('.app-rail-item[data-destination="bots"]')?.click()`);
   await shot("21-bots.png", 800);
+  await js(`document.querySelector('.app-rail-item[data-destination="chat"]')?.click()`);
+  await new Promise((r) => setTimeout(r, 300));
+
+  // 插件市场（2026-12-18 优化）：目的地整页实拍（发现页）。
+  await js(`document.querySelector('.app-rail-item[data-destination="plugins"]')?.click()`);
+  await shot("22-plugins.png", 900);
   await js(`document.querySelector('.app-rail-item[data-destination="chat"]')?.click()`);
   await new Promise((r) => setTimeout(r, 300));
 

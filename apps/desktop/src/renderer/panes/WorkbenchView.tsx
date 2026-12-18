@@ -74,7 +74,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice,
     pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap,
     draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, sendTo, queueLoading,
-    pendingSend, skills, composerLock, mode, stopped, usage, phaseLabel, phase, elapsedSec, steps,
+    pendingSend, skills, composerLock, mode, stopped, usage, phaseLabel, phase, steps,
     runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText,
     injectedTextSeq, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession,
     pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow,
@@ -147,7 +147,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const activeProjectLabel = activeWorkspace === null ? null
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1));
   const workTodos = useMemo(() => todoProjection(events), [events]);
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, elapsedSec, runSteps, todos: workTodos });
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, runSteps, todos: workTodos });
 
   return (
     <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
@@ -461,7 +461,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                   events={events}
                   phaseLabel={phaseLabel}
                   phase={phase}
-                  elapsedSec={elapsedSec}
                   steps={steps}
                   runSteps={runSteps}
                   {...(chosenCtx !== undefined ? { ctxWindow: chosenCtx } : {})}

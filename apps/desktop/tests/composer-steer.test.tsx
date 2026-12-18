@@ -49,7 +49,6 @@ describe("运行中：插话与排队的两个入口不混", () => {
       usage: { inputTokens: 0, outputTokens: 0, usageCount: 0, cacheReadTokens: 0, lastInputTokens: 0 },
       phaseLabel: "执行工具",
       phase: "tool" as const,
-      elapsedSec: 3,
       steps: 2,
       onSend: () => undefined,
       onCancel: () => undefined,

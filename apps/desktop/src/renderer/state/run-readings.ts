@@ -1,9 +1,9 @@
 import { runKey } from "./session-identity";
-import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
+import type { MutableRefObject } from 'react';
 // useRunReadings: extracted without changing event or callback behavior.
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import type { AgentEvent,AskPayload,ProviderInfo } from "../../../../../src/main/ipc-protocol";
-import { countRunSteps,countToolSteps,deriveRunPhase,elapsedSecondsFor,hasAssistantTextThisRun,pendingClarifyOf,pendingPlanOf,runPhaseLabel } from "../projections";
+import { countRunSteps,countToolSteps,deriveRunPhase,hasAssistantTextThisRun,pendingClarifyOf,pendingPlanOf,runPhaseLabel } from "../projections";
 import { waitingForModel } from "../derived/model-waiting";
 import type { SurfaceError } from "../surface-error";
 
@@ -13,7 +13,6 @@ interface RunReadingsDeps {
   activeId: string | null;
   sessionNotices: ReadonlyMap<string, string>;
   runningSet: MutableRefObject<Set<string>>;
-  setElapsedSec: Dispatch<SetStateAction<number>>;
   runStartBySession: MutableRefObject<Map<string, number>>;
   events: AgentEvent[];
   askBySid: ReadonlyMap<string, AskPayload>;
@@ -25,21 +24,12 @@ interface RunReadingsDeps {
 }
 
 export function useRunReadings(deps: RunReadingsDeps) {
-  const { sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace } = deps;
+  const { sessionErrors, activeId, sessionNotices, runningSet, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace } = deps;
   const lastError = sessionErrors.get(activeId ?? "") ?? null;
   const lastNotice = sessionNotices.get(activeId ?? "") ?? null;
   const runningActive = activeId !== null && runningSet.current.has(runKey(activeWorkspace, activeId));
-  // 运行秒表：起点在 send() 里按会话盖；这里只负责 interval 的开与关（终态由 runningActive 翻假收掉）。
-  // 依赖里有 activeId：切会话时重算起点（否则切回一个还在跑的会话，秒表会接着别人的起点算）。
-  useEffect(() => {
-    if (!runningActive || activeId === null) return;
-    setElapsedSec(elapsedSecondsFor(runStartBySession.current, activeId, Date.now()));
-    const id = setInterval(
-      () => setElapsedSec(elapsedSecondsFor(runStartBySession.current, activeId, Date.now())),
-      1000,
-    );
-    return () => clearInterval(id);
-  }, [runningActive, activeId]);
+  // 不再有每秒秒表（2026-12-18 业主：输入框不摆等待时间）。
+  // runStartBySession 仍供 waitingForModel 判「是否已等太久」，但不再驱动每秒重渲染。
   const pendingClarify = pendingClarifyOf(events);
   const pendingPlan = pendingPlanOf(events);
   // 只认当前会话那张卡（判定唯一处在 send-queue.askBelongsToSession）；归属未知落 "" 键，照旧显示。

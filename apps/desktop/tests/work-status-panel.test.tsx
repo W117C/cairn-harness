@@ -59,20 +59,21 @@ describe("todoProjection（纯投影）", () => {
 describe("WorkStatusPill（截图右上角）", () => {
   const todos = todoProjection(todoEvents);
 
-  it("运行中 + 无清单：pill 给阶段+耗时；面板给诚实空态 + 运行读数", () => {
+  it("运行中 + 无清单：pill 给阶段（不摆等待秒数）；面板给诚实空态 + 步数读数", () => {
     const h = renderToStaticMarkup(
-      <WorkStatusPill running phaseLabel="执行工具" elapsedSec={12} steps={3} todos={null} />,
+      <WorkStatusPill running phaseLabel="执行工具" steps={3} todos={null} />,
     );
     expect(h).toContain("tb-workpill");
-    expect(h).toContain("执行工具 · 12s");
+    expect(h).toContain("执行工具");
+    expect(h).not.toContain("12s");
     expect(h).toContain(STR.work.process);
     expect(h).toContain("这轮还没有任务清单。");
-    expect(h).toContain(`运行 12s · 3 ${STR.work.stepsUnit}`);
+    expect(h).toContain(`运行 · 3 ${STR.work.stepsUnit}`);
   });
 
   it("有清单：pill 显示首个未完成项；面板 进程 2/3 + ✓/○ 逐项", () => {
     const h = renderToStaticMarkup(
-      <WorkStatusPill running={false} phaseLabel="" elapsedSec={0} steps={0} todos={todos} />,
+      <WorkStatusPill running={false} phaseLabel="" steps={0} todos={todos} />,
     );
     expect(h).toContain("方案自治");
     expect(h).toContain(STR.work.process);
@@ -83,7 +84,7 @@ describe("WorkStatusPill（截图右上角）", () => {
 
   it("不在运行且无清单 ⇒ 整个 pill 不摆", () => {
     const h = renderToStaticMarkup(
-      <WorkStatusPill running={false} phaseLabel="" elapsedSec={0} steps={0} todos={null} />,
+      <WorkStatusPill running={false} phaseLabel="" steps={0} todos={null} />,
     );
     expect(h).toBe("");
   });

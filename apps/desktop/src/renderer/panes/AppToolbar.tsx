@@ -44,7 +44,6 @@ interface AppToolbarProps {
   /** 工作状态面板（2026-11-04 截图右上角）：运行读数 + todo_write 清单。 */
   running?: boolean;
   phaseLabel?: string;
-  elapsedSec?: number;
   runSteps?: number;
   todos?: TodoProjection | null;
 }
@@ -139,7 +138,6 @@ export function renderAppToolbar(deps: AppToolbarProps) {
             key={runKey(activeWorkspace, activeId)}
             running={deps.running === true}
             phaseLabel={deps.phaseLabel ?? ""}
-            elapsedSec={deps.elapsedSec ?? 0}
             steps={deps.runSteps ?? 0}
             todos={deps.todos ?? null}
           />

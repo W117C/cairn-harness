@@ -592,27 +592,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    ——scrollIntoView 会把两个轴都滚一遍，于是对话列被横向拖走，左缘的字被拦腰切掉。
    clip 同样裁掉溢出，但**不可滚动** ⇒ 对话列再也不会横向漂移。 */
 .stream { flex: 1 1 auto; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; min-height: 0; }
-/* 生成中顶栏细进度条（P3-1）：sticky 贴顶 2px 常驻位（负 margin 不推布局，防状态切换抖动），
-   data-running=true 时跑马灯；静止/完成态透明。尊重 reduced-motion（块尾特例让其彻底静止）。 */
-.gen-bar {
-  position: sticky; top: 0; z-index: 3;
-  height: 2px; margin-bottom: -2px;
-  border-radius: 1px;
-  opacity: 0; transition: opacity var(--t-fast);
-  pointer-events: none;
-}
-.gen-bar[data-running="true"] {
-  opacity: 1;
-  background: linear-gradient(90deg, transparent, hsl(var(--accent-brand)) 35%, hsl(var(--accent-brand)) 65%, transparent);
-  background-size: 32% 100%;
-  background-repeat: no-repeat;
-  animation: genbar-sweep var(--t-genbar-sweep) infinite;
-}
-[data-reduce-motion="true"] .gen-bar[data-running="true"] {
-  animation: none;
-  background: hsl(var(--accent-brand) / 40%);
-}
-@keyframes genbar-sweep { from { background-position: -32% 0; } to { background-position: 132% 0; } }
+/* 生成中不再有顶部扫光条（2026-12-18 业主：流光太丑，删）。运行态只由对话流的助手行标记表达。 */
 .reading {
   max-width: min(var(--reading), 100%); margin: 0 auto;
   padding: 24px var(--reading-pad-x) 48px; /* 气沟左右取令牌；末条消息下方固定 48px 留白 */
@@ -855,30 +835,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    右缘吃与助手正文同一条 fluid stop（2026-11-01 第 862 页）：长hand 写在简写之后，
    带 `data-running` 的那一路在 stream-process.css 里同步。 */
 .row.think { position: relative; margin: 2px 0; margin-right: var(--cds-assistant-message-text-stop); padding: 3px 5px 3px 0; border-radius: var(--radius-sm); cursor: pointer; }
-/* 推理氛围光（2026-10-31，移植自 open-claude-ui `ReasoningAmbientGlow`）。
-   只取光场物理：运行中的思考行背后一层陶土径向光，2.8s 呼吸；不换 Cairn 逐格加载标，
-   也不改 Normal 档默认折叠的既有裁决。光层不接指针，内容层压在它上面。 */
-.row.think[data-running="true"]::before {
-  content: "";
-  position: absolute;
-  inset: -3px -6px;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: var(--radius-md);
-  /* 2026-11-03 业主「颜色有问题」：原先用 --accent-brand（陶土橙）做光场，落在浅色主题上
-     是一层粉红/肉色晕染，思考内容看着像一条被标红的错误。光场改为中性墨色（text-000 低透明度），
-     两种主题下都只是极淡的明暗呼吸，不再给正文染粉。 */
-  background:
-    radial-gradient(42% 120% at 10% 50%, hsl(var(--text-000) / 6%), transparent 72%),
-    radial-gradient(48% 110% at 62% 45%, hsl(var(--text-000) / 3.5%), transparent 78%);
-  filter: blur(7px);
-  animation: think-glow-breathe var(--t-think-glow) infinite;
-}
-.row.think > * { position: relative; z-index: 1; }
-@keyframes think-glow-breathe {
-  0%, 100% { opacity: .45; transform: scale(.992); }
-  50% { opacity: .9; transform: scale(1.008); }
-}
+/* 思考行不再有背后的呼吸光（2026-12-18 业主：流光太丑，删）。运行态由逐格加载标表达。 */
 .row.think:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .think-line { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); text-align: left; }
 .think-main { display: flex; align-items: center; gap: 6px; min-height: 22px; }
@@ -1131,8 +1088,8 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 
 /* 流底渐隐（2026-10-21，v3 scroll-fade-size 28px；2026-10-31 升级为 7 档非线性 alpha）：
    不贴底时给「下面还有」一个软边，不挡内容、不接鼠标；贴底即淡出。
-   用背景色 7 档渐变而不是 mask，避免把顶部 gen-bar 一起削掉；档位取自
-   open-claude-ui `ScrollFadeContainer`（0/13/25/40/55/70/85/100%，alpha 1→0）。 */
+   用背景色 7 档渐变而不是 mask；档位取自 open-claude-ui `ScrollFadeContainer`
+   （0/13/25/40/55/70/85/100%，alpha 1→0）。 */
 .stream-fade-bottom {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--scroll-fade);
   pointer-events: none; opacity: 0; transition: opacity var(--t-fast);
@@ -1148,7 +1105,7 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 }
 .stream-fade-bottom[data-on="true"] { opacity: 1; }
 
-/* 流顶渐隐：与底边同尺寸；sticky 在 .reading 顶部，z-index 低于 gen-bar（3），
+/* 流顶渐隐：与底边同尺寸；sticky 在 .reading 顶部，
    滚离顶部才显形，避免首条消息一进来就被削边。 */
 .stream-fade-top {
   position: sticky; top: 0; z-index: 2;
@@ -1583,13 +1540,12 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 /* 三位数（只剩 100% 一种）缩一档字号：9.5px 的「100%」会顶到环的内壁（真机截图量到
    百分号被环压住），缩到 7.5px 后整串 ≈ 19.2px，内径 ≈20.4px，两侧各留出一点余量。 */
 .usage-ring .ur-num[data-len="3"] { font-size: 7.5px; }
-.meter-detail { min-width: 280px; padding: var(--space-xs) 0; }
+.meter-detail { min-width: 340px; padding: var(--space-xs) 0 2px; }
 /* 用量浮层的高度预算（2026-11-01 真机订正）：这是唯一没有高度上限的输入区浮层——面板比
    视口高时，底部那行「压缩历史…」直接被窗缘切掉，用户够不着。给一个上限 + 自身滚动，
    并把底部动作行钉住（sticky）：行数再多，动作入口也始终在。 */
-.meter-pop { max-height: min(440px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
+.meter-pop { max-height: min(520px, 72vh); overflow-y: auto; overscroll-behavior: contain; }
 .meter-pop .menu-sep { margin-bottom: 0; }
-.meter-pop .menu-item { position: sticky; bottom: 0; background: hsl(var(--bg-100)); }
 /* 用量明细行（2026-11-01 真机订正）：原来 label 与 value 都是可伸缩的 flex 子项，长 value
    （「501.7k（窗口 512.0k 的 98%）」）把两列一起挤到换行——中文标签断成「上下文余/量」，
    百分比掉到第二行跟标签撞在一起。改成：标签不折（flex:none + nowrap）、两列按基线对齐、
@@ -1599,17 +1555,23 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .mt-row b { font-variant-numeric: tabular-nums; text-align: right; }
 .menu-sep { height: 1px; background: var(--hairline); margin: var(--space-xs) 0; }
 
-/* ── 上下文容量面板（2026-11-04 业主截图形制）────────────────────────
-   标题行（左标题右读数）→ 分段条 → 六桶图例（彩点+1 位小数百分比）→ 缓存命中率 →
-   会话累计。桶色六枚：蓝(消息)/紫(工具)/青(技能)/橙(记忆)/黄(系统提示词)/灰(其他)。 */
-.ctx-cap-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: var(--space-xs) var(--space-md) 6px; }
-.ctx-cap-title { color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
-.ctx-cap-value { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-variant-numeric: tabular-nums; text-align: right; min-width: 0; }
+/* ── 上下文面板（2026-12-18 参照 Claude Context 面板重做）────────────────
+   标题 → 大号「55% 已用」+「148.7K / 272K」→ 窗口条（有色段 = 已用）→ 六桶图例
+   （彩点 + token + 百分比）→ 剩余空间 → 本会话统计两列小表 → 余量提示 + 压缩按钮。
+   桶色六枚：蓝(消息)/紫(工具)/青(技能)/橙(记忆)/黄(系统提示词)/灰(其他)。
+   不造 auto-compact 阈值：Cairn 的事件面里没有这个读数。 */
+.ctx-cap-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: var(--space-xs) var(--space-md) 2px; }
+.ctx-cap-title { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-weight: var(--fw-medium); white-space: nowrap; }
+.ctx-summary { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: 0 var(--space-md) 8px; }
+.ctx-summary-used { color: hsl(var(--text-000)); font-size: 18px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ctx-summary-used[data-empty] { color: hsl(var(--text-300)); font-size: var(--fs-body-sm); font-weight: var(--fw-medium); }
+.ctx-summary-window { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-variant-numeric: tabular-nums; text-align: right; min-width: 0; }
 .ctx-bar {
-  display: flex; height: 8px; margin: 0 var(--space-md) var(--space-xs);
+  display: flex; height: 7px; margin: 0 var(--space-md) 8px;
   border-radius: var(--radius-pill); overflow: hidden; background: hsl(var(--bg-300));
 }
-.ctx-seg { height: 100%; min-width: 2px; }
+.ctx-bar-used { display: flex; gap: 1px; height: 100%; min-width: 0; }
+.ctx-seg { height: 100%; min-width: 2px; flex-basis: 0; }
 .ctx-seg-messages { background: hsl(var(--ctx-seg-messages)); }
 .ctx-seg-tools { background: hsl(var(--ctx-seg-tools)); }
 .ctx-seg-skills { background: hsl(var(--ctx-seg-skills)); }
@@ -1617,11 +1579,30 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 .ctx-seg-system { background: hsl(var(--ctx-seg-system)); }
 .ctx-seg-other { background: hsl(var(--ctx-seg-other)); }
 .ctx-legend { list-style: none; margin: 0; padding: 0; }
-.ctx-legend-row { display: flex; align-items: center; gap: 8px; padding: 4px var(--space-md); font-size: var(--fs-body-sm); }
+.ctx-legend-row { display: flex; align-items: center; gap: 8px; padding: 4px var(--space-md); font-size: var(--fs-body-sm); line-height: 1.4; }
 .ctx-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ctx-dot-free { background: hsl(var(--text-500) / 35%); }
 .ctx-legend-label { flex: 1; min-width: 0; color: hsl(var(--text-200)); }
-.ctx-legend-pct { color: hsl(var(--text-000)); font-variant-numeric: tabular-nums; }
-.ctx-section-title { padding: var(--space-xs) var(--space-md) 2px; color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); }
+.ctx-legend-tokens { color: hsl(var(--text-300)); font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; }
+.ctx-legend-pct { color: hsl(var(--text-000)); font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; }
+.ctx-free-row { border-top: 1px solid var(--hairline); margin-top: 4px; padding-top: 8px; }
+.ctx-section-title { padding: var(--space-xs) var(--space-md) 4px; color: hsl(var(--text-000)); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); }
+.ctx-stats { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-lg); padding: 0 var(--space-md) var(--space-xs); }
+.ctx-stat { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: var(--fs-caption-md); color: hsl(var(--text-300)); }
+.ctx-stat b { color: hsl(var(--text-000)); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.ctx-foot {
+  position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-md); margin-top: 4px; padding: 8px var(--space-md) 6px;
+  border-top: 1px solid var(--hairline); background: hsl(var(--bg-100));
+}
+.ctx-foot-note { color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); font-variant-numeric: tabular-nums; }
+.ctx-compact-btn {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-pill);
+  background: hsl(var(--bg-elevated)); color: hsl(var(--text-000));
+  font-size: var(--fs-caption-md); font-weight: var(--fw-medium);
+}
+.ctx-compact-btn:hover { border-color: hsl(var(--text-400)); }
 .meter-detail .meter-warn { margin: var(--space-xs) var(--space-md) 0; }
 
 /* 发送=强调色圆钮；运行中=停止方块，运行状态由状态行呈现。 */
@@ -3326,10 +3307,7 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   .dot.running, .dot.waiting::after, .cursor { animation: none; }
   .cairn-loader path { animation: none; opacity: 1; }  /* 逐格加载标停格为全色（启动屏同款纪律） */
   .glyph.pending svg { animation: none; }
-  .row.think[data-running="true"]::before { animation: none; opacity: .6; transform: none; }
   .side-skeleton-row::after { animation: none; transform: translateX(100%); }
-  /* P3-1 生成中细条：静态实色（不做跑马灯） */
-  .gen-bar[data-running="true"] { animation: none; background: hsl(var(--accent-brand) / 40%); }
   /* 交付卡悬停预览浮层（2026-11-03 并入全局块：reduced-motion 判卷要求全局只有一块） */
   .change-preview { animation: none; }
 }
@@ -3345,7 +3323,6 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
   animation: none;
 }
 [data-reduce-motion="true"] .cairn-loader path { opacity: 1; }
-[data-reduce-motion="true"] .row.think[data-running="true"]::before { animation: none; opacity: .6; transform: none; }
 
 /* ══ ⌘/ 快捷键速查（§3.6「查看全部」）═══════════════════════════════ */
 .sheet-scrim {

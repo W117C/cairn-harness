@@ -110,8 +110,6 @@ export function Composer(props: {
   phaseLabel: string;
   /** 运行相位（App 投影）：状态条的数据源。 */
   phase: RunPhase;
-  /** 本轮运行秒数（App 秒表）。 */
-  elapsedSec: number;
   /** 主会话累计 tool_call 步数（meter「共 N 步」）。 */
   steps: number;
   /** 本轮（最后一个 user_message 之后）tool_call 步数——运行状态条用；缺省视为 0（旧调用面不必全改）。 */
@@ -726,15 +724,13 @@ export function Composer(props: {
           if (hinted) toast(STR.composer.dropDirHint);
         }}
       >
-        {/* 运行状态条（2026-10-18）：phaseLabel/elapsed/steps 三件此前只传不用——用户看得到停止键，
-            却看不到“在等审批 / 思考中 / 已停止”，也看不到跑了多久。仅在跑或已停时占位。
-            2026-11-05：live region 只包相位文案；elapsed 每秒变化，若容器整体 aria-live，读屏会
-            每秒播报一次「思考中 3s/4s/5s」，把真正要说的状态淹没。 */}
+        {/* 运行状态条（2026-10-18）：phaseLabel + 本轮步数；仅在跑或已停时占位。
+            2026-12-18 业主：输入框不摆等待秒数（每秒跳字又吵又费重渲染），只留阶段与人话步数；
+            live region 只包相位文案，步数变化不打断读屏。 */}
         {(props.running || props.stopped) && (
           <div className="cc-phase">
             <span className="cc-phase-dot" data-running={props.running ? "true" : "false"} aria-hidden="true" />
             <span role="status" aria-live="polite">{props.phaseLabel}</span>
-            {props.running && <span className="cc-phase-dim" aria-hidden="true">{String(props.elapsedSec)}s</span>}
             {(props.runSteps ?? 0) > 0 && <span className="cc-phase-dim" aria-hidden="true">{String(props.runSteps)} 步</span>}
           </div>
         )}

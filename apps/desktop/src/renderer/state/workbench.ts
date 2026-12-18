@@ -285,7 +285,6 @@ export function useWorkbenchModel() {
   const [wtDiscard, setWtDiscard] = useState<WorkspaceSession | null>(null);
   const [projectRemoveConfirm, setProjectRemoveConfirm] = useState<ProjectRecord | null>(null);
   const [barRenaming, setBarRenaming] = useState<{ id: string; text: string } | null>(null);
-  const [elapsedSec, setElapsedSec] = useState(0);
   const runStartBySession = useRef(new Map<string, number>());
   const lastDeltaAt = useRef(new Map<string, number>());
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null);
@@ -523,7 +522,7 @@ export function useWorkbenchModel() {
   const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef });
   cancelRunHealRef.current = cancelRunHeal;
 
-  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, setElapsedSec, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
+  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
   useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, force });
 
   const toggleFoldRoundRef = useRef<(round: number) => void>(() => undefined);
@@ -741,7 +740,6 @@ export function useWorkbenchModel() {
     usage,
     phaseLabel,
     phase,
-    elapsedSec,
     steps,
     runSteps,
     chosenCtx,

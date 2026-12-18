@@ -51,12 +51,10 @@ describe("思考体：CSS 物理", () => {
     expect(css).toMatch(/\.row\.think\.open \.think-body\s*\{[^}]*grid-template-rows:\s*1fr/s);
   });
 
-  it("运行中陶土呼吸光，系统减弱动效与 app 内减弱都停动", () => {
-    expect(css).toContain('.row.think[data-running="true"]::before');
-    expect(css).toContain("think-glow-breathe");
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.row\.think\[data-running="true"\]::before \{ animation: none;/);
-    expect(css).toContain('[data-reduce-motion="true"] .row.think[data-running="true"]::before');
-    expect(tokens).toContain("--t-think-glow:");
+  it("思考行不再有呼吸流光（2026-12-18 业主裁）；展开动效令牌仍在", () => {
+    expect(css).not.toContain("think-glow-breathe");
+    expect(css).not.toContain('.row.think[data-running="true"]::before');
+    expect(tokens).not.toContain("--t-think-glow");
     expect(tokens).toContain("--t-think-expand:");
   });
 
