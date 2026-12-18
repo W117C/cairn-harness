@@ -6,6 +6,7 @@ export type PageFilters = Record<AppPageDestination, string>;
 
 export function createPageFilters(): PageFilters {
   return {
+    bots: "",
     plugins: defaultPageFilter("plugins"),
     memory: defaultPageFilter("memory"),
     automation: defaultPageFilter("automation"),

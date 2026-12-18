@@ -78,7 +78,7 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
           />
         </div>
       )}
-      {!props.focusMode && props.destination !== "chat" && !props.sidebarCollapsed && (
+      {!props.focusMode && props.destination !== "chat" && props.destination !== "bots" && !props.sidebarCollapsed && (
         <PageContextSidebar
           destination={props.destination}
           items={props.pageItems}

@@ -13,6 +13,7 @@ export interface PageContextSidebarProps {
 
 const EMPTY: Record<AppDestination, string> = {
   chat: "暂无对话",
+  bots: "暂无 Bot",
   plugins: "暂无可筛选插件",
   memory: "暂无记忆层",
   automation: "暂无任务状态",

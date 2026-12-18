@@ -283,11 +283,10 @@ describe("⑤ 左栏顶栏：新任务 + 按需会话搜索", () => {
   });
 });
 
-describe("⑤ 左栏视觉层级：品牌、会话状态与服务入口", () => {
-  it("品牌与主要操作分成两行，新任务保留可见快捷键", () => {
+describe("⑤ 左栏视觉层级：会话状态与服务入口", () => {
+  it("2026-12-18 精简：侧栏不再重复品牌行，新任务保留可见快捷键", () => {
     const html = sidebarHtml();
-    expect(html).toContain('class="side-brandline"');
-    expect(html).toContain('class="side-brand">Cairn</span>');
+    expect(html).not.toContain('class="side-brandline"');
     expect(html).toContain('class="side-actions"');
     expect(html).toContain('class="side-new-label">新任务</span>');
     expect(html).toContain('class="side-new-keys">⌘N</kbd>');

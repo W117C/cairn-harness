@@ -705,6 +705,12 @@ async function main() {
   })()`);
   await shot("19-inspector-changes.png", 500);
 
+  // Bot 独立页（2026-12-18）：Bot/Team 从侧栏搬到左轨第 2 个目的地。
+  await js(`document.querySelector('.app-rail-item[data-destination="bots"]')?.click()`);
+  await shot("21-bots.png", 800);
+  await js(`document.querySelector('.app-rail-item[data-destination="chat"]')?.click()`);
+  await new Promise((r) => setTimeout(r, 300));
+
   const errs = await win.webContents.executeJavaScript(`window.__galleryErrors ?? []`);
   if (Array.isArray(errs) && errs.length > 0) {
     console.error("[gallery] 页面内错误：");

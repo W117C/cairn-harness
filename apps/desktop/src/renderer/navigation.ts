@@ -7,6 +7,7 @@ export interface PageFilterItem {
 
 export const APP_DESTINATIONS: readonly AppDestination[] = [
   "chat",
+  "bots",
   "plugins",
   "memory",
   "automation",
@@ -14,6 +15,7 @@ export const APP_DESTINATIONS: readonly AppDestination[] = [
 
 export const APP_DESTINATION_LABEL: Record<AppDestination, string> = {
   chat: "对话",
+  bots: "Bot",
   plugins: "插件",
   memory: "记忆",
   automation: "自动化",
@@ -48,7 +50,8 @@ export const PAGE_CONTEXT_ITEMS = {
 } as const satisfies Record<PageId, readonly PageFilterItem[]>;
 
 export function pageForDestination(destination: AppDestination): PageId | null {
-  return destination === "chat" ? null : destination;
+  // Bot 页自成一页（不参与 AppPage 的分类筛选栏）：返回 null ⇒ 不渲染 PageContextSidebar。
+  return destination === "chat" || destination === "bots" ? null : destination;
 }
 
 export function destinationForSection(section: SectionId): AppDestination | null {
@@ -61,6 +64,6 @@ export function defaultPageFilter(page: PageId): string {
   return PAGE_CONTEXT_ITEMS[page][0]?.id ?? "";
 }
 
-export function isAppPageDestination(page: PageId): page is AppPageDestination {
-  return page === "plugins" || page === "memory" || page === "automation";
+export function isAppPageDestination(destination: AppDestination): destination is AppPageDestination {
+  return destination !== "chat";
 }

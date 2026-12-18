@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fire, type ElementNode } from "./helpers/dom-host";
 import { readAppSurface } from "./helpers/app-surface";
-import { BotTeamSection } from "../src/renderer/components/BotTeamSection";
+import { BotsPage } from "../src/renderer/components/bots/BotsPage";
 import type { BotDefinition, TeamDefinition } from "../../../src/main/ipc-protocol";
 
 async function flush(): Promise<void> {
@@ -41,7 +41,7 @@ const team: TeamDefinition = {
   createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
-describe("侧栏 Bot/Team 区块", () => {
+describe("Bot 独立页（原侧栏 Bot/Team 区块）", () => {
   const win = globalThis.window as unknown as { agent?: Record<string, unknown> };
   let savedAgent: Record<string, unknown> | undefined;
 
@@ -58,7 +58,7 @@ describe("侧栏 Bot/Team 区块", () => {
     let root: Root | null = null;
     await act(async () => {
       root = createRoot(host as unknown as Element);
-      root.render(createElement(BotTeamSection) as ReactNode);
+      root.render(createElement(BotsPage) as ReactNode);
     });
     await flush();
     return { host, unmount: async () => { await act(async () => { root?.unmount(); }); } };
@@ -120,9 +120,10 @@ describe("侧栏 Bot/Team 区块", () => {
     await unmount();
   });
 
-  it("Sidebar 与 SkillsPane 接线：侧栏挂载区块，技能中心暴露毕业技能启用/回滚", () => {
+  it("Bot 页接线：侧栏不再挂 Bot 区块；整页版接同一组控制面通道；技能中心暴露毕业技能启用/回滚", () => {
     const surface = readAppSurface();
-    expect(surface).toContain("<BotTeamSection />");
+    expect(surface).not.toContain("<BotTeamSection />");
+    expect(surface).toContain("BotsPage");
     expect(surface).toContain("listBotsTeams(");
     expect(surface).toContain("setBotPaused(");
     expect(surface).toContain("revokeBotProject(");

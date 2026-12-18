@@ -28,6 +28,8 @@ function withKeys(base: string, id: string): string {
 
 export interface AccountMenuProps {
   onOpenSettings: () => void;
+  /** 脱敏分享对话框（2026-12-18：侧栏里那枚「分享…」按钮搬到账户菜单——同一件事只留一个入口）。 */
+  onOpenShare?: () => void;
   /** 有新版本时优先打开「关于与更新」；缺省回落到 onOpenSettings。 */
   onOpenUpdateSettings?: () => void;
   onOpenUsage?: () => void;
@@ -107,6 +109,11 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
           <DropdownMenu.Item className="menu-item" onSelect={() => { (props.onOpenUsage ?? props.onOpenSettings)(); }}>
             <span>{STR.footer.usage}</span>
           </DropdownMenu.Item>
+          {props.onOpenShare !== undefined && (
+            <DropdownMenu.Item className="menu-item" onSelect={() => { props.onOpenShare?.(); }}>
+              <span>{STR.share.trigger}</span>
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Separator className="menu-sep" />
           <DropdownMenu.Item
             className="menu-item"

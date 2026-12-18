@@ -319,15 +319,3 @@ export function ShareDialog(props: { onClose: () => void }): React.JSX.Element {
   );
 }
 
-/** 侧栏入口：按钮 + 对话框（与 BotTeamSection 同式自包含消费 IPC）。 */
-export function ShareSection(): React.JSX.Element {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="share-section">
-      <button type="button" className="share-trigger" title={STR.share.trigger} aria-label={STR.share.trigger} onClick={() => { setOpen(true); }}>
-        {STR.share.trigger}
-      </button>
-      {open && <ShareDialog onClose={() => { setOpen(false); }} />}
-    </div>
-  );
-}

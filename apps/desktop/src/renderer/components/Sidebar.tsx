@@ -25,13 +25,10 @@ import { usePinnedOrder } from "../state/use-pinned-order";
 import type { PinnedDragProps, PinnedRowAttrs } from "../state/use-pinned-order";
 import { STR } from "../strings";
 import { isCompositionEnter } from "../ime";
-import { CairnMark } from "./CairnMark";
 import { useNow } from "../useNow";
 import { AddProjectMenu } from "./AddProjectMenu";
 import { SessionFilterMenu } from "./SessionFilterMenu";
 import { ProjectContextMenu, ProjectSettingsDialog } from "./SidebarModals";
-import { BotTeamSection } from "./BotTeamSection";
-import { ShareSection } from "./ShareDialog";
 export { ProjectSettingsDialog };
 import { toast } from "../toast";
 import "./sidebar-filter.css";
@@ -505,12 +502,10 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
 
   return (
     <aside className="side" data-density={density} aria-label={STR.app.brand}>
-      {/* 顶栏 48px（brief：＋ 新任务 ⌘N + 搜索 ⌘K；旧四图标行与行内表单在此下架） */}
+      {/* 侧栏顶栏（2026-12-18 精简）：只剩「新任务 + 搜索 + 筛选」一行。
+          品牌行（Cairn 标 + 字）与窗口顶栏中央的品牌重复，已下架；Bot/Team 与「分享」
+          分别搬到 Bot 页与账户菜单——侧栏回归「会话上下文」这一件事。 */}
       <div className="side-head">
-        <div className="side-brandline">
-          <CairnMark outline className="side-brand-mark" />
-          <span className="side-brand">{STR.app.brand}</span>
-        </div>
         <div className="side-actions">
           <button className="side-new" title={withKeys(STR.sidebar.newTaskTip, "new-session")} onClick={props.onNewTask}>
             <Plus size={13} aria-hidden="true" />
@@ -548,9 +543,6 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         />
         </div>
       </div>
-
-      <BotTeamSection />
-      <ShareSection />
 
       {/* 侧栏会话搜索（2026-10-27 收口）：默认只保留顶栏图标，点击展开；有内容才显示清空钮。
           Esc 两级语义：有字先清空，空着再收起并把焦点还给入口。

@@ -7,11 +7,12 @@ import {
 } from "../src/renderer/navigation";
 
 describe("Agent OS navigation facts", () => {
-  it("orders Chat, Plugins, Memory, Automation", () => {
-    expect(APP_DESTINATIONS).toEqual(["chat", "plugins", "memory", "automation"]);
+  it("orders Chat, Bot, Plugins, Memory, Automation", () => {
+    expect(APP_DESTINATIONS).toEqual(["chat", "bots", "plugins", "memory", "automation"]);
   });
 
   it("maps durable pages and unrelated settings independently", () => {
+    expect(pageForDestination("bots")).toBeNull();
     expect(pageForDestination("plugins")).toBe("plugins");
     expect(pageForDestination("memory")).toBe("memory");
     expect(pageForDestination("automation")).toBe("automation");

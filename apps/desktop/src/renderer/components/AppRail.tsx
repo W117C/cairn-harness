@@ -1,4 +1,4 @@
-import { Brain, Clock3, MessageSquare, Puzzle, type LucideIcon } from "lucide-react";
+import { Bot, Brain, Clock3, MessageSquare, Puzzle, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { AppDestination } from "../app-controls";
 import { APP_DESTINATIONS, APP_DESTINATION_LABEL } from "../navigation";
@@ -19,6 +19,7 @@ export interface AppRailProps {
 
 const ICON: Record<AppDestination, LucideIcon> = {
   chat: MessageSquare,
+  bots: Bot,
   plugins: Puzzle,
   memory: Brain,
   automation: Clock3,

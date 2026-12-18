@@ -21,6 +21,7 @@ import { OutlinePanel } from "../components/Outline";
 import { MODE_LABEL } from "../components/PermissionMenu";
 import { PluginSidebar } from "../components/PluginSidebar";
 import { QuickStarts } from "../components/QuickStarts";
+import { ShareDialog } from "../components/ShareDialog";
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
 import { TitleBar } from "../components/TitleBar";
 import { type PaneKind } from "../components/panes";
@@ -39,11 +40,13 @@ import { WorkbenchModals } from "./workbench-modals";
 import type { WorkbenchViewDeps } from "./workbench-types";
 
 const AppPageBody = lazy(() => import("../components/AppPage").then((m) => ({ default: m.AppPageBody })));
+const BotsPage = lazy(() => import("../components/bots/BotsPage").then((m) => ({ default: m.BotsPage })));
 const Stream = lazy(() => import("../components/Stream").then((m) => ({ default: m.Stream })));
 
 export function WorkbenchView(deps: WorkbenchViewDeps) {
   const [greeting] = useState(() => greetingFor(new Date().getHours()));
   const [pluginUpdateCount, setPluginUpdateCount] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
   const [fileTarget, setFileTarget] = useState<{ path: string; seq: number } | null>(null);
   const [sessionPreview, setSessionPreview] = useState<{ id: string; workspace?: string; title: string; seq: number } | null>(null);
   const [paneTarget, setPaneTarget] = useState<{ kind: PaneKind; seq: number } | null>(null);
@@ -230,6 +233,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             onOpenAbout: () => { setSettingsSection("about"); setSettingsOpen(true); },
             onOpenUpdateSettings: () => { setSettingsSection("about"); setSettingsOpen(true); },
             onOpenUsage: () => { setSettingsSection("usage"); setSettingsOpen(true); },
+            onOpenShare: () => { setShareOpen(true); },
             theme: themePref,
             onThemeChange: changeTheme,
           }}
@@ -249,14 +253,24 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           destination={destination}
           renderPage={(next) => (
             <Suspense fallback={<div className="ap-empty">正在加载页面…</div>}>
-              <AppPageBody
-                page={next}
-                workspace={activeWorkspace}
-                mutationBlocked={runningActive}
-                onPluginUpdateCount={(count) => { setPluginUpdateCount(count); }}
-                onOpenSection={(id) => { setSettingsSection(id); setSettingsOpen(true); }}
-                {...(next === destination ? { filter: pageFilter, onFilter: setPageFilter } : {})}
-              />
+              {next === "bots" ? (
+                <BotsPage
+                  onUseBot={(handle) => {
+                    newSession();
+                    injectText(`@${handle} `);
+                    openDestination("chat");
+                  }}
+                />
+              ) : (
+                <AppPageBody
+                  page={next}
+                  workspace={activeWorkspace}
+                  mutationBlocked={runningActive}
+                  onPluginUpdateCount={(count) => { setPluginUpdateCount(count); }}
+                  onOpenSection={(id) => { setSettingsSection(id); setSettingsOpen(true); }}
+                  {...(next === destination ? { filter: pageFilter, onFilter: setPageFilter } : {})}
+                />
+              )}
             </Suspense>
           )}
         >
@@ -617,6 +631,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         templates={templates}
         handleCreateFromDialog={handleCreateFromDialog}
       />
+      {shareOpen && <ShareDialog onClose={() => { setShareOpen(false); }} />}
     </div>
   );
 }

@@ -4,7 +4,7 @@
 // 技能分组（2026-10-21 批 136）：与斜杠菜单共用 App 的 skills 数据面；空则整组缺席，不摆空组。
 import { Command } from "cmdk";
 import { useNow } from "../useNow";
-import { Archive, Brain, Clock3, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, Puzzle, Search, Shield, Sun, Trash2, Wand2 } from "lucide-react";
+import { Archive, Bot, Brain, Clock3, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, PanelLeft, PanelRight, Pencil, Plus, Puzzle, Search, Shield, Sun, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { SessionSearchResults, type SessionSearchState } from "./SessionSearchResults";
@@ -19,6 +19,7 @@ export type { PaletteAction } from "../app-controls";
 
 const DESTINATION_ICON: Record<AppDestination, React.JSX.Element> = {
   chat: <MessageSquare size={14} />,
+  bots: <Bot size={14} />,
   plugins: <Puzzle size={14} />,
   memory: <Brain size={14} />,
   automation: <Clock3 size={14} />,
