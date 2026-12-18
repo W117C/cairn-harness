@@ -54,6 +54,8 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   evolveGlobalSetFrozen: "agent:evolve-global-set-frozen",
   // v49：恢复一条 dormant 全局经验（复核 ≥3 库证据；失败保持 dormant）。
   evolveGlobalActivate: "agent:evolve-global-activate",
+  // v59：模块包人工回滚（active/previous 指针对换；expectedPrevious 防覆盖别人的选择）。
+  evolveRollbackModule: "agent:evolve-rollback-module",
   // v52：读 LSP 状态（只读、不起进程、不写授权）。
   lspStatus: "agent:lsp-status",
   orchestrationView: "agent:orchestration-view",

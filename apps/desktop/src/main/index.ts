@@ -894,6 +894,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   evolveGlobalRevoke: evolveHandlers.evolveGlobalRevoke,
   evolveGlobalSetFrozen: evolveHandlers.evolveGlobalSetFrozen,
   evolveGlobalActivate: evolveHandlers.evolveGlobalActivate,
+  // v59：模块包人工回滚（设置面「可回滚」那句的唯一动作面）。
+  evolveRollbackModule: evolveHandlers.evolveRollbackModule,
   // v52：读 LSP 状态。只读一条：不 spawn、不写授权（授权仍走审批卡那一面）。
   lspStatus: async () => lspServerStatus(resolveWorkspace()),
   orchestrationView: address => host.orchestrationView(address as never),

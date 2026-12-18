@@ -99,6 +99,34 @@ async function main() {
   await pause(200);
   writeFileSync(join(OUT, "01b-modules.png"), (await win.webContents.capturePage()).toPNG());
 
+  // ①b 回滚入口：此前界面只写「可回滚」却没有按钮（文案承诺了不存在的动作）。
+  // 现在必须是「点按钮 → 确认卡 → 真调用」，且传下去的版本就是界面上那一版。
+  await clickAt(".mini-btn.ghost", "回滚到 0.1.0");
+  await waitFor("!!document.querySelector('.confirm-scrim')", "rollback confirm");
+  const rollbackConfirm = await read(`return {
+    title: document.querySelector('.cc-title')?.textContent ?? null,
+    note: document.querySelector('.cc-note')?.textContent ?? null,
+    calls: window.__cairnModuleRollbacks(),
+  };`);
+  writeFileSync(join(OUT, "01c-rollback-confirm.png"), (await win.webContents.capturePage()).toPNG());
+  check(
+    "回滚确认卡：点名包/版本/后果，确认前一次都没调用",
+    (rollbackConfirm.title ?? "").includes("回滚模块包")
+      && (rollbackConfirm.note ?? "").includes("tool.book-search")
+      && (rollbackConfirm.note ?? "").includes("0.2.0")
+      && (rollbackConfirm.note ?? "").includes("0.1.0")
+      && rollbackConfirm.calls.length === 0,
+    rollbackConfirm,
+  );
+  await clickAt(".cc-actions button", "回滚到 0.1.0");
+  await waitFor("window.__cairnModuleRollbacks().length === 1", "rollback call");
+  const rollbackCall = await read(`return { calls: window.__cairnModuleRollbacks() };`);
+  check(
+    "确认后真调用回滚，参数 = 界面上那一版（id + expectedPrevious）",
+    JSON.stringify(rollbackCall.calls) === JSON.stringify([["tool.book-search", "0.1.0"]]),
+    rollbackCall,
+  );
+
   // ② 冻结 → 确认卡 → 落盘。
   await clickAt('button[aria-label="冻结进化"]');
   await waitFor("!!document.querySelector('.confirm-scrim')", "freeze confirm");

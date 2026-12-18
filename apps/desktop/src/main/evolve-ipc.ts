@@ -3,6 +3,7 @@ import { activatePlaybookEntry, dormantPlaybookEntry } from "../../../../src/mai
 import { reactivateGlobalExperience, revokeGlobalExperience } from "../../../../src/main/evolve/globalize";
 import { setGlobalEvolveFrozen } from "../../../../src/main/evolve/global-playbook-store";
 import { setEvolveFrozen } from "../../../../src/main/evolve/governance";
+import { rollbackModuleBundle } from "../../../../src/main/evolve/module-rollback";
 
 export function createEvolveIpcHandlers(resolveWorkspace: () => string) {
   return {
@@ -89,6 +90,18 @@ export function createEvolveIpcHandlers(resolveWorkspace: () => string) {
         reason: result.outcome === "frozen" ? "全局 STOP 冻结中：不恢复" : "未应用",
         report,
       };
+    },
+    evolveRollbackModule: async (id: unknown, expectedPrevious: unknown) => {
+      const workspace = resolveWorkspace();
+      if (typeof id !== "string" || id.trim().length === 0) {
+        return { ok: false, reason: "模块包 id 必填", report: await buildEvolveReport(workspace) };
+      }
+      if (typeof expectedPrevious !== "string" || expectedPrevious.trim().length === 0) {
+        return { ok: false, reason: "要回滚到的版本必填（按界面上看到的那一版传）", report: await buildEvolveReport(workspace) };
+      }
+      const result = await rollbackModuleBundle(workspace, id, expectedPrevious);
+      const report = await buildEvolveReport(workspace);
+      return result.ok ? { ok: true, report } : { ok: false, reason: result.reason, report };
     },
   };
 }

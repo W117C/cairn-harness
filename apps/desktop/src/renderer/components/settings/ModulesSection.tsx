@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { EvolveModuleVersionSummary, EvolveModulesReport } from "../../../../../../src/main/ipc-protocol";
+import { ConfirmDialog } from "../ConfirmDialog";
 import { Badge, SettingsRow, SettingsSection } from "../settings-ui";
 import { STR } from "../../strings";
 
@@ -53,8 +55,14 @@ function activeConsumed(bundle: { activeVersion: string | null; versions: readon
   return active !== undefined && active.loadable;
 }
 
-export function ModulesSection(props: { modules: EvolveModulesReport }): React.JSX.Element {
+export function ModulesSection(props: {
+  modules: EvolveModulesReport;
+  /** 人工回滚（active/previous 指针对换）；缺席 = 不提供按钮（判卷/纯展示面）。 */
+  onRollback?: (id: string, expectedPrevious: string) => void;
+  rollbackBusyId?: string | null;
+}): React.JSX.Element {
   const modules = props.modules;
+  const [ask, setAsk] = useState<{ id: string; from: string; to: string } | null>(null);
   // 汇总「已生效」只算真的会生效的包：装了但没人消费的不能混进这个数（本版 desktop-panel）。
   const activeCount = modules.bundles.filter((bundle) => bundle.activeVersion !== null && activeConsumed(bundle)).length;
   const blockedCount = modules.bundles.filter((bundle) => hasBlockedVersion(bundle.versions)).length;
@@ -109,6 +117,21 @@ export function ModulesSection(props: { modules: EvolveModulesReport }): React.J
                       ? STR.evolve.modulesBadgeActive.replace("{version}", bundle.activeVersion)
                       : STR.evolve.modulesBadgeUnconsumed.replace("{version}", bundle.activeVersion)}
                 </Badge>
+                {/* 「可回滚」要有真入口：没有 onRollback 的纯展示面不摆一枚点了没反应的按钮。 */}
+                {props.onRollback !== undefined && bundle.activeVersion !== null && bundle.previousVersion !== null && (
+                  <button
+                    type="button"
+                    className="mini-btn ghost"
+                    disabled={props.rollbackBusyId === bundle.id}
+                    onClick={() => {
+                      setAsk({ id: bundle.id, from: bundle.activeVersion ?? "", to: bundle.previousVersion ?? "" });
+                    }}
+                  >
+                    {props.rollbackBusyId === bundle.id
+                      ? STR.evolve.writing
+                      : STR.evolve.modulesRollbackAction.replace("{version}", bundle.previousVersion)}
+                  </button>
+                )}
               </SettingsRow>
               {bundle.versions.map((version) => (
                 <SettingsRow
@@ -125,6 +148,20 @@ export function ModulesSection(props: { modules: EvolveModulesReport }): React.J
           ))}
           <p className="sp-note">{STR.evolve.modulesFooter}</p>
         </>
+      )}
+      {ask !== null && props.onRollback !== undefined && (
+        <ConfirmDialog
+          title={STR.evolve.modulesRollbackConfirmTitle}
+          note={STR.evolve.modulesRollbackConfirmNote
+            .replace("{id}", ask.id).replace("{from}", ask.from).replace("{to}", ask.to)}
+          confirmLabel={STR.evolve.modulesRollbackAction.replace("{version}", ask.to)}
+          onClose={() => { setAsk(null); }}
+          onConfirm={() => {
+            const target = ask;
+            setAsk(null);
+            props.onRollback?.(target.id, target.to);
+          }}
+        />
       )}
     </SettingsSection>
   );

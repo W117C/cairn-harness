@@ -99,8 +99,15 @@ process.stdin.on("end", () => {
 内容快照不完整（软链/超帽/读不到）记成 `unrecorded`，不冒充完整绑定。
 
 桌面「设置 → 进化 → 模块包」显示同一本账的只读快照：每包的生效/回滚/待生效版本、权限、闸门
-与 tool 包的 `shell.exec` 资格；它不执行安装、回滚或装载。「没有 modules/」「账本为空」
-「账本读不动」分开呈现，读面出错不会被伪装成空列表。
+与 tool 包的 `shell.exec` 资格。「没有 modules/」「账本为空」「账本读不动」分开呈现，
+读面出错不会被伪装成空列表。
+
+该区唯一的写动作是**人工回滚**（`evolveRollbackModule`）：有 previous 位的包多一枚「回滚到 x」，
+点开是确认卡（点名包、from → to、后果），确认后才调 `Installer.rollbackInstalled` 对换
+active/previous 指针。三件防呆与装载面同源：目标版本必须仍在盘上（缺失拒绝，不把指针切向不存在的文件）、
+`expectedPrevious` 与账本现读不一致就拒绝（期间被别人装过/回滚过，不覆盖别人的选择）、
+账本读不动就抛而不降级代写。账面上的 actor 是 `desktop-human`，与 canary 的自动回退分开记。
+安装与装载仍不在这个面上。
 
 ## 哪些 kind 真的会生效
 

@@ -89,6 +89,13 @@ export interface EvolveActivateResult {
   reason?: string;
   report: EvolveReport;
 }
+/** v59：模块包回滚结果。拒绝时 `reason` 是装载器原话（缺目录 / 版本对不上 / 账本读不动）。 */
+export interface EvolveModuleRollbackResult {
+  ok: boolean;
+  reason?: string;
+  /** 成功后的最新只读报告，让界面不用再单独拉一次。 */
+  report: EvolveReport;
+}
 // v18：会话正文检索的结果类型（三态联合）。`import type` 编译期擦除 ⇒ 渲染层产物零运行时 import src。
 import type { SessionSearchResult } from "./session-search";
 export type { SessionSearchResult } from "./session-search";
@@ -149,8 +156,9 @@ export type { SearchProvider } from "../tools/web-search";
  * v57 = 脱敏分享导出/导入与授权撤销（sharePreview / shareExport / shareImportPreview / shareImport /
  *        shareGrants / shareRevokeGrant；share-grants.json 只存 token 哈希）。
  * v58 = 设置变更推送（onSettingsChanged：SettingsStore.subscribe 的写路径通知 → 各窗口；主窗改主题后
- *        弹出窗即时跟随，不再只读一次挂载时的值）。 */
-export const IPC_PROTOCOL_VERSION = 58;
+ *        弹出窗即时跟随，不再只读一次挂载时的值）。
+ * v59 = 模块包人工回滚（evolveRollbackModule：active/previous 指针对换；设置面那句「可回滚」第一次有入口）。 */
+export const IPC_PROTOCOL_VERSION = 59;
 
 /** v58：设置落盘后推给各窗口的载荷——**只说哪些顶层键变了**，不带值（要值自己 `getSettings()`）。
  *  这样一条推送不会把敏感设置（如密钥周边字段）复制到每个窗口的 IPC 流里。 */
@@ -646,6 +654,9 @@ export interface AgentApi {
   evolveGlobalSetFrozen(frozen: boolean): Promise<EvolveReport>;
   /** v49：恢复一条 dormant 全局经验（复核 ≥3 库证据；失败保持 dormant）。 */
   evolveGlobalActivate(id: string): Promise<EvolveActivateResult>;
+  /** v59：人工把模块包的 active/previous 指针对换（回滚）。
+   *  `expectedPrevious` = 界面上看到的那一版；期间被别人装过/回滚过 ⇒ 拒绝，不覆盖别人的选择。 */
+  evolveRollbackModule(id: string, expectedPrevious: string): Promise<EvolveModuleRollbackResult>;
   /** v52：读当前工作区的 LSP 状态（配了几台 / 实测支持哪几支 / 哪台起不来 / 授权态）。
    *  只读：这条通道**不会**启动任何语言服务器（`lspServerStatus` 一次都不碰起进程入口），
    *  也不写授权——授权仍走审批卡那一面。三档运行态（现值 / 陈旧 / 判不出来）由主进程算好送上。 */

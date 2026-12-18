@@ -114,6 +114,9 @@ export function EvolvePanel(props: {
   globalFrozenBusy?: boolean;
   /** 上一次激活动作的拒绝原因（保持报告在屏，不折成整页错误）。 */
   actionError?: string;
+  /** 人工回滚模块包（active/previous 指针对换）；缺席 = 不提供按钮。 */
+  onRollbackModule?: (id: string, expectedPrevious: string) => void;
+  rollbackModuleBusyId?: string | null;
 }): React.JSX.Element {
   const { state } = props;
   return (
@@ -145,6 +148,8 @@ export function EvolvePanel(props: {
             {...(props.onSetGlobalFrozen !== undefined ? { onSetGlobalFrozen: props.onSetGlobalFrozen } : {})}
             {...(props.globalFrozenBusy === true ? { globalFrozenBusy: true } : {})}
             {...(props.actionError !== undefined ? { actionError: props.actionError } : {})}
+            {...(props.onRollbackModule !== undefined ? { onRollbackModule: props.onRollbackModule } : {})}
+            {...(props.rollbackModuleBusyId !== undefined ? { rollbackModuleBusyId: props.rollbackModuleBusyId } : {})}
           />
         )}
       </div>
@@ -167,6 +172,8 @@ function EvolveReportBody(props: {
   onSetGlobalFrozen?: (frozen: boolean) => void;
   globalFrozenBusy?: boolean;
   actionError?: string;
+  onRollbackModule?: (id: string, expectedPrevious: string) => void;
+  rollbackModuleBusyId?: string | null;
 }): React.JSX.Element {
   const report = props.report;
   const [confirmFreeze, setConfirmFreeze] = useState(false);
@@ -428,7 +435,11 @@ function EvolveReportBody(props: {
         </SettingsRow>
       </SettingsSection>
 
-      <ModulesSection modules={report.modules} />
+      <ModulesSection
+        modules={report.modules}
+        {...(props.onRollbackModule !== undefined ? { onRollback: props.onRollbackModule } : {})}
+        {...(props.rollbackModuleBusyId !== undefined ? { rollbackBusyId: props.rollbackModuleBusyId } : {})}
+      />
 
       <SettingsSection title={STR.evolve.budgetTitle} hint={budgetSource(report.budget.source)}>
         <SettingsRow

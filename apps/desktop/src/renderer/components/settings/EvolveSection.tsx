@@ -10,6 +10,7 @@ export function EvolveSection(): React.JSX.Element {
   const [dormantBusyId, setDormantBusyId] = useState<string | null>(null);
   const [globalBusyId, setGlobalBusyId] = useState<string | null>(null);
   const [restoreBusyId, setRestoreBusyId] = useState<string | null>(null);
+  const [rollbackModuleBusyId, setRollbackModuleBusyId] = useState<string | null>(null);
   const [globalFrozenBusy, setGlobalFrozenBusy] = useState(false);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
   const generation = useRef(0);
@@ -119,6 +120,23 @@ export function EvolveSection(): React.JSX.Element {
       if (current === generation.current) setGlobalFrozenBusy(false);
     }
   }, []);
+  const rollbackModule = useCallback(async (id: string, expectedPrevious: string) => {
+    const current = ++generation.current;
+    setRollbackModuleBusyId(id);
+    setActionError(undefined);
+    try {
+      const result = await window.agent.evolveRollbackModule(id, expectedPrevious);
+      if (current === generation.current) {
+        setState({ status: "ready", report: result.report });
+        if (!result.ok) setActionError(result.reason ?? STR.evolve.modulesRollbackRejected);
+      }
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : String(failure);
+      if (current === generation.current) setActionError(message);
+    } finally {
+      if (current === generation.current) setRollbackModuleBusyId(null);
+    }
+  }, []);
   useEffect(() => { void load(); return () => { generation.current += 1; }; }, [load]);
   return (
     <EvolvePanel
@@ -136,6 +154,8 @@ export function EvolveSection(): React.JSX.Element {
       restoreBusyId={restoreBusyId}
       onSetGlobalFrozen={(frozen) => { void setGlobalFrozen(frozen); }}
       globalFrozenBusy={globalFrozenBusy}
+      onRollbackModule={(id, expectedPrevious) => { void rollbackModule(id, expectedPrevious); }}
+      rollbackModuleBusyId={rollbackModuleBusyId}
       {...(actionError !== undefined ? { actionError } : {})}
     />
   );

@@ -155,6 +155,8 @@ function html(state: EvolvePanelState, extra: {
   restoreBusyId?: string | null;
   onSetGlobalFrozen?: (frozen: boolean) => void;
   globalFrozenBusy?: boolean;
+  onRollbackModule?: (id: string, expectedPrevious: string) => void;
+  rollbackModuleBusyId?: string | null;
   actionError?: string;
 } = {}): string {
   return renderToStaticMarkup(<EvolvePanel state={state} onRetry={() => undefined} {...extra} />);
@@ -188,6 +190,8 @@ describe("EvolvePanel", () => {
     expect(h).toContain("tools-check 待验证");
     expect(h).toContain("运行权限不足");
     expect(h).toContain("实际装载结果以每轮运行记录为准");
+    // 「这里只读」已经不成立：回滚会改指针。文案必须说清唯一的写动作是什么。
+    expect(h).toContain("这里只有回滚会改指针");
     // 夹具里 0.2.0 是 tool（有消费方）⇒ 仍显示「已生效」；下面另有一条覆盖无消费方的 kind。
     expect(h).not.toContain("不会生效");
     expect(h).toContain("可激活经验");
@@ -244,6 +248,64 @@ describe("EvolvePanel", () => {
     // 「有阻塞」只算真阻塞门；没人消费是另一格，不许混进同一个数让人去找一道不存在的门。
     expect(totalRow).toMatch(/有阻塞<\/span><span class="sp-chip-v">0</);
     expect(totalRow).toMatch(/不会生效<\/span><span class="sp-chip-v">1</);
+  });
+
+  it("回滚入口：有 previous 位才摆按钮；纯展示面（没有 onRollback）不摆一枚点了没反应的按钮", () => {
+    const withHandler = html({
+      status: "ready",
+      report: {
+        ...report,
+        modules: {
+          state: "ok",
+          detail: null,
+          bundles: [{
+            id: "tool.demo-fetch", kind: "tool",
+            activeVersion: "0.2.0", previousVersion: "0.1.0",
+            versions: [
+              { version: "0.2.0", state: "active", permissions: [], gates: [{ name: "typecheck", result: "pass" }], execution: { eligible: true, reason: null }, loadable: true },
+              { version: "0.1.0", state: "previous", permissions: [], gates: [{ name: "typecheck", result: "pass" }], execution: { eligible: true, reason: null }, loadable: true },
+            ],
+          }],
+        },
+      },
+    });
+    // 默认渲染（无 onRollback）不出现动作按钮——文案「可回滚」不算入口。
+    expect(withHandler).toContain("出问题可回滚到 0.1.0");
+    expect(withHandler).not.toContain(">回滚到 0.1.0</button>");
+
+    // 有 handler 才摆真按钮；没有 previous 位的包不摆（点了也没目标）。
+    const withButton = html(
+      {
+        status: "ready",
+        report: {
+          ...report,
+          modules: {
+            state: "ok",
+            detail: null,
+            bundles: [
+              {
+                id: "tool.demo-fetch", kind: "tool",
+                activeVersion: "0.2.0", previousVersion: "0.1.0",
+                versions: [
+                  { version: "0.2.0", state: "active", permissions: [], gates: [{ name: "typecheck", result: "pass" }], execution: { eligible: true, reason: null }, loadable: true },
+                  { version: "0.1.0", state: "previous", permissions: [], gates: [{ name: "typecheck", result: "pass" }], execution: { eligible: true, reason: null }, loadable: true },
+                ],
+              },
+              {
+                id: "tool.fresh", kind: "tool",
+                activeVersion: "0.1.0", previousVersion: null,
+                versions: [
+                  { version: "0.1.0", state: "active", permissions: [], gates: [{ name: "typecheck", result: "pass" }], execution: { eligible: true, reason: null }, loadable: true },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      { onRollbackModule: () => undefined },
+    );
+    expect(withButton).toContain(">回滚到 0.1.0</button>");
+    expect(withButton.match(/>回滚到 0\.1\.0<\/button>/g)).toHaveLength(1);
   });
 
   it("模块包：未安装、空账本、读不动三态分明", () => {

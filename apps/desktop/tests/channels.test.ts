@@ -79,7 +79,8 @@ describe("通道名表完整性", () => {
     // v56：＋listBotsTeams / setBotPaused / revokeBotProject / revokeBotTool / setTeamPaused /
     //      listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill（Bot/Team 与毕业技能控制）⇒ 167。
     // v57：＋sharePreview / shareExport / shareImportPreview / shareImport / shareGrants / shareRevokeGrant（脱敏分享）⇒ 173。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(173);
+    // v59：＋evolveRollbackModule（模块包人工回滚；设置面「可回滚」第一次有真入口）⇒ 174。
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(174);
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -150,6 +151,8 @@ describe("通道名表完整性", () => {
       "evolveGlobalSetFrozen",
       // v49：恢复一条 dormant 全局经验（复核 ≥3 库证据；失败保持 dormant）。
       "evolveGlobalActivate",
+      // v59：模块包人工回滚（active/previous 指针对换；三面同步直接接真）。
+      "evolveRollbackModule",
       // v27：签名插件目录只读读数（verified cache；不暴露安装动作）。
       "marketplaceCatalog",
       // v28：安装 job 与已装状态后端面（PLUGIN-2 再消费）。

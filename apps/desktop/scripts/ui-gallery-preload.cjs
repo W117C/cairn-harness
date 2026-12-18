@@ -18,6 +18,8 @@ const cairnEvolveFreezes = [];
 let cairnEvolveFrozen = false;
 /** 全局经验冻结（v48）：与 workspace STOP 分开的第二把锁。 */
 let cairnGlobalFrozen = false;
+/** 模块包回滚冒烟（v59）：记录 [id, expectedPrevious]，判「确认后才真调用、参数就是界面上那一版」。 */
+const cairnModuleRollbacks = [];
 /** 第 9 点冒烟：真 run 的调用记录（判「空闲回车起了一轮 / 运行中回车没起新一轮」）。 */
 const cairnRuns = [];
 /** 可见会话上报（v33）：完成通知判据的输入记录（smoke 断言「窗口在看谁」确实报对了）。 */
@@ -434,6 +436,11 @@ const stub = {
   evolveDormant: (id) => Promise.resolve({ ok: true, report: { ...EVOLVE_REPORT, frozen: cairnEvolveFrozen } }),
   evolveGlobalRevoke: (id) => Promise.resolve({ ok: true, report: { ...EVOLVE_REPORT, frozen: cairnEvolveFrozen } }),
   evolveGlobalActivate: (id) => Promise.resolve({ ok: true, report: { ...EVOLVE_REPORT, frozen: cairnEvolveFrozen } }),
+  // v59：模块包回滚桩。记录调用，报告原样回（画廊只验「按钮 → 确认卡 → 真调用」这条链）。
+  evolveRollbackModule: (id, expectedPrevious) => {
+    cairnModuleRollbacks.push([id, expectedPrevious]);
+    return Promise.resolve({ ok: true, report: { ...EVOLVE_REPORT, frozen: cairnEvolveFrozen } });
+  },
   // v52：LSP 状态面。桩里刻意把三档都摆出来（现值 / 陈旧 / 没起过），
   // 这样面板落地时"陈旧被渲染成绿灯"这类问题在离屏自查里就看得见——第 892 页那次崩就是漏了补桩。
   lspStatus: () => Promise.resolve({
@@ -778,6 +785,7 @@ contextBridge.exposeInMainWorld("__cairnCancels", () => cairnCancels.slice());
 contextBridge.exposeInMainWorld("__cairnDeletes", () => cairnDeletes.map((d) => ({ ...d })));
 contextBridge.exposeInMainWorld("__cairnQueueSets", () => cairnQueueSets.map((c) => ({ sessionId: c.sessionId, entries: c.entries.map((e) => ({ ...e })), workspace: c.workspace })));
 contextBridge.exposeInMainWorld("__cairnEvolveFreezes", () => cairnEvolveFreezes.slice());
+contextBridge.exposeInMainWorld("__cairnModuleRollbacks", () => cairnModuleRollbacks.map((r) => [r[0], r[1]]));
 contextBridge.exposeInMainWorld("__cairnRuns", () => cairnRuns.slice());
 contextBridge.exposeInMainWorld("__cairnSettingsCalls", () => cairnSettingsCalls.map((patch) => ({ ...patch })));
 contextBridge.exposeInMainWorld("__cairnViewing", () => cairnViewingCalls.map((call) => ({ ...call })));
