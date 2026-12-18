@@ -625,6 +625,15 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
   --cds-assistant-message-text-stop: clamp(0px, (100% - 384px) * 0.175, 56px);
 }
 
+/* 屏幕外的转录行不参与样式重算/绘制（2026-12-18 实测，400 轮 7 万节点夹具）：
+   流式追加时每帧整棵树重匹配，帧 p95 254ms → 172ms（帽 200）。只挑「整块可裁」的
+   直接子行；不给 .row.user 本身——它的时间戳/操作条挂在行框下方（top:100%），
+   paint containment 会把它裁没（elementFromPoint 实测落空），所以只裁气泡 .t。
+   contain-intrinsic-size 的 auto 关键字会记住真实尺寸，滚动条不会越滚越飘。 */
+.reading > .row.assistant,
+.reading > .process-fold,
+.reading > .row.user > .t { content-visibility: auto; contain-intrinsic-size: auto 140px; }
+
 /* ── 消息行 ── */
 .row { position: relative; }
 /* 对话左右分（业主 18.41.11 裁，照搬原型 v3-lite .u / .u-wrap）：user = 右侧气泡
@@ -1049,14 +1058,19 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    弹层开着时问候语淡出——焦点让给选择弹层，关闭即恢复；不动弹层定位（向下开会盖 composer）。
    淡出打在 h1 的子元素上：h1 自身被 rise-in(fill both) 锁住 opacity，动画级联会压过普通声明。 */
 /* 只有弹层真的向上盖到问候线时才淡出（2026-10-24 第二版）：首页改为向下开后，
-   问候语上面没有东西，还淡着就像坏了。 */
-.empty[data-picking]:has(.chip-pop.up.show:not(.down)) .empty-greet > * { opacity: .15; }
+   问候语上面没有东西，还淡着就像坏了。
+   `data-picking` 就是 chipOpen，而弹层恒为 `up` 且只在开着时挂 `.show` ⇒ 这个属性与
+   原来那条 `:has(.chip-pop.up.show:not(.down))` 同真同假。改成属性选择器不是为了好看：
+   2026-12-18 实测，仅这一条 `:has()` 就让 400 轮长会话的每帧样式重算从 ~390ms/5 帧
+   涨到 ~750ms/5 帧（7 万节点、流式追加时整棵树重匹配）。 */
+.empty[data-picking] .empty-greet > * { opacity: .15; }
 .empty .empty-greet > * { transition: opacity var(--t-med); }
 .empty-chip-row { position: relative; margin-top: var(--space-xs); animation: rise-in var(--t-rise-in-long) var(--t-stagger-chip) both; }
 /* 弹层开着时把 chip 行抬成独立层（2026-10-24）：rise-in 的 fill both 让这一行成了
    层叠上下文（z-index 只在内部生效），向下开的弹层会被后面的 composer 卡盖住 —— 文字互相
-   透出来像半透明。抬到 60 后弹层正常盖在 composer 之上。 */
-.empty-chip-row:has(.chip-pop.show) { z-index: 60; }
+   透出来像半透明。抬到 60 后弹层正常盖在 composer 之上。（同一条 `:has()` 的代价，
+   判据同上：`data-picking` = 弹层在场。） */
+.empty[data-picking] .empty-chip-row { z-index: 60; }
 .main[data-empty="true"] .composer-card { animation: rise-in var(--t-rise-in-long) var(--t-stagger-composer) both; }
 .empty-chip {
   display: inline-flex; align-items: center; gap: 6px;

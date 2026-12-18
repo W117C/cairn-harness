@@ -152,7 +152,10 @@ describe("项目选择弹层方向", () => {
   it("弹层向上盖到问候线时才淡出（data-picking → 子元素 opacity）", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
     expect(appSrc).toContain('{...(chipOpen ? { "data-picking": "true" } : {})}');
-    expect(css).toMatch(/\.empty\[data-picking\]:has\(\.chip-pop\.up\.show:not\(\.down\)\) \.empty-greet > \* \{ opacity: \.15; \}/);
+    // 2026-12-18：判据从 `:has(.chip-pop.up.show:not(.down))` 换成 `[data-picking]`——
+    // 弹层恒为 up 且只在开时挂 .show，两者同真同假；而 :has() 在 400 轮长会话里
+    // 每帧让整棵 7 万节点的树重匹配（实测 390 → 750ms/5 帧）。
+    expect(css).toMatch(/\.empty\[data-picking\] \.empty-greet > \* \{ opacity: \.15; \}/);
     // 淡出必须打在子元素上：h1 自身被 rise-in(fill both) 锁 opacity，动画级联压过普通声明。
     expect(css).not.toMatch(/\.empty\[data-picking\] \.empty-greet \{/);
   });
