@@ -1,6 +1,7 @@
 // 设置分区搜索的真实 renderer 冒烟（2026-10-30 · 第 814 页）：
 // 重点不是「搜索框能打字」，而是第 805–813 页新加的维护动作能被口语词打到：
-// 备份/迁移/许可证/偏好 ⇒ 关于与更新（其正文含偏好备份、许可证导入、诊断包）。
+// 备份/许可证/偏好 ⇒ 关于与更新（其正文含偏好备份、许可证导入、诊断包）。
+// 「迁移」是独立的「迁移导入」分区，命中它与关于与更新两个，故单列一条判据。
 const { app, BrowserWindow, nativeTheme } = require("electron");
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -62,9 +63,14 @@ async function main() {
   await waitFor(() => js(`!!document.querySelector('.sp-nav-search-input')`), "settings search");
   check("设置搜索框在屏上", true, null);
 
-  for (const [query, label] of [["备份", "备份"], ["迁移", "迁移"], ["许可证", "许可证"]]) {
+  for (const [query, label] of [["备份", "备份"], ["许可证", "许可证"]]) {
     const items = await typeQuery(query);
     check(`「${label}」命中关于与更新且只剩它`, items.length === 1 && items[0].includes("关于与更新"), items);
+  }
+  {
+    // 「迁移导入」自成一个分区（设置导航里的第 949 页之后新增），此时命中两个是正确结果。
+    const items = await typeQuery("迁移");
+    check("「迁移」同时命中迁移导入与关于与更新", items.length === 2 && items.some((item) => item.includes("迁移导入")) && items.some((item) => item.includes("关于与更新")), items);
   }
   check("真指针点关于与更新", await pointerOn(`[...document.querySelectorAll('.sp-nav-item')].find((el) => el.textContent.includes('关于与更新'))`), null);
   const bodyText = await js(`document.querySelector('.sp-body')?.innerText ?? ''`);
