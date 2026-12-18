@@ -171,7 +171,7 @@ const events = await replay("<path>.jsonl");
 - `apps/desktop/` — 桌面壳（Electron + React + Vite）
 - `scripts/` — 构建、安装、评测与维护脚本
 
-桌面 IPC 现读 **173 个 invoke 通道**（事实源 [`apps/desktop/src/main/channels.ts`](apps/desktop/src/main/channels.ts)，表长判据 [`apps/desktop/tests/channels.test.ts`](apps/desktop/tests/channels.test.ts)）。
+桌面 IPC 现读 **174 个 invoke 通道**（事实源 [`apps/desktop/src/main/channels.ts`](apps/desktop/src/main/channels.ts)，表长判据 [`apps/desktop/tests/channels.test.ts`](apps/desktop/tests/channels.test.ts)）。
 
 ## 开发与验证
 
