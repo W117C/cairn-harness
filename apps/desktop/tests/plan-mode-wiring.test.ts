@@ -2,7 +2,8 @@
 // UI 不再有用户武装面（Composer 开关/设置默认值），是否先出方案由 agent 自判
 // （系统提示词纪律 2 + propose_plan 工具 + 方案门写禁）。RunRequest.planRequired 与
 // 主进程方案门机制保留（协议兼容；深链/判卷/CLI 仍可武装）。核心方案门语义由
-// tests/plan-required.test.ts 与 cli-surface 既有判据覆盖；真实跃迁由 plan-mode-smoke 验。
+// tests/plan-required.test.ts 与 cli-surface 既有判据覆盖；plan-mode-smoke 验「UI 没有武装面、
+// 首页 RunRequest 不带 planRequired」这条现状。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";

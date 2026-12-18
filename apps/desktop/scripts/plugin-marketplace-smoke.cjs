@@ -241,7 +241,8 @@ async function main() {
   await clickText(".plugin-tabs button", "发现");
   await click(".plugin-import-menu > .plugin-command");
   await clickText(".plugin-import-choices button", "Git 仓库");
-  await setInput('.plugin-import-form input[type="url"]', "https://github.com/example/git-import");
+  // 仓库地址输入框现在是 type="text"（允许 owner/repo 短写）；按占位文字选，不绑 input type。
+  await setInput('.plugin-import-form input[placeholder^="https://github.com/owner/repo"]', "https://github.com/example/git-import");
   await setInput('.plugin-import-form input:not([type])', "main");
   await setSelect(".plugin-import-form select", "user");
   await clickText(".plugin-import-form button", "导入");
@@ -341,7 +342,7 @@ async function main() {
   await setTheme("dark");
   const detailOrigin = await js(`(() => {
     const row = document.querySelector('[data-plugin-row="discover"][data-plugin-id="featured-plugin"]');
-    const main = row?.querySelector('.plugin-discover-main');
+    const main = row?.querySelector('.plugin-store-main');
     if (!main) return false;
     main.focus();
     main.click();
@@ -353,7 +354,7 @@ async function main() {
   await press("Escape");
   const focusReturned = await js(`(() => {
     const active = document.activeElement;
-    return active?.classList.contains('plugin-discover-main')
+    return active?.classList.contains('plugin-store-main')
       && active.closest('[data-plugin-row="discover"]')?.getAttribute("data-plugin-id") === "featured-plugin";
   })()`);
   check("Esc returns focus to the originating plugin row", focusReturned);

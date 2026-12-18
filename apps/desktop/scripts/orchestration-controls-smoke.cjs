@@ -59,7 +59,14 @@ async function main() {
   const buttonText = (selector) => read(`const el = document.querySelector(${JSON.stringify(selector)}); return el ? el.textContent : null;`);
 
   await win.loadFile(join(__dirname, "../dist/index.html"));
-  await pause();
+  // 会话清单是异步读的：固定 pause 到不了就点到 null（此前第一条断言直接抛错）。
+  {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      if (await js(`!!document.querySelector('.session')`)) break;
+      await pause(100);
+    }
+  }
   await js(`document.querySelector('.session').click()`);
   await pause(500);
   // 任务窗格是用户从「＋」菜单开的；此处直接落跨重启布局，省掉 Radix 菜单的指针编排。
