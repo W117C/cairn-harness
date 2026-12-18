@@ -40,7 +40,7 @@ async function main() {
     win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
     win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return" });
   };
-  await win.loadFile(join(process.env.CAIRN_RENDERER_DIST, "index.html")); win.show(); win.focus();
+  await win.loadFile(join(process.env.CAIRN_RENDERER_DIST || join(__dirname, "../dist"), "index.html")); win.show(); win.focus();
   await wait("document.querySelectorAll('.session').length === 2"); await open("项目甲");
   await js("document.querySelector('.queue-resume').click();true;");
   await wait("window.__cairnQueuePersistence.calls().writes.length === 1");

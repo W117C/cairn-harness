@@ -146,7 +146,7 @@ async function main() {
   check("两条排队在场", q3?.clicked === true && q4?.clicked === true && two?.items?.length === 2, { q3, q4, two });
 
   const promoted = await js(`(() => {
-    const btn = Array.from(document.querySelectorAll('.queue-item button')).find((b) => (b.textContent ?? '').includes('打断并发送'));
+    const btn = document.querySelector('.queue-item button[aria-label^="立即发送："]');
     if (!btn) return { clicked: false };
     btn.click();
     return { clicked: true };
