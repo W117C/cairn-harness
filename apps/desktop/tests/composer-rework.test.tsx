@@ -208,7 +208,7 @@ describe("Composer 控件视觉层级", () => {
     expect(css).toMatch(/\.ctl\s*{[^}]*color:\s*hsl\(var\(--text-300\)\)/s);
     expect(css).toMatch(/\.mp-trigger\s*{[^}]*border:\s*1px solid var\(--hairline\)/s);
     expect(css).toMatch(/\.mp-trigger\s*{[^}]*background:\s*hsl\(var\(--bg-100\)\)/s);
-    expect(css).toMatch(/\.mp-trigger \.mp-name\s*{[^}]*max-width:\s*180px/s);
+    expect(css).toMatch(/\.mp-trigger \.mp-name\s*{[^}]*max-width:\s*240px/s);
     expect(css).toMatch(/\.send-btn\s*{[^}]*background:\s*hsl\(var\(--accent-brand\)\)/s);
   });
 });

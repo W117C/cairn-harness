@@ -331,6 +331,19 @@ async function main() {
   })()`);
   if (!effortPicked) throw new Error('思考强度列表里没有 medium 档');
   await shot("03-thinking.png", 400);
+  // 2026-12-18 设计打磨：思考档为 medium 时，chip 的「· 思考 medium」曾被 180px 上限截成
+  // 「思考 me…」。量 scrollWidth 对 clientWidth——标签截断要在画廊里当场有名字，不靠读图。
+  const thinkingChip = await js(`(() => {
+    const n = document.querySelector('.mp-name');
+    return JSON.stringify({ text: n ? n.textContent : null, client: n ? n.clientWidth : 0, scroll: n ? n.scrollWidth : 0 });
+  })()`);
+  console.log("[gallery] 思考档芯片自查:", thinkingChip);
+  {
+    const c = JSON.parse(thinkingChip);
+    if (!c.text || !c.text.includes("medium") || c.scroll > c.client + 1) {
+      throw new Error("模型芯片把思考档截断了：" + thinkingChip);
+    }
+  }
 
   // 空态起手行（QuickStarts；2026-10-20 起由 `.pill` 改成 `.start`）填入 composer，不发送。
   await js(`document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))`);

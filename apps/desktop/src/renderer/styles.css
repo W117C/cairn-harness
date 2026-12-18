@@ -2035,7 +2035,9 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 }
 .mp-trigger:hover { background: hsl(var(--bg-200)); border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
 .mp-trigger[disabled] { opacity: 0.55; cursor: default; }
-.mp-trigger .mp-name { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 2026-12-18 设计打磨：180px 会把「deepseek-chat · 思考 medium」截成「思考 me…」（实测 scroll 199 > client 180）。
+   抬到 240px；窄窗仍由 .mp 的 flex 收缩 + 这里的 ellipsis 兜底。 */
+.mp-trigger .mp-name { min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 模型芯片的动效（2026-10-28 第 757 页 · 对标 Claude 的 cds-pill 族）：
    进场 = 缩放弹入（cds-pill-in: scale .8 → 1 + 淡入，overshoot 收尾）；
    **值变了** = 上冲一下再落回（cds-pill-pop: 40% 时长冲到 1.32，余下 60% 用 overshoot 落回）。
