@@ -11,6 +11,7 @@ import { STR } from "../strings";
 import { formatTokens } from "./format-tokens";
 import { Popover, usePopoverDismiss } from "./Popover";
 import { contextBreakdown, type ContextShareKey } from "../context-breakdown";
+import { runtimeFaceViewOf } from "../derived/runtime-face";
 
 /** 图例/分段的色键（CSS .ctx-seg-* / .ctx-dot-* 同名一套）。 */
 const BUCKET_LABEL: Record<ContextShareKey, string> = {
@@ -53,6 +54,19 @@ export function contextBudget(ctxWindow: number | undefined, lastInputTokens: nu
   return { window: ctxWindow, used, remaining, pct, low: remaining <= ctxWindow * 0.1 };
 }
 
+/** 自动压缩阈值（token）：与 core `shouldCompact` 同式——
+ *  可用输入 = 窗口 − 输出预留（`scaledOutputReserve`：min(8192, 窗口/4)，下限 1024），
+ *  阈值 = 可用输入 × ratio。ratio 只从运行时面（`kernelCompactionRatio`，随内核档位
+ *  0.8/0.85/0.7）读；读不到就返回 null（不猜档位，不造数）。 */
+export function autoCompactThreshold(ctxWindow: number | undefined, ratio: number | null): number | null {
+  if (ctxWindow === undefined || !Number.isFinite(ctxWindow) || ctxWindow <= 0) return null;
+  if (ratio === null || !Number.isFinite(ratio) || ratio <= 0 || ratio > 1) return null;
+  const reserve = Math.max(1_024, Math.min(8_192, Math.floor(ctxWindow / 4)));
+  const available = ctxWindow - reserve;
+  if (available <= 0) return null;
+  return Math.floor(available * ratio);
+}
+
 export function UsageMeter(props: {
   usage: { inputTokens: number; outputTokens: number; usageCount: number; cacheReadTokens: number; lastInputTokens: number };
   steps: number;
@@ -74,6 +88,10 @@ export function UsageMeter(props: {
   // 上下文预算与六桶分解（同一总桶口径：lastInputTokens）。
   const budget = contextBudget(props.ctxWindow, usage.lastInputTokens);
   const breakdown = props.open ? contextBreakdown(props.events, usage.lastInputTokens) : null;
+  // 自动压缩阈值只在浮层打开时读事件（关闭态零事件访问，与 breakdown 同一条纪律）。
+  const face = props.open ? runtimeFaceViewOf(props.events) : null;
+  const autoAt = budget !== null ? autoCompactThreshold(props.ctxWindow, face?.compactionRatio ?? null) : null;
+  const untilAuto = autoAt !== null && budget !== null ? Math.max(0, autoAt - budget.used) : null;
   const ctxPct = budget === null ? null : budget.pct;
   const ctxWindowDeclared = props.ctxWindow !== undefined && props.ctxWindow > 0;
   const ringFacts: string[] = [];
@@ -139,6 +157,18 @@ export function UsageMeter(props: {
                 : ctxWindowDeclared ? STR.composer.meterCtxNoData : STR.composer.meterCtxUnknown}
             </span>
           </div>
+          {/* ②a 自动压缩阈值（参照图 Auto-compact at 那一行）：真实口径 —— 运行时面里的
+              compactionRatio × (窗口 − 输出预留)。没有运行时面（旧日志）就不显示这一行。 */}
+          {autoAt !== null && face !== null && face.compactionRatio !== null && (
+            <div className="ctx-auto">
+              <span className="ctx-auto-label">{STR.composer.ctxAutoCompact}</span>
+              <span className="ctx-auto-value">
+                {STR.composer.ctxAutoCompactValue
+                  .replace("{n}", formatTokens(autoAt))
+                  .replace("{pct}", String(Math.round(face.compactionRatio * 100)))}
+              </span>
+            </div>
+          )}
           {/* ② 分段条：六桶按 pct 铺满（估算分解见 context-breakdown.ts）。 */}
           {breakdown !== null && (
             <div className="ctx-bar" role="img"
@@ -194,7 +224,11 @@ export function UsageMeter(props: {
           )}
           <div className="ctx-foot">
             <span className="ctx-foot-note">
-              {budget !== null ? STR.composer.ctxRemainingHint.replace("{n}", formatTokens(budget.remaining)) : ""}
+              {untilAuto !== null
+                ? untilAuto === 0
+                  ? STR.composer.ctxAutoCompactReached
+                  : STR.composer.ctxUntilAutoCompact.replace("{n}", formatTokens(untilAuto))
+                : budget !== null ? STR.composer.ctxRemainingHint.replace("{n}", formatTokens(budget.remaining)) : ""}
             </span>
             <button className="ctx-compact-btn" onClick={() => { close(); props.onCompact(); }}>{STR.composer.meterCompact}</button>
           </div>

@@ -1552,13 +1552,17 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    标题 → 大号「55% 已用」+「148.7K / 272K」→ 窗口条（有色段 = 已用）→ 六桶图例
    （彩点 + token + 百分比）→ 剩余空间 → 本会话统计两列小表 → 余量提示 + 压缩按钮。
    桶色六枚：蓝(消息)/紫(工具)/青(技能)/橙(记忆)/黄(系统提示词)/灰(其他)。
-   不造 auto-compact 阈值：Cairn 的事件面里没有这个读数。 */
+   自动压缩阈值来自运行时面 compactionRatio（内核档位 0.8/0.85/0.7）×（窗口 − 输出预留），
+   与 core shouldCompact 同式；旧日志没有 runtimeFace 时整行不显示（不造数）。 */
 .ctx-cap-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: var(--space-xs) var(--space-md) 2px; }
 .ctx-cap-title { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-weight: var(--fw-medium); white-space: nowrap; }
 .ctx-summary { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: 0 var(--space-md) 8px; }
 .ctx-summary-used { color: hsl(var(--text-000)); font-size: 18px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .ctx-summary-used[data-empty] { color: hsl(var(--text-300)); font-size: var(--fs-body-sm); font-weight: var(--fw-medium); }
 .ctx-summary-window { color: hsl(var(--text-300)); font-size: var(--fs-caption-md); font-variant-numeric: tabular-nums; text-align: right; min-width: 0; }
+.ctx-auto { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: 0 var(--space-md) 8px; font-size: var(--fs-caption-md); }
+.ctx-auto-label { color: hsl(var(--text-300)); }
+.ctx-auto-value { color: hsl(var(--text-200)); font-variant-numeric: tabular-nums; }
 .ctx-bar {
   display: flex; height: 7px; margin: 0 var(--space-md) 8px;
   border-radius: var(--radius-pill); overflow: hidden; background: hsl(var(--bg-300));

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentEvent } from "../../../src/events";
 import { contextBreakdown, transcriptCharsOf } from "../src/renderer/context-breakdown";
-import { UsageMeter, contextBudget } from "../src/renderer/components/UsageMeter";
+import { UsageMeter, autoCompactThreshold, contextBudget } from "../src/renderer/components/UsageMeter";
 import { STR } from "../src/renderer/strings";
 
 const noop = (): void => undefined;
@@ -119,5 +119,51 @@ describe("UsageMeter 面板形状（截图形制）", () => {
   it("contextBudget 口径不变（回归钉）：窗口/已用/低水位", () => {
     expect(contextBudget(1000, 950)).toMatchObject({ pct: 95, low: true });
     expect(contextBudget(1000, 100)).toMatchObject({ pct: 10, low: false });
+  });
+});
+
+// 2026-12-18：对照参照图 Auto-compact at 那一行。口径必须与 core shouldCompact 同式：
+// 可用输入 = 窗口 − scaledOutputReserve（min(8192, 窗口/4)，下限 1024），阈值 = 可用输入 × ratio。
+// ratio 只从运行时面（kernelCompactionRatio）读；没有 runtimeFace 就不显示（不造阈值）。
+describe("上下文面板：自动压缩阈值行", () => {
+  const RUNTIME_FACE = {
+    type: "session_meta_update" as const,
+    patch: {},
+    runtimeFace: {
+      toolFace: "0123456789abcdef", toolNames: ["read_file"],
+      pluginFace: "0123456789abcdef", plugins: [],
+      settingsFace: "0123456789abcdef",
+      settings: { kernelProfile: "standard", kernelCompactionRatio: "0.8" },
+      appVersion: "0.2.0", protocolVersion: 59,
+    },
+  };
+  const withFace = [...EVENTS, RUNTIME_FACE] as unknown as AgentEvent[];
+  const usage = { inputTokens: 500, outputTokens: 100, usageCount: 2, cacheReadTokens: 400, lastInputTokens: 1000 };
+
+  it("阈值与 core 同式（窗口 128k × 0.8 ⇒ 95846）", () => {
+    expect(autoCompactThreshold(128_000, 0.8)).toBe(Math.floor((128_000 - 8_192) * 0.8));
+    expect(autoCompactThreshold(128_000, 0.8)).toBe(95_846);
+    // 小窗口输出预留按窗口/4 收（scaledOutputReserve）
+    expect(autoCompactThreshold(12_000, 0.8)).toBe(7_200);
+    // 没有 ratio / 非法窗口 ⇒ null（不猜）
+    expect(autoCompactThreshold(128_000, null)).toBeNull();
+    expect(autoCompactThreshold(undefined, 0.8)).toBeNull();
+    expect(autoCompactThreshold(128_000, 0)).toBeNull();
+  });
+
+  it("有 runtimeFace：显示阈值 + 距阈值；没有就不显示（不造数）", () => {
+    const h = renderToStaticMarkup(
+      <UsageMeter usage={usage} steps={3} ctxWindow={128_000} events={withFace} open onOpenChange={noop} onCompact={noop} />,
+    );
+    expect(h).toContain("ctx-auto");
+    expect(h).toContain(STR.composer.ctxAutoCompact);
+    expect(h).toContain("95.8k");
+    expect(h).toContain("80%");
+    expect(h).toContain(STR.composer.ctxUntilAutoCompact.replace("{n}", "94.8k"));
+    const without = renderToStaticMarkup(
+      <UsageMeter usage={usage} steps={3} ctxWindow={128_000} events={EVENTS} open onOpenChange={noop} onCompact={noop} />,
+    );
+    expect(without).not.toContain("ctx-auto");
+    expect(without).toContain(STR.composer.ctxRemainingHint.replace("{n}", "127.0k"));
   });
 });

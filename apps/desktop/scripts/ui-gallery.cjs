@@ -356,6 +356,9 @@ async function main() {
   // 上下文面板（2026-12-18 参照 Claude Context 重做）：打开用量浮层实拍。
   await js(`document.querySelector(".usage-ring")?.click()`);
   await shot("05b-context-panel.png", 500);
+  const ctxAuto = await js(`document.querySelector('.ctx-auto')?.textContent ?? ''`);
+  console.log("[gallery] 上下文自动压缩行:", ctxAuto);
+  if (!ctxAuto.includes("自动压缩") || !ctxAuto.includes("95.8k")) throw new Error("上下文面板缺少自动压缩阈值行：" + ctxAuto);
   await js(`document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))`);
   await new Promise((r) => setTimeout(r, 200));
 

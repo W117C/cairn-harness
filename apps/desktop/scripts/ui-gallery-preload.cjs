@@ -70,6 +70,14 @@ const EVENTS = [
   // 最后一条 surface_account 给上下文面板提供可估的分桶（2026-12-18 面板实拍用）。
   { type: "surface_account", attemptSeq: 1, sentToolSpecChars: 1800, baseSystemChars: 1400,
     memoryChars: 300, skillsBlockChars: 400, mapChars: 100, attachmentContextChars: 0, ts: now - 83_500 },
+  // 运行时面（2026-12-18 上下文面板的自动压缩阈值行）：真栈每轮都落 session_meta_update.runtimeFace；
+  // 这份形状合法的印章带 kernelCompactionRatio（standard 档 = 0.8），否则面板里那一行不显示。
+  { type: "session_meta_update", patch: {}, runtimeFace: {
+      toolFace: "0123456789abcdef", toolNames: ["read_file"],
+      pluginFace: "0123456789abcdef", plugins: [],
+      settingsFace: "0123456789abcdef",
+      settings: { kernelProfile: "standard", kernelCompactionRatio: "0.8" },
+      appVersion: "0.2.0", protocolVersion: 59 }, ts: now - 83_700 },
   { type: "usage", inputTokens: 12400, outputTokens: 1830, ts: now - 84_000 },
   { type: "assistant_message", content: mkMarkdown, ts: now - 83_000 },
   // 一条**失败**的工具调用：失败正文那格要有东西可看（错误正文降到正文色、失败标记仍危险色）。
