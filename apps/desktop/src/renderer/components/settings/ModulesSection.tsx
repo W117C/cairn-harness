@@ -39,7 +39,12 @@ function versionDescription(version: EvolveModuleVersionSummary): string {
 function hasBlockedVersion(versions: readonly EvolveModuleVersionSummary[]): boolean {
   return versions.some((version) =>
     version.state === "active"
-    && (!version.loadable || version.execution?.eligible === false || version.gates.some((gate) => gate.result === "fail")));
+    && (version.execution?.eligible === false || version.gates.some((gate) => gate.result === "fail")));
+}
+
+/** 已装但运行面没有消费方（不会生效）——与「有阻塞」是两件事，混进同一个数会让人去找一道不存在的门。 */
+function hasInertActive(bundle: { activeVersion: string | null; versions: readonly EvolveModuleVersionSummary[] }): boolean {
+  return bundle.activeVersion !== null && !activeConsumed(bundle);
 }
 
 /** 已生效的版本有没有人消费：没有就不许打绿标（「权限不足」是另一件事，不在这里判）。 */
@@ -53,6 +58,7 @@ export function ModulesSection(props: { modules: EvolveModulesReport }): React.J
   // 汇总「已生效」只算真的会生效的包：装了但没人消费的不能混进这个数（本版 desktop-panel）。
   const activeCount = modules.bundles.filter((bundle) => bundle.activeVersion !== null && activeConsumed(bundle)).length;
   const blockedCount = modules.bundles.filter((bundle) => hasBlockedVersion(bundle.versions)).length;
+  const inertCount = modules.bundles.filter(hasInertActive).length;
   return (
     <SettingsSection title={STR.evolve.modulesTitle} hint={STR.evolve.modulesHint}>
       {modules.state === "broken" && (
@@ -80,6 +86,12 @@ export function ModulesSection(props: { modules: EvolveModulesReport }): React.J
                 <span className="sp-chip-k">{STR.evolve.modulesBlocked}</span>
                 <span className="sp-chip-v">{String(blockedCount)}</span>
               </span>
+              {inertCount > 0 && (
+                <span className="sp-chip">
+                  <span className="sp-chip-k">{STR.evolve.modulesInert}</span>
+                  <span className="sp-chip-v">{String(inertCount)}</span>
+                </span>
+              )}
             </span>
           </SettingsRow>
           {modules.bundles.map((bundle) => (

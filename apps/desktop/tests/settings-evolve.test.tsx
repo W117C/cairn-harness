@@ -241,6 +241,9 @@ describe("EvolvePanel", () => {
     expect(h).toContain("已装 · 不会生效");
     const totalRow = h.slice(h.indexOf("模块包总数"), h.indexOf("模块包总数") + 900);
     expect(totalRow).toMatch(/已生效<\/span><span class="sp-chip-v">0</);
+    // 「有阻塞」只算真阻塞门；没人消费是另一格，不许混进同一个数让人去找一道不存在的门。
+    expect(totalRow).toMatch(/有阻塞<\/span><span class="sp-chip-v">0</);
+    expect(totalRow).toMatch(/不会生效<\/span><span class="sp-chip-v">1</);
   });
 
   it("模块包：未安装、空账本、读不动三态分明", () => {

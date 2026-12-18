@@ -140,6 +140,7 @@ export const EVOLVE_STR = {
   modulesTotal: "模块包总数",
   modulesActive: "已生效",
   modulesBlocked: "有阻塞",
+  modulesInert: "不会生效",
   modulesBadgeActive: "已生效 {version}",
   modulesBadgeInactive: "未生效",
   modulesRollbackTo: "出问题可回滚到 {version}",
