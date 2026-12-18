@@ -939,3 +939,80 @@
 .plugin-curated-banner {
   flex-wrap: wrap;
 }
+
+/* ── 2026-12-18 插件市场视觉打磨：发现页卡片墙 ──────────────────────────────
+   发现页此前是无边界列表行：每张插件没有自己的边界，两个插件就悬在一片空白里，
+   像没下完的列表。现在每张插件是一张有边界的卡（发丝线 + 圆角 + bg-000 底），
+   两列栅格铺满内容列；shelf 标题降成弱色小标题，不和页面标题抢。
+   精选（data-shelf="featured"）独占一行，用品牌色细描边点一下。 */
+.plugin-discover { gap: 28px; }
+.plugin-discover .plugin-shelf { gap: 10px; }
+.plugin-discover .plugin-shelf h2 {
+  padding: 0 2px;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-body-sm);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.01em;
+}
+.plugin-discover .plugin-shelf-rows {
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 12px;
+}
+.plugin-discover .plugin-store-card {
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 10px 14px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: hsl(var(--bg-000) / 55%);
+  transition: background var(--t-instant), border-color var(--t-instant);
+}
+.plugin-discover .plugin-store-card:hover {
+  border-color: var(--hairline-strong);
+  background: hsl(var(--bg-000));
+}
+.plugin-discover .plugin-store-main { align-items: flex-start; gap: 12px; }
+.plugin-discover .plugin-store-title { flex-wrap: wrap; row-gap: 4px; }
+.plugin-discover .plugin-store-desc {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.5;
+}
+.plugin-discover .plugin-store-actions { align-self: center; }
+.plugin-discover .plugin-shelf[data-shelf="featured"] .plugin-shelf-rows { grid-template-columns: minmax(0, 1fr); }
+.plugin-discover .plugin-shelf[data-shelf="featured"] .plugin-store-card {
+  padding: 18px 14px 18px 18px;
+  border-color: hsl(var(--accent-brand) / 22%);
+  background: hsl(var(--accent-brand) / 5%);
+}
+.plugin-discover .plugin-shelf[data-shelf="featured"] .plugin-store-desc { -webkit-line-clamp: 3; }
+
+/* 已安装页同样卡片化（2026-12-18）：和发现页同一门卡片语言（边界 + 圆角 + bg-000 底），
+   仍保持行式（每行开关 / 能力钮多）。 */
+.plugin-installed .plugin-operational-list { gap: 12px; }
+.plugin-installed .plugin-operational-list > h2 {
+  padding-bottom: 0;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-body-sm);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.01em;
+}
+.plugin-installed .plugin-operational-list .plugin-store-card {
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 10px 14px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: hsl(var(--bg-000) / 55%);
+  transition: background var(--t-instant), border-color var(--t-instant);
+}
+.plugin-installed .plugin-operational-list .plugin-store-card:hover {
+  border-color: var(--hairline-strong);
+  background: hsl(var(--bg-000));
+}
+.plugin-installed .plugin-store-main { align-items: flex-start; gap: 12px; }
+.plugin-installed .plugin-store-title { flex-wrap: wrap; row-gap: 4px; }
+.plugin-installed .plugin-store-actions { align-self: center; }

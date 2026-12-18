@@ -299,6 +299,7 @@
   --fs-heading-xl: calc(1.125rem * var(--rem-scale));    /* 18 */
   --fs-title-md: calc(1.25rem * var(--rem-scale));       /* 20 */
   --fs-title-lg: calc(1.375rem * var(--rem-scale));      /* 22 */
+  --fs-hero: calc(2rem * var(--rem-scale));              /* 32 · 首页 hero（2026-12-18 对照 Claude 桌面端居中大字） */
   --fs-prose-s: calc(0.8125rem * var(--rem-scale));      /* 13 */
   --fs-prose-m: calc(0.875rem * var(--rem-scale));       /* 14 */
   --fs-prose-l: calc(0.9375rem * var(--rem-scale));      /* 15 */

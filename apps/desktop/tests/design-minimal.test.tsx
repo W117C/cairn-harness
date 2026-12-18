@@ -113,9 +113,12 @@ describe("次级说明不许替布局说话（2026-11-01 第 866 页 · 业主�
     .map((rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8"))
     .join("\n");
 
-  it("条数帽 36：新增一条 desc 就要先说清布局为什么说不清", () => {
+  it("条数帽 40：新增一条 desc 就要先说清布局为什么说不清", () => {
     const n = (descs.match(/\bdesc=/g) ?? []).length;
-    expect(n, `设置面次级说明 ${n} 条 > 帽 36（本批从 47 减到 36；要加回去请连理由一起改帽并写进台账）`).toBeLessThanOrEqual(36);
+    // 2026-12-18：联网搜索「出站权限分级」的 4 条说明原本是挂在控件列里的 <p className="ss-hint">
+    // （和开关挤在右栏 → 中文折行、左右对不齐）。现在改成 SettingsRow 的 desc 落回左列：
+    // 是同一批文字挪位置，一行没新增；此前它们不计入 desc 计量，故帽 36 → 40。
+    expect(n, `设置面次级说明 ${n} 条 > 帽 40（本批从 47 减到 36；2026-12-18 因 4 条既有说明改走 desc 计到 40）`).toBeLessThanOrEqual(40);
   });
 
   it("行、分区和页面的 desc 不许复述标题", () => {

@@ -861,6 +861,12 @@ if (process.argv.includes("--cairn-plugin-marketplace-fixture")) {
   const catalogEntries = [
     catalogEntry("featured-plugin", "1.0.0"),
     catalogEntry("catalog-installed", "1.1.0"),
+    catalogEntry("office-xlsx", "0.4.0", { name: "表格工坊", summary: "读写、生成与校验 Excel 工作簿", capabilities: capabilities({ skills: 2, commands: 1 }) }),
+    catalogEntry("office-docx", "0.3.0", { name: "文档匠", summary: "按模板整理、校对与导出 Word 文档", capabilities: capabilities({ skills: 2 }) }),
+    catalogEntry("office-pptx", "0.2.0", { name: "演示助手", summary: "把大纲变成结构清晰的幻灯片", capabilities: capabilities({ skills: 1, commands: 1 }) }),
+    catalogEntry("code-review-workflow", "0.5.0", { name: "代码审查工作流", summary: "按团队规范逐文件审查改动并给出可执行的修改", capabilities: capabilities({ skills: 1, agents: 1 }) }),
+    catalogEntry("deep-research-workflow", "0.5.0", { name: "深度研究工作流", summary: "拆解问题、并行检索并汇总带引用的调研报告", capabilities: capabilities({ skills: 2, agents: 1 }) }),
+    catalogEntry("release-audit-workflow", "0.4.0", { name: "发布审计工作流", summary: "发版前检查变更、测试与依赖风险", capabilities: capabilities({ skills: 1, commands: 1 }) }),
   ];
   const liveCatalog = () => ({
     status: "ready",
@@ -874,6 +880,8 @@ if (process.argv.includes("--cairn-plugin-marketplace-fixture")) {
       entries: clone(catalogEntries),
       shelves: [
         { id: "featured", title: "精选", entryIds: ["featured-plugin"] },
+        { id: "office", title: "办公文档（Office）", entryIds: ["office-xlsx", "office-docx", "office-pptx"] },
+        { id: "workflows", title: "编程与研究工作流", entryIds: ["code-review-workflow", "deep-research-workflow", "release-audit-workflow"] },
         { id: "recent", title: "最近上架", entryIds: ["catalog-installed"] },
       ],
     },

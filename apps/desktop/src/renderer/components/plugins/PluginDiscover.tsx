@@ -209,7 +209,7 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
                 .filter((row): row is PluginRowView => row !== undefined);
               if (rows.length === 0) return null;
               return (
-                <section key={shelf.id} className="plugin-shelf" aria-labelledby={`plugin-curated-${shelf.id}`}>
+                <section key={shelf.id} className="plugin-shelf" data-shelf={shelf.id} aria-labelledby={`plugin-curated-${shelf.id}`}>
                   <h2 id={`plugin-curated-${shelf.id}`}>{shelf.title}</h2>
                   <div className="plugin-shelf-rows">{rows.map(renderRow)}</div>
                 </section>
@@ -275,7 +275,7 @@ export function PluginDiscover(props: PluginDiscoverProps): React.JSX.Element {
             const rows = shelfRows.get(shelf.id) ?? [];
             if (rows.length === 0) return null;
             return (
-              <section key={shelf.id} className="plugin-shelf" aria-labelledby={`plugin-shelf-${shelf.id}`}>
+              <section key={shelf.id} className="plugin-shelf" data-shelf={shelf.id} aria-labelledby={`plugin-shelf-${shelf.id}`}>
                 <h2 id={`plugin-shelf-${shelf.id}`}>{shelf.title}</h2>
                 <div className="plugin-shelf-rows">{rows.map(renderRow)}</div>
               </section>

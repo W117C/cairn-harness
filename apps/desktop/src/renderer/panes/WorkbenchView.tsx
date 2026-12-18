@@ -34,6 +34,7 @@ import { DestinationWorkspace } from "./DestinationWorkspace";
 import { QueueDock } from "./QueueDock";
 import { WorkbenchSidebar } from "./WorkbenchSidebar";
 import { WorkbenchEmptySurface } from "./workbench-empty";
+import { WorkbenchEmptyChip } from "./workbench-empty-chip";
 import { WorkbenchGate } from "./workbench-gate";
 import { WorkbenchInspector } from "./workbench-inspector";
 import { WorkbenchModals } from "./workbench-modals";
@@ -300,24 +301,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                   setSettingsOpen={setSettingsOpen}
                   importDiagnosis={importDiagnosis}
                   setImportDiagnosis={setImportDiagnosis}
-                  chipRef={chipRef}
-                  chipOpen={chipOpen}
-                  openChipPopover={openChipPopover}
-                  projects={projects}
-                  activeWorkspace={activeWorkspace}
-                  emptyData={emptyData}
-                  chipQuery={chipQuery}
-                  setChipQuery={setChipQuery}
-                  chipRecent={chipRecent}
-                  chipList={chipList}
-                  closeChip={closeChip}
-                  setActiveWorkspace={setActiveWorkspace}
-                  activeWorkspaceRef={activeWorkspaceRef}
-                  touchWorkspace={touchWorkspace}
-                  handleAddProject={handleAddProject}
-                  setLastError={setLastError}
-                  setNewProjectOpen={setNewProjectOpen}
-                  handleCloneProject={handleCloneProject}
                 />
               ) : (
                 <div className="zone-stream">
@@ -516,6 +499,26 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               </div>
               {showEmpty && (
                 <>
+                  <WorkbenchEmptyChip
+                    chipRef={chipRef}
+                    chipOpen={chipOpen}
+                    openChipPopover={openChipPopover}
+                    projects={projects}
+                    activeWorkspace={activeWorkspace}
+                    emptyData={emptyData}
+                    chipQuery={chipQuery}
+                    setChipQuery={setChipQuery}
+                    chipRecent={chipRecent}
+                    chipList={chipList}
+                    closeChip={closeChip}
+                    setActiveWorkspace={setActiveWorkspace}
+                    activeWorkspaceRef={activeWorkspaceRef}
+                    touchWorkspace={touchWorkspace}
+                    handleAddProject={handleAddProject}
+                    setLastError={setLastError}
+                    setNewProjectOpen={setNewProjectOpen}
+                    handleCloneProject={handleCloneProject}
+                  />
                   <QuickStarts
                     items={emptyData?.quickStarts ?? []}
                     firstRunSub={STR.empty.firstRunSub}

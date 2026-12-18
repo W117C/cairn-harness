@@ -718,9 +718,21 @@ async function main() {
   await js(`document.querySelector('.app-rail-item[data-destination="chat"]')?.click()`);
   await new Promise((r) => setTimeout(r, 300));
 
-  // 插件市场（2026-12-18 优化）：目的地整页实拍（发现页）。
+  // 插件市场（2026-12-18 优化）：发现页卡片墙 / 已安装 / 详情三面实拍。
   await js(`document.querySelector('.app-rail-item[data-destination="plugins"]')?.click()`);
   await shot("22-plugins.png", 900);
+  // 2026-12-18：发现页多卡 shelf 必须排两列（曾因 :has 选择器写法把全页压成单列）。
+  const pluginCols = await js(`(() => { const e = document.querySelector('.plugin-discover .plugin-shelf[data-shelf="office"] .plugin-shelf-rows'); return e ? getComputedStyle(e).gridTemplateColumns.split(' ').length : 0; })()`);
+  console.log("[gallery] plugin office cols:", pluginCols);
+  if (pluginCols !== 2) throw new Error("插件发现页的 office shelf 没有排成两列：" + String(pluginCols));
+  await js(`(() => { const b = [...document.querySelectorAll('.plugin-tabs button')].find((x) => x.textContent.trim().startsWith('已安装')); b?.click(); return !!b; })()`);
+  await shot("22b-plugins-installed.png", 600);
+  await js(`(() => { const b = [...document.querySelectorAll('.plugin-tabs button')].find((x) => x.textContent.trim().startsWith('发现')); b?.click(); return !!b; })()`);
+  await new Promise((r) => setTimeout(r, 200));
+  await js(`document.querySelector('[data-plugin-row="discover"] .plugin-store-main')?.click()`);
+  await shot("22c-plugin-detail.png", 600);
+  await js(`document.querySelector('.plugin-detail [aria-label="关闭详情"]')?.click()`);
+  await new Promise((r) => setTimeout(r, 200));
   await js(`document.querySelector('.app-rail-item[data-destination="chat"]')?.click()`);
   await new Promise((r) => setTimeout(r, 300));
 

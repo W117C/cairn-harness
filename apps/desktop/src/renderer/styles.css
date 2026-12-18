@@ -991,9 +991,11 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
 }
 
 /* 居中枢位：hero 贴 zone-stream 底（紧贴输入区上方），输入区下方留 .empty-tail 弹性空带，
-   flex 比例 2.5:1 ⇒ 输入区落在视觉中心偏上（顶层空档 s、底带 2.5s）。 */
+   flex 比例 2.5:1 ⇒ 输入区落在视觉中心偏上（顶层空档 s、底带 2.5s）。
+   2026-12-18 对照 Claude 桌面端 hero：居中摆、字号抬到 --fs-hero（32）——首页只有一句话，
+   让它站在中间；项目 chip 另拆到输入卡下方，不挤在 hero 与输入框之间。 */
 .main[data-empty="true"] .empty {
-  justify-content: flex-end; align-items: flex-start; gap: var(--space-md);
+  justify-content: flex-end; align-items: center; gap: var(--space-md);
   width: 100%; max-width: min(var(--reading), 100%); margin: 0 auto;
   padding: var(--space-md) 41px var(--space-md);
 }
@@ -1004,30 +1006,21 @@ html [data-sonner-toaster][data-sonner-theme="dark"] {
    ⇒ 屏幕上最大的一块字既不能点也不能输入，视觉权重全给了装饰（3.2:1 的倒挂）。
    现在走标题令牌 22px（标题 22 → 正文 14），主角回到输入卡。星标按 em 跟着缩。 */
 .empty h1.empty-greet {
-  display: flex; align-items: center; justify-content: flex-start; gap: 0.45em;
+  display: flex; align-items: center; justify-content: center; gap: 0.45em;
   margin: 0; font-family: "Iowan Old Style", "Palatino", "Songti SC", "STSong", Georgia, serif;
-  font-size: var(--fs-title-lg); font-weight: var(--fw-medium);
+  font-size: var(--fs-hero); font-weight: var(--fw-medium);
   letter-spacing: -0.01em; line-height: 1.3;
   animation: rise-in var(--t-rise-in-long) both;
 }
 .empty-greet-mark { color: hsl(var(--accent-brand)); flex: none; width: 0.68em; height: 0.68em; }
-/* 项目弹层向上开会压到问候线（2026-10-17 上开 vs 2026-10-18 hero 大字的布局相撞）：
-   弹层开着时问候语淡出——焦点让给选择弹层，关闭即恢复；不动弹层定位（向下开会盖 composer）。
-   淡出打在 h1 的子元素上：h1 自身被 rise-in(fill both) 锁住 opacity，动画级联会压过普通声明。 */
-/* 只有弹层真的向上盖到问候线时才淡出（2026-10-24 第二版）：首页改为向下开后，
-   问候语上面没有东西，还淡着就像坏了。
-   `data-picking` 就是 chipOpen，而弹层恒为 `up` 且只在开着时挂 `.show` ⇒ 这个属性与
-   原来那条 `:has(.chip-pop.up.show:not(.down))` 同真同假。改成属性选择器不是为了好看：
-   2026-12-18 实测，仅这一条 `:has()` 就让 400 轮长会话的每帧样式重算从 ~390ms/5 帧
-   涨到 ~750ms/5 帧（7 万节点、流式追加时整棵树重匹配）。 */
-.empty[data-picking] .empty-greet > * { opacity: .15; }
-.empty .empty-greet > * { transition: opacity var(--t-med); }
-.empty-chip-row { position: relative; margin-top: var(--space-xs); animation: rise-in var(--t-rise-in-long) var(--t-stagger-chip) both; }
-/* 弹层开着时把 chip 行抬成独立层（2026-10-24）：rise-in 的 fill both 让这一行成了
-   层叠上下文（z-index 只在内部生效），向下开的弹层会被后面的 composer 卡盖住 —— 文字互相
-   透出来像半透明。抬到 60 后弹层正常盖在 composer 之上。（同一条 `:has()` 的代价，
-   判据同上：`data-picking` = 弹层在场。） */
-.empty[data-picking] .empty-chip-row { z-index: 60; }
+/* 2026-12-18：项目 chip 行从 hero 下方移到输入卡下方（对照 Claude 桌面的 Project or folder）：
+   与 .zone-composer 同轨（同 --reading、同气沟）左对齐，弹层不再压问候语，旧淡出规则随之下线。 */
+.empty-chip-row {
+  position: relative; display: flex; align-items: center;
+  width: 100%; max-width: min(var(--reading), 100%);
+  margin: 0 auto; padding: 0 var(--reading-pad-x);
+  animation: rise-in var(--t-rise-in-long) var(--t-stagger-chip) both;
+}
 .main[data-empty="true"] .composer-card { animation: rise-in var(--t-rise-in-long) var(--t-stagger-composer) both; }
 .empty-chip {
   display: inline-flex; align-items: center; gap: 6px;
@@ -3445,11 +3438,11 @@ body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code); l
 @media (max-width: 1024px) {
   /* 气沟走令牌：轨道轴线按气沟内缩落位，气沟一改，轴线跟着走（否则窄窗轴线会跑偏）。 */
   .reading { --reading-pad-x: 24px; }
-  .zone-gate, .zone-composer { padding-left: 24px; padding-right: 24px; }
+  .zone-gate, .zone-composer, .empty-chip-row { padding-left: 24px; padding-right: 24px; }
 }
 @media (max-width: 920px) {
   .reading { --reading-pad-x: 16px; }
-  .zone-gate, .zone-composer { padding-left: 16px; padding-right: 16px; }
+  .zone-gate, .zone-composer, .empty-chip-row { padding-left: 16px; padding-right: 16px; }
   /* 起手行与输入卡同宽：composer 在窄窗改 16px 气沟，建议行不能还留 41px。 */
   .empty-below { padding-left: 16px; padding-right: 16px; }
   .main[data-empty="true"] .empty { padding-left: 16px; padding-right: 16px; }
@@ -4015,7 +4008,11 @@ html[data-vibrancy="sidebar"] .main { background: hsl(var(--bg-100) / .94); }
 
 /* 目的地页窄结果：少结果不铺双列大空白；插件卡片与页面正文共用 evidence surface。 */
 .plugin-view-body:has(.plugin-state-block) { max-width: 640px; }
-.plugin-view-body:has(.plugin-shelf-rows .plugin-store-card:only-child) .plugin-shelf-rows { grid-template-columns: minmax(0, 1fr); }
+/* 2026-12-18 修：原写法是 `.plugin-view-body:has(.plugin-shelf-rows .plugin-store-card:only-child)`
+   —— :has() 是「存在」语义：只要页面上**任意**一个 shelf 只有一张卡，整个 view-body 里的
+   所有 shelf 栅格都会被压成单列（实测 1016px 的 office 三张卡全被拉成一列）。
+   按 shelf 行自身判：只有「这一行」确实只有一张卡时才铺满一格。 */
+.plugin-discover .plugin-shelf-rows:has(> .plugin-store-card:only-child) { grid-template-columns: minmax(0, 1fr); }
 .plugin-state-block,
 .plugin-notice, .plugin-job, .plugin-inline-state, .plugin-cache-banner {
   border-color: var(--evidence-border); background: var(--evidence-surface);

@@ -144,6 +144,7 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
     <div className={`plugins-workspace${props.className === undefined ? "" : ` ${props.className}`}`} data-marketplace-view={effectiveView}>
       <PageFrame
         title="插件"
+        subtitle="浏览、安装和管理插件：技能、命令、智能体、钩子与 MCP 服务器"
         actions={(
           <PluginImportMenu
             workspaceAvailable={state.workspace !== null}

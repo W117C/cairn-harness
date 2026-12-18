@@ -202,11 +202,12 @@ body[data-dsh-claude-style] .titlebar[data-cds="Toolbar"]::before {
  * Cairn 首页不是那块屏：真机 1440 实测问候 44.2px、输入框正文 14px ⇒ 屏幕上最大的
  * 一档字属于一句既不能点也不能输入的装饰语（3.2:1 倒挂），而真正的主角（输入卡）
  * 只有 14px。业主本轮口径「让布局说话」直接命中这一条。
- * ⇒ 在皮肤层用更高特异性压回标题档上界 --fs-title-lg（22px），星标按 em 跟着缩。
+ * ⇒ 皮肤层改用本地 hero 令牌 --fs-hero（32px，2026-12-18 复核：hero 已居中、chip 已挪到输入卡下，
+ * 首页重新对齐 Claude 的「一句话 + 输入框」构图），星标按 em 跟着缩。
  * 上游其余 hero 形制（衬线、星标先行、升起动效、预览徽标隐藏）原样保留。
  */
 body[data-dsh-claude-style] .empty h1.empty-greet[data-dsh-claude-part~="hero-headline"] {
-  font-size: var(--fs-title-lg);
+  font-size: var(--fs-hero);
   line-height: 1.3;
   font-weight: var(--fw-medium);
 }

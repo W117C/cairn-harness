@@ -132,12 +132,12 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
   const endpointBound = currentEndpointKey !== null && netPerms.confirmedSearchEndpoint === currentEndpointKey;
   const endpointChanged = currentEndpointKey !== null && netPerms.confirmedSearchEndpoint !== null && !endpointBound;
   const tier1Status = !saved.enabled || currentEndpointKey === null
-    ? "Search endpoint not configured."
+    ? STR.network.tier1NoEndpoint
     : endpointBound
-      ? `Bound endpoint: ${currentEndpointKey}`
+      ? STR.network.tier1Bound.replace("{endpoint}", currentEndpointKey)
       : endpointChanged
-        ? `Endpoint changed (bound: ${netPerms.confirmedSearchEndpoint}). Rebind required before Tier 1 auto-approve applies.`
-        : `Unbound endpoint (${currentEndpointKey}). Confirm binding to enable Tier 1 auto-approve.`;
+        ? STR.network.tier1Changed.replace("{bound}", String(netPerms.confirmedSearchEndpoint))
+        : STR.network.tier1Unbound.replace("{endpoint}", currentEndpointKey);
   const endpointField = (
     <SettingsRow label={STR.network.serviceAddress}>
       <Field width="full"><input type="url" aria-label={STR.network.serviceAddressAria} value={draft.endpoint} placeholder={draft.provider === "searxng" ? "https://search.example.com" : "https://search.example.com/search"} onChange={(e) => { change({ endpoint: e.target.value }); setClearKey(false); }} /></Field>
@@ -170,13 +170,13 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
               {!saved.secureStorageAvailable && <p className="sp-note warn">{STR.network.secureStorageUnavailable}</p>}
             </SettingsRow>
           </SettingsSection>
-          <SettingsSection title="4-Tier Outbound Policy">
-            <SettingsRow label="Tier 1: Trusted Search">
-              <div className="ns-actions">
+          <SettingsSection title={STR.network.outboundPolicyTitle}>
+            <SettingsRow label={STR.network.tier1Label} desc={tier1Status}>
+              <div className="ns-actions ns-tier1">
                 <StatusDot tone={netPerms.trustedSearchAutoApprove && endpointBound ? "ok" : endpointChanged ? "warn" : "off"} />
                 <Switch
                   checked={netPerms.trustedSearchAutoApprove}
-                  label="Tier 1: Trusted Search"
+                  label={STR.network.tier1Label}
                   onChange={(next) => {
                     updateNetworkPermissions({
                       trustedSearchAutoApprove: next,
@@ -190,31 +190,27 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
                     className="mini-btn"
                     onClick={() => updateNetworkPermissions({ confirmedSearchEndpoint: currentEndpointKey, trustedSearchAutoApprove: true })}
                   >
-                    Bind Endpoint
+                    {STR.network.tier1Bind}
                   </button>
                 )}
               </div>
-              <p className="ss-hint">{tier1Status}</p>
             </SettingsRow>
-            <SettingsRow label="Tier 2: Public Read (web_fetch)">
+            <SettingsRow label={STR.network.tier2Label} desc={STR.network.tier2Desc}>
               <Switch
                 checked={netPerms.publicReadAutoApprove}
-                label="Tier 2: Public Read (web_fetch)"
+                label={STR.network.tier2Label}
                 onChange={(next) => updateNetworkPermissions({ publicReadAutoApprove: next }, { webAutoApprove: next })}
               />
-              <p className="ss-hint">Separate approval scope for public URL fetches; SSRF-guarded and independent from Tier 1.</p>
             </SettingsRow>
-            <SettingsRow label="Tier 3: Session Auth Browser">
+            <SettingsRow label={STR.network.tier3Label} desc={STR.network.tier3Desc}>
               <Switch
                 checked={netPerms.sessionBrowserAuthByDomain}
-                label="Tier 3: Session Auth Browser"
+                label={STR.network.tier3Label}
                 onChange={(next) => updateNetworkPermissions({ sessionBrowserAuthByDomain: next })}
               />
-              <p className="ss-hint">Interactive per-domain authorization only; unattended/scheduled jobs are blocked from persist:cairn-browser cookies.</p>
             </SettingsRow>
-            <SettingsRow label="Tier 4: Irreversible Outbound">
-              <Badge tone="neutral">Always Confirm</Badge>
-              <p className="ss-hint">Email, uploads, form/webhook posts, curl POST/upload, gh pr create, and npm publish require per-call confirmation.</p>
+            <SettingsRow label={STR.network.tier4Label} desc={STR.network.tier4Desc}>
+              <Badge tone="neutral">{STR.network.tier4Badge}</Badge>
             </SettingsRow>
           </SettingsSection>
           <details className="ns-advanced">

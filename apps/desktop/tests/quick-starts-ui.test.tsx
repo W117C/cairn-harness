@@ -147,17 +147,17 @@ describe("项目选择弹层方向", () => {
     expect(appSrc).toMatch(/<Popover\s+open=\{chipOpen\}\s+up\s+className="chip-pop"/);
   });
 
-  // 2026-10-24 业主截图：上开弹层压到 hero 问候线（10-18 大字 hero 正好悬在弹层路径上）。
-  // 焦点礼让：弹层向上盖到问候线时才淡出（向下开时不淡，2026-10-24 第二版）。
-  it("弹层向上盖到问候线时才淡出（data-picking → 子元素 opacity）", () => {
+  // 2026-12-18：项目 chip 从 hero 下方移到输入卡下方（对照 Claude 桌面端的 Project or folder）：
+  // 弹层不再压到问候语 ⇒ 旧 data-picking 淡出整组下线（hero 不该再被任何弹层状态改写）。
+  it("项目 chip 在输入卡下方（zone-composer 之后），hero 不再挂弹层淡出", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-    expect(appSrc).toContain('{...(chipOpen ? { "data-picking": "true" } : {})}');
-    // 2026-12-18：判据从 `:has(.chip-pop.up.show:not(.down))` 换成 `[data-picking]`——
-    // 弹层恒为 up 且只在开时挂 .show，两者同真同假；而 :has() 在 400 轮长会话里
-    // 每帧让整棵 7 万节点的树重匹配（实测 390 → 750ms/5 帧）。
-    expect(css).toMatch(/\.empty\[data-picking\] \.empty-greet > \* \{ opacity: \.15; \}/);
-    // 淡出必须打在子元素上：h1 自身被 rise-in(fill both) 锁 opacity，动画级联压过普通声明。
-    expect(css).not.toMatch(/\.empty\[data-picking\] \.empty-greet \{/);
+    expect(appSrc).toContain("<WorkbenchEmptyChip");
+    const composerAt = appSrc.indexOf('className="zone-composer"');
+    const chipAt = appSrc.indexOf("<WorkbenchEmptyChip");
+    expect(composerAt).toBeGreaterThan(-1);
+    expect(chipAt).toBeGreaterThan(composerAt);
+    expect(appSrc).not.toContain("data-picking");
+    expect(css).not.toContain("data-picking");
   });
 });
 
@@ -176,9 +176,9 @@ describe("空屏字级层级", () => {
   it("衬线大字 + 珊瑚星标（对照 Claude 桌面端 hero）", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
     expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-family:[^}]*Songti SC/s);
-    // 第 870 页（业主「让布局说话」）：问候不再用 vw 流体大字（真机 1440 实测 44.2px，
-    // 而输入框正文 14px ⇒ 屏幕上最大的一块字既不能点也不能输入）。现在走标题档上界 22px。
-    expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*var\(--fs-title-lg\)/s);
+    // 2026-12-18：回摆到居中的 hero 大字（--fs-hero 32px）——对照 Claude 桌面端首页；
+    // 仍不用 vw 流体字号（clamp），字号是有界的固定档，只随用户字号偏好缩放。
+    expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*var\(--fs-hero\)/s);
     expect(css).not.toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*clamp/s);
     expect(css).toMatch(/\.empty-greet-mark\s*{[^}]*color:\s*hsl\(var\(--accent-brand\)\)/s);
     expect(appSrc).toContain('className="empty-greet-mark"');

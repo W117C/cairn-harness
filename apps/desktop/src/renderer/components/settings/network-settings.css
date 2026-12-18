@@ -14,7 +14,9 @@
 .ns-advanced > summary:focus-visible { outline: 2px solid hsl(var(--accent-control)); outline-offset: 4px; border-radius: var(--radius-xs); }
 .ns-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .ns-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-.ns-actions > span { width: 100%; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); margin-top: 2px; }
+/* 2026-12-18 修：这条原本给提示文字用的 span 规则吃掉了 .ss-dot（StatusDot 也是 span），
+   width:100% 把 8px 的圆点拉成一整条 8px 渐变小横条（第 1 级行上方那根「滑杆」）。 */
+.ns-actions > span:not(.ss-dot) { width: 100%; color: hsl(var(--text-300)); font-size: var(--fs-caption-sm); margin-top: 2px; }
 .ns-feedback { min-height: 48px; padding-top: 16px; }
 .ns-result { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-body-sm); color: hsl(var(--text-100)); line-height: 1.65; overflow-wrap: anywhere; margin: 0 0 8px; }
 .ns-result svg { flex-shrink: 0; margin-top: 4px; }
@@ -23,3 +25,7 @@
 @keyframes ns-spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) { .ns-context { flex-wrap: wrap; } .ns-status { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .ns-spinner { animation: none; } }
+
+/* 第 1 级一行三件（状态点 / 开关 / 绑定钮）不许折行：折了以后状态点自己占一行，读不出它修饰谁。 */
+.ns-actions.ns-tier1 { flex-wrap: nowrap; }
+@media (max-width: 760px) { .ns-actions.ns-tier1 { flex-wrap: wrap; } }
