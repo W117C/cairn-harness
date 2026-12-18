@@ -89,6 +89,14 @@ const EVENTS = [
     artifacts: { report: "核对完毕" },
     usage: { inputTokens: 3200, outputTokens: 210 }, tool_stats: { read_file: 4, grep: 2 }, ts: now - 76_000,
   },
+  // 另一条**还在跑**的 worker：运行色的真实消费者（.wk-dot.running）在布局冒烟里要能量到。
+  // 只给 spawn、不给终态 —— 状态由事件流推出来，和真实运行中的样子一致。
+  {
+    type: "agent_spawned", agent_id: "worker-live", parent_event_id: 4, mode: "write",
+    task: "把模块包的装载状态接到设置面", role: "build",
+    tool_names: ["edit_file", "read_file", "shell"], tool_spec_chars: 3072,
+    max_turns: 16, permission_mode: "default", ts: now - 40_000,
+  },
 ];
 
 const MODEL = (id, provider, name, tier, ctx, image, thinking) => ({
@@ -208,19 +216,30 @@ const EVOLVE_REPORT = {
         {
           version: "0.2.0", state: "active", permissions: ["shell.exec"],
           gates: [{ name: "typecheck", result: "pass" }, { name: "tools-check", result: "pass" }],
-          execution: { eligible: true, reason: null },
+          execution: { eligible: true, reason: null }, loadable: true,
         },
         {
           version: "0.1.0", state: "previous", permissions: ["shell.exec"],
           gates: [{ name: "typecheck", result: "pass" }, { name: "tools-check", result: "pass" }],
-          execution: { eligible: true, reason: null },
+          execution: { eligible: true, reason: null }, loadable: true,
         },
         {
           version: "0.3.0", state: "staged", permissions: ["fs.write"],
           gates: [{ name: "typecheck", result: "pass" }, { name: "tools-check", result: "pending" }],
           execution: { eligible: false, reason: "包未声明 shell.exec（跑本机代码必须有这条权限）——拒载，不是默认允许" },
+          loadable: true,
         },
       ],
+    }, {
+      // 「装得进、运行面没人消费」的真实形态：徽标必须显示「不会生效」，不能打绿。
+      id: "panel.sidebar-extra", kind: "desktop-panel",
+      activeVersion: "1.0.0", previousVersion: null,
+      versions: [{
+        version: "1.0.0", state: "active", permissions: [],
+        gates: [{ name: "typecheck", result: "pass" }],
+        execution: null, loadable: false,
+        unconsumedReason: "桌面面板包能安装，但桌面渲染层还没有加载它的入口（本版无消费方）——不会生效，不是已生效",
+      }],
     }],
   },
 };

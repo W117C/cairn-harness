@@ -102,6 +102,19 @@ process.stdin.on("end", () => {
 与 tool 包的 `shell.exec` 资格；它不执行安装、回滚或装载。「没有 modules/」「账本为空」
 「账本读不动」分开呈现，读面出错不会被伪装成空列表。
 
+## 哪些 kind 真的会生效
+
+运行面只收 `tool` 与 `content-pack`：
+
+- `tool`：装进工具面，模型可调用（前提是过权限门）；
+- `content-pack`：提示词正文拼进系统提示词（由 `activation-host.ts` 消费）。
+
+`desktop-panel` 能过安装管线、能进 `modules/installed/`，但**桌面渲染层目前没有加载它的入口**
+——本版没有任何代码读 `LoadedDesktopPanel`。装载面因此**如实拒绝**它，原因逐字点名「还没有
+加载它的入口」；桌面「模块包」区把它显示成「已装 · 不会生效」而不是绿色「已生效」。
+要让它真的生效，先接上渲染层消费者，再把 `LOADABLE_KINDS` 加回来。
+`service` / `plugin` 不进运行面。
+
 ## 调试
 
 - 包没进工具面：看 stderr 的 `[bundles]` 行——拒载项会逐条点名原因。

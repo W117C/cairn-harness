@@ -16,6 +16,7 @@ import { isEvolveFrozen, loadEvolveBudget, type LoadedEvolveBudget } from "./gov
 import { isGlobalEvolveFrozen, loadGlobalPlaybook } from "./global-playbook-store";
 import { openEvolutionRegistry } from "../evolution/activation-host";
 import { bundleExecutionVerdict } from "../evolution/bundle-tools";
+import { LOADABLE_KINDS, UNCONSUMED_KINDS } from "../evolution/canary";
 import type { BundleKind } from "../evolution/manifest";
 
 export interface EvolveExperimentSummary {
@@ -53,9 +54,16 @@ export interface EvolveModuleVersionSummary {
   gates: Array<{ name: string; result: "pass" | "fail" | "pending" }>;
   /**
    * 只判 manifest 权限是否允许进入执行面（tool 包）；不声称本轮已装载或摘要匹配。
-   * 非 tool 包没有这一格（null）。
+   * 非 tool 包没有这一格（null）——但 `loadable` 会告诉读者这个 kind 运行面收不收。
    */
   execution: { eligible: boolean; reason: string | null } | null;
+  /**
+   * 这个 kind 的运行面**有没有消费方**。`false` = 装得进、账本会写「已生效」，但运行时不会发生
+   * 任何事（本版 `desktop-panel` 就是这样）；UI 必须把它显示成「不会生效」，不能报绿。
+   */
+  loadable: boolean;
+  /** `loadable === false` 时的人话原因（来自 `UNCONSUMED_KINDS`）；可装载时缺席。 */
+  unconsumedReason?: string;
 }
 
 export interface EvolveModuleSummary {
@@ -166,6 +174,7 @@ async function buildModulesReport(workspace: string): Promise<EvolveModulesRepor
                   ? "deprecated"
                   : "staged";
           const verdict = entry.kind === "tool" ? bundleExecutionVerdict(value.permissions) : null;
+          const unconsumed = UNCONSUMED_KINDS[entry.kind];
           return {
             version,
             state,
@@ -178,6 +187,8 @@ async function buildModulesReport(workspace: string): Promise<EvolveModulesRepor
               eligible: verdict.canRun,
               reason: verdict.reason ?? null,
             },
+            loadable: LOADABLE_KINDS.includes(entry.kind),
+            ...(unconsumed !== undefined ? { unconsumedReason: unconsumed } : {}),
           };
         })
         .sort((a, b) =>
@@ -416,7 +427,9 @@ export function formatEvolveReport(report: EvolveReport): string {
         const refusal = version.execution?.eligible === false
           ? "｜运行权限不足：" + (version.execution.reason ?? "未知")
           : "";
-        return version.version + "（" + version.state + "；" + gates + refusal + "）";
+        // 「已生效但没人消费」必须点名：账本绿、屏幕不变，是本仓最忌的假绿。
+        const unconsumed = version.loadable ? "" : "｜不会生效：" + (version.unconsumedReason ?? "运行面没有消费方");
+        return version.version + "（" + version.state + "；" + gates + refusal + unconsumed + "）";
       }).join("；");
       lines.push(
         "    " + bundle.id + " · " + bundle.kind + " · 已生效 "

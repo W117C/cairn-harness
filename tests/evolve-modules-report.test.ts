@@ -84,6 +84,7 @@ describe("Evolve 报告里的模块包快照", () => {
       ["0.3.0", "staged"],
     ]);
     const active = bundle.versions[0]!;
+    expect(active.loadable).toBe(true);
     expect(active.execution).toEqual({
       eligible: false,
       reason: "包未声明 shell.exec（跑本机代码必须有这条权限）——拒载，不是默认允许",
@@ -99,6 +100,37 @@ describe("Evolve 报告里的模块包快照", () => {
     expect(rendered).toContain("运行权限不足");
     expect(rendered).toContain("tools-check 待验证");
     expect(rendered).toContain("typecheck 未通过");
+  });
+
+  // 2026-12-18：`desktop-panel` 能过管线、能装进 modules/installed，但桌面渲染层没有任何
+  // 消费方 ⇒ 账本会写「已生效」而屏幕毫无变化。报告必须把这一格标成「不会生效」，
+  // 不能让它和真正生效的 tool 包长得一样。
+  it("没有消费方的 kind：账本可写已生效，但报告点名「不会生效」", async () => {
+    const root = await workspace();
+    const registry = new ModuleRegistry(root, { knownGates: GATES });
+    const dir = registry.stagingDir("desktop-panel.demo", "0.1.0");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "manifest.json"), JSON.stringify({
+      id: "desktop-panel.demo",
+      version: "0.1.0",
+      kind: "desktop-panel",
+      entry: "panel.js",
+      deps: ["apps/desktop/src/renderer/App.tsx"],
+      permissions: [],
+      gates: ["typecheck"],
+    }));
+    await registry.registerStaged("desktop-panel.demo", "0.1.0", "evo-pipeline");
+    await registry.recordGate("desktop-panel.demo", "0.1.0", "typecheck", true, "gate-runner");
+    await registry.activate("desktop-panel.demo", "0.1.0", "human");
+
+    const report = await buildEvolveReport(root, 1_000);
+    const bundle = report.modules.bundles[0]!;
+    expect(bundle.activeVersion).toBe("0.1.0");
+    const active = bundle.versions[0]!;
+    expect(active.loadable).toBe(false);
+    expect(active.unconsumedReason).toContain("还没有加载它的入口");
+    expect(active.execution).toBeNull();
+    expect(formatEvolveReport(report)).toContain("不会生效");
   });
 
   it("只读面不落缓存、也不改写账本（看一眼账本不该留下写痕迹）", async () => {

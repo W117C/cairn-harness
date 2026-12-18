@@ -2,8 +2,9 @@ import type { EvolveModuleVersionSummary, EvolveModulesReport } from "../../../.
 import { Badge, SettingsRow, SettingsSection } from "../settings-ui";
 import { STR } from "../../strings";
 
-function stateLabel(state: EvolveModuleVersionSummary["state"]): string {
-  if (state === "active") return STR.evolve.modulesStateActive;
+function stateLabel(state: EvolveModuleVersionSummary["state"], loadable: boolean): string {
+  // 「已生效」是运行面事实，不是安装事实：没人消费的 kind 只能写「已装」。
+  if (state === "active") return loadable ? STR.evolve.modulesStateActive : STR.evolve.modulesStateActiveUnconsumed;
   if (state === "previous") return STR.evolve.modulesStatePrevious;
   if (state === "staged") return STR.evolve.modulesStateStaged;
   if (state === "deprecated") return STR.evolve.modulesStateDeprecated;
@@ -28,18 +29,29 @@ function versionDescription(version: EvolveModuleVersionSummary): string {
   const blocked = version.execution?.eligible === false
     ? " · " + STR.evolve.modulesExecutionBlocked.replace("{reason}", version.execution.reason ?? STR.evolve.modulesUnknown)
     : "";
-  return gates + " · " + permissions + blocked;
+  // 已生效却没人消费（本版 desktop-panel）：必须说出来，否则这一行看上去是绿的。
+  const unconsumed = version.loadable
+    ? ""
+    : " · " + STR.evolve.modulesUnconsumed.replace("{reason}", version.unconsumedReason ?? STR.evolve.modulesUnknown);
+  return gates + " · " + permissions + blocked + unconsumed;
 }
 
 function hasBlockedVersion(versions: readonly EvolveModuleVersionSummary[]): boolean {
   return versions.some((version) =>
     version.state === "active"
-    && (version.execution?.eligible === false || version.gates.some((gate) => gate.result === "fail")));
+    && (!version.loadable || version.execution?.eligible === false || version.gates.some((gate) => gate.result === "fail")));
+}
+
+/** 已生效的版本有没有人消费：没有就不许打绿标（「权限不足」是另一件事，不在这里判）。 */
+function activeConsumed(bundle: { activeVersion: string | null; versions: readonly EvolveModuleVersionSummary[] }): boolean {
+  const active = bundle.versions.find((version) => version.version === bundle.activeVersion);
+  return active !== undefined && active.loadable;
 }
 
 export function ModulesSection(props: { modules: EvolveModulesReport }): React.JSX.Element {
   const modules = props.modules;
-  const activeCount = modules.bundles.filter((bundle) => bundle.activeVersion !== null).length;
+  // 汇总「已生效」只算真的会生效的包：装了但没人消费的不能混进这个数（本版 desktop-panel）。
+  const activeCount = modules.bundles.filter((bundle) => bundle.activeVersion !== null && activeConsumed(bundle)).length;
   const blockedCount = modules.bundles.filter((bundle) => hasBlockedVersion(bundle.versions)).length;
   return (
     <SettingsSection title={STR.evolve.modulesTitle} hint={STR.evolve.modulesHint}>
@@ -78,10 +90,12 @@ export function ModulesSection(props: { modules: EvolveModulesReport }): React.J
                   ? {}
                   : { desc: STR.evolve.modulesRollbackTo.replace("{version}", bundle.previousVersion) })}
               >
-                <Badge tone={bundle.activeVersion !== null && !hasBlockedVersion(bundle.versions) ? "ok" : "neutral"}>
+                <Badge tone={bundle.activeVersion !== null && activeConsumed(bundle) && !hasBlockedVersion(bundle.versions) ? "ok" : "neutral"}>
                   {bundle.activeVersion === null
                     ? STR.evolve.modulesBadgeInactive
-                    : STR.evolve.modulesBadgeActive.replace("{version}", bundle.activeVersion)}
+                    : activeConsumed(bundle)
+                      ? STR.evolve.modulesBadgeActive.replace("{version}", bundle.activeVersion)
+                      : STR.evolve.modulesBadgeUnconsumed.replace("{version}", bundle.activeVersion)}
                 </Badge>
               </SettingsRow>
               {bundle.versions.map((version) => (
@@ -90,8 +104,8 @@ export function ModulesSection(props: { modules: EvolveModulesReport }): React.J
                   label={version.version}
                   desc={versionDescription(version)}
                 >
-                  <Badge tone={version.state === "active" && version.execution?.eligible !== false ? "ok" : "neutral"}>
-                    {stateLabel(version.state)}
+                  <Badge tone={version.state === "active" && version.loadable && version.execution?.eligible !== false ? "ok" : "neutral"}>
+                    {stateLabel(version.state, version.loadable)}
                   </Badge>
                 </SettingsRow>
               ))}

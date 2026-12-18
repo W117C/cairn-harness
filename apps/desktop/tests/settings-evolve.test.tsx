@@ -113,6 +113,7 @@ const report: EvolveReport = {
             eligible: false,
             reason: "包未声明 shell.exec（跑本机代码必须有这条权限）——拒载，不是默认允许",
           },
+          loadable: true,
         },
         {
           version: "0.1.0",
@@ -123,6 +124,7 @@ const report: EvolveReport = {
             { name: "typecheck", result: "pass" },
           ],
           execution: { eligible: true, reason: null },
+          loadable: true,
         },
         {
           version: "0.3.0",
@@ -133,6 +135,7 @@ const report: EvolveReport = {
             { name: "typecheck", result: "pass" },
           ],
           execution: { eligible: true, reason: null },
+          loadable: true,
         },
       ],
     }],
@@ -185,6 +188,8 @@ describe("EvolvePanel", () => {
     expect(h).toContain("tools-check 待验证");
     expect(h).toContain("运行权限不足");
     expect(h).toContain("实际装载结果以每轮运行记录为准");
+    // 夹具里 0.2.0 是 tool（有消费方）⇒ 仍显示「已生效」；下面另有一条覆盖无消费方的 kind。
+    expect(h).not.toContain("不会生效");
     expect(h).toContain("可激活经验");
     expect(h).toContain("候选正文：先复现再改");
     expect(h).toContain("负证据经验");
@@ -199,6 +204,43 @@ describe("EvolvePanel", () => {
     expect(h).not.toContain('aria-label="撤销全局经验');
     expect(h).not.toContain('aria-label="激活经验');
     expect(h).not.toContain('aria-label="转休眠');
+  });
+
+  // 2026-12-18：`desktop-panel` 能装、账本写「已生效」，但渲染层没有消费方。
+  // 界面必须把这一格显示成「不会生效」，不能和真正生效的 tool 包同一个绿标。
+  it("没有消费方的 kind：不显示绿色「已生效」，而是「已装 · 不会生效」并给出原因", () => {
+    const h = html({
+      status: "ready",
+      report: {
+        ...report,
+        modules: {
+          state: "ok",
+          detail: null,
+          bundles: [{
+            id: "desktop-panel.usage-chart",
+            kind: "desktop-panel",
+            activeVersion: "0.1.0",
+            previousVersion: null,
+            versions: [{
+              version: "0.1.0",
+              state: "active",
+              permissions: [],
+              gates: [{ name: "typecheck", result: "pass" }],
+              execution: null,
+              loadable: false,
+              unconsumedReason: "桌面面板包能安装，但桌面渲染层还没有加载它的入口（本版无消费方）——不会生效，不是已生效",
+            }],
+          }],
+        },
+      },
+    });
+    expect(h).toContain("已装 0.1.0 · 不会生效");
+    expect(h).toContain("还没有加载它的入口");
+    expect(h).not.toContain("已生效 0.1.0");
+    // 版本行的徽标也不能写「已生效」；汇总数不能把没人消费的包算进「已生效」。
+    expect(h).toContain("已装 · 不会生效");
+    const totalRow = h.slice(h.indexOf("模块包总数"), h.indexOf("模块包总数") + 900);
+    expect(totalRow).toMatch(/已生效<\/span><span class="sp-chip-v">0</);
   });
 
   it("模块包：未安装、空账本、读不动三态分明", () => {

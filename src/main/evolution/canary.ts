@@ -128,8 +128,16 @@ export interface LoadedDesktopPanel {
 
 export type LoadedBundle = LoadedTool | LoadedContentPack | LoadedDesktopPanel;
 
-/** 运行面收的 kind（与提交管线同一面；service / plugin 不进运行面）。 */
-export const LOADABLE_KINDS: readonly BundleKind[] = ["tool", "content-pack", "desktop-panel"];
+/** 运行面收的 kind（与提交管线同一面；service / plugin 不进运行面）。
+ *  `desktop-panel` **不在这里**：它能过管线、能装进 modules/installed，但桌面渲染层没有任何
+ *  消费方（`LoadedDesktopPanel` 全仓无人读）⇒ 放进来只会让账本说「已生效」而屏幕毫无变化，
+ *  正是本仓最忌的「装了不生效却报绿」。要收它，先有真实的消费方，再把 kind 加回来。 */
+export const LOADABLE_KINDS: readonly BundleKind[] = ["tool", "content-pack"];
+
+/** 已能过安装管线、但运行面**没有消费方**的 kind → 人话原因。装载器拒绝时逐条点名这一句。 */
+export const UNCONSUMED_KINDS: Partial<Record<BundleKind, string>> = {
+  "desktop-panel": "桌面面板包能安装，但桌面渲染层还没有加载它的入口（本版无消费方）——不会生效，不是已生效",
+};
 
 /** 膨胀护栏：装载面复审用（与提案管线同一档帽）。 */
 const DEFAULT_CAPS = { maxFiles: 256, maxFileBytes: 1_048_576, maxTotalBytes: 8 * 1_048_576 } as const;
@@ -178,7 +186,12 @@ export class RuntimeLoader {
     const v = entry.versions[active];
     if (v === undefined) throw new LoadRefusedError(`${id}@${active} 的注册记录缺位——账本与激活指针不一致，先查账`);
     if (!LOADABLE_KINDS.includes(v.kind)) {
-      throw new LoadRefusedError(`kind=${v.kind} 不进运行面（运行面只认 ${LOADABLE_KINDS.join(" / ")}）`);
+      const unconsumed = UNCONSUMED_KINDS[v.kind];
+      throw new LoadRefusedError(
+        unconsumed !== undefined
+          ? `kind=${v.kind}：${unconsumed}`
+          : `kind=${v.kind} 不进运行面（运行面只认 ${LOADABLE_KINDS.join(" / ")}）`,
+      );
     }
     const dir = join(this.registry.paths.installed, id, active);
     const manifest = await this.readManifest(dir, id, active);

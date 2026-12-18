@@ -116,12 +116,14 @@ describe("运行面装载（RuntimeLoader：只装已激活版本，逐层重验
     expect(loaded.files[1]!.text).toContain("B");
   });
 
-  it("desktop-panel：进得了装载面（kind 与 deps 带出）", async () => {
+  // 2026-12-18：此前这条断言「desktop-panel 进得了装载面」，但全仓没有任何消费方读
+  // `LoadedDesktopPanel` ⇒ 包能装、账本写「已生效」，屏幕毫无变化。装载面改为如实拒绝，
+  // 并在原因里点名「没有消费方」——要重新收它，先接上真实消费者再改回这条。
+  it("desktop-panel：没有消费方 ⇒ 装载面如实拒绝并点名原因", async () => {
     const reg = registry();
     await stageBundle("desktop-panel.usage-chart", "0.1.0", { deps: ["apps/desktop/src/panels"] });
     await installBundle(reg, "desktop-panel.usage-chart", "0.1.0");
-    const loaded = await new RuntimeLoader(reg).load("desktop-panel.usage-chart");
-    expect(loaded).toMatchObject({ kind: "desktop-panel", version: "0.1.0", deps: ["apps/desktop/src/panels"] });
+    await expect(new RuntimeLoader(reg).load("desktop-panel.usage-chart")).rejects.toThrow(/还没有加载它的入口/);
   });
 
   it("反向：service 这类不进运行面的 kind 直接拒绝", async () => {
