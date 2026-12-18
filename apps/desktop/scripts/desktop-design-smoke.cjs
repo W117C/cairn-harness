@@ -23,7 +23,7 @@ async function main() {
   const members = starts.map((s, i) => ({ name: s[1], isArray: /Promise<[^>]*\[\]/.test(body.slice(s.index, starts[i+1]?.index ?? body.length)) }));
   const win = new BrowserWindow({ width: 1440, height: 900, show: false, webPreferences: {
     backgroundThrottling: false, preload: join(__dirname, 'ui-gallery-preload.cjs'),
-    additionalArguments: ['--cairn-api-members=' + JSON.stringify(members), '--cairn-protocol-version=' + version],
+    additionalArguments: ['--cairn-api-members=' + JSON.stringify(members), '--cairn-protocol-version=' + version, '--cairn-many-models-fixture'],
   }});
   win.webContents.on('console-message', d => { if (d.level === 'error') errors.push(d.message); });
   const js = text => win.webContents.executeJavaScript(text, true);
@@ -43,56 +43,92 @@ async function main() {
     await js(`(() => { const el = document.querySelector('.mp-search input'); el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', {bubbles:true})); })()`);
     await pause();
   };
+  // 会话流是 lazy() 分包：点会话后 220ms 里只画得出骨架，思考/工具行还没挂上。
+  const waitFor = async (predicate, label, timeout = 15000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) { if (await predicate()) return; await pause(60); }
+    throw new Error('Timeout: ' + label);
+  };
   const shot = async name => writeFileSync(join(out, name + '.png'), (await win.webContents.capturePage()).toPNG());
-  const bounds = () => js(`(() => {
-    const menu = document.querySelector('.mp-pop'), r = menu.getBoundingClientRect();
-    const effort = menu.querySelector('.th-row').getBoundingClientRect();
-    const manage = menu.querySelector('.mp-foot').getBoundingClientRect();
+  // 模型菜单是两级面板（root → 模型 / 思考强度）：面板内没有「当前面板」这个选择器，
+  // 由调用方指明要量的那一块（`.mp-models` / `.mp-effort`）。
+  const bounds = (panel) => js(`(() => {
+    const menu = document.querySelector('.mp-pop');
+    if (menu === null) return { missing: true };
+    const r = menu.getBoundingClientRect();
+    const panelEl = menu.querySelector(${JSON.stringify(panel)});
+    const foot = menu.querySelector('.mp-foot');
+    const list = menu.querySelector('.mp-models');
     return { top:r.top, bottom:r.bottom, left:r.left, right:r.right, width:innerWidth, height:innerHeight,
-      effortBottom:effort.bottom, manageBottom:manage.bottom, display:getComputedStyle(menu).display,
-      listOverflow:getComputedStyle(menu.querySelector('.mp-models')).overflowY };
+      panelBottom: panelEl === null ? null : panelEl.getBoundingClientRect().bottom,
+      manageBottom: foot === null ? null : foot.getBoundingClientRect().bottom,
+      display:getComputedStyle(menu).display,
+      listOverflow: list === null ? null : getComputedStyle(list).overflowY };
   })()`);
+  const insideWindow = d => d.missing !== true && d.top >= 38 && d.bottom <= d.height && d.left >= 0 && d.right <= d.width
+    && (d.manageBottom === null || d.manageBottom <= d.bottom);
   await win.loadFile(join(__dirname, '../dist/index.html'));
   for (let i=0;i<100;i++) { if (await js(`!!document.querySelector('.mp-trigger')`)) break; await pause(); }
   await click('.mp-trigger');
-  check('打开模型菜单即聚焦搜索', await js(`document.activeElement === document.querySelector('.mp-search input')`));
-  check('当前模型定位与高亮一致', await js(`document.querySelector('[data-highlighted="true"]')?.getAttribute('aria-selected') === 'true'`));
+  const root = await js(`({ cells: document.querySelectorAll('.mp-cell').length, labels: [...document.querySelectorAll('.mp-cell-label')].map(e => e.textContent), expanded: document.querySelector('.mp-trigger').getAttribute('aria-expanded') })`);
+  check('模型菜单根面只有模型与思考强度两格', root.cells === 2 && root.labels[0] === '模型' && root.labels[1] === '思考强度' && root.expanded === 'true', root);
+  await click('.mp-cell');
+  const modelFace = await js(`({ search: !!document.querySelector('.mp-search input'), focused: document.activeElement === document.querySelector('.mp-search input'), options: document.querySelectorAll('.mp-models [role="option"]').length, groups: [...document.querySelectorAll('.mp-group-label')].map(e => e.textContent) })`);
+  check('进入模型面即聚焦搜索并列出全部模型', modelFace.search && modelFace.focused && modelFace.options === 8 && modelFace.groups.length === 2, modelFace);
   await key('Down');
-  check('方向键切换可见焦点并同步读屏引用', await js(`(() => { const input = document.querySelector('.mp-search input'); const row = document.getElementById(input.getAttribute('aria-activedescendant')); return row?.dataset.highlighted === 'true' && row.textContent.includes('deepseek-reasoner'); })()`));
+  check('方向键移动高亮并同步读屏引用', await js(`(() => { const input = document.querySelector('.mp-search input'); const row = document.getElementById(input.getAttribute('aria-activedescendant')); return row?.dataset.highlighted === 'true' && row.textContent.includes('deepseek-reasoner') && document.activeElement === input; })()`));
   await fill('glm');
-  check('搜索只留下命中模型并重置焦点', await js(`document.querySelectorAll('.mp-models [role="option"]').length === 1 && document.querySelector('[data-highlighted="true"]').textContent.includes('glm')`));
+  check('搜索只留下命中模型并重置高亮', await js(`document.querySelectorAll('.mp-models [role="option"]').length === 1 && document.querySelector('[data-highlighted="true"]').textContent.includes('glm')`));
+  await shot('01-model-light');
   // IME Enter confirms composition, never a model.
   await js(`document.querySelector('.mp-search input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}))`);
-  check('中文输入法确认不误选模型', await js(`!!document.querySelector('.mp-pop')`));
+  check('中文输入法确认不误选模型', await js(`!!document.querySelector('.mp-pop') && document.querySelector('.mp-trigger').textContent.includes('deepseek-chat')`));
   await fill('');
-  await js(`document.querySelector('.th-row button[data-e="medium"]').focus()`);
-  await key('Return');
-  check('在思考档位按Enter不会误选模型', await js(`!!document.querySelector('.mp-pop') && document.querySelector('.mp-trigger').textContent.includes('deepseek-chat')`));
-  await click('.th-row button[data-e="medium"]');
-  check('思考档位修改生效且保留控件焦点', await js(`document.querySelector('.th-row button[data-e="medium"]').getAttribute('aria-pressed') === 'true' && document.activeElement === document.querySelector('.th-row button[data-e="medium"]') && document.querySelector('.mp-trigger').textContent.includes('思考 中')`));
-  await shot('01-model-light');
+  await key('Escape');
+  check('Esc先从模型面退回根面并聚焦模型格', await js(`!!document.querySelector('.mp-cells') && document.activeElement?.classList.contains('mp-cell') && !!document.querySelector('.mp-pop')`));
+  await key('Escape');
+  check('再按Esc关闭并归还模型入口焦点', await js(`!document.querySelector('.mp-pop') && document.activeElement?.classList.contains('mp-trigger')`));
+  // 思考档：进档位面、Enter 只改档不选模型。
+  await click('.mp-trigger');
+  await click('.mp-cell:nth-child(2)');
+  const effortFace = await js(`({ rows: [...document.querySelectorAll('.mp-effort button[data-e]')].map(b => b.dataset.e), selected: document.querySelector('.mp-effort button[aria-selected="true"]')?.dataset.e, focused: document.activeElement?.dataset?.e })`);
+  check('思考面只列当前模型声明的档位并聚焦当前档', effortFace.rows.join(',') === 'off,low,medium,high' && effortFace.selected === 'off' && effortFace.focused === 'off', effortFace);
+  await js(`document.querySelector('.mp-effort button[data-e="medium"]').focus()`);
+  // 离屏窗口没有系统焦点：Enter 的原生按钮激活不触发（真机有）。这里只验「Enter 不会误选模型」，
+  // 换档本身走真实鼠标路径。
+  await key('Enter');
+  check('在思考档位按Enter不会误选模型', await js(`document.querySelector('.mp-trigger').textContent.includes('deepseek-chat')`));
+  await click('.mp-effort button[data-e="medium"]');
+  const afterEffort = await js(`({ pop: !!document.querySelector('.mp-pop'), trigger: document.querySelector('.mp-trigger').textContent, prefs: window.__cairnSessionPrefs() })`);
+  check('点思考档位即生效并关闭菜单', afterEffort.pop === false && afterEffort.trigger.includes('deepseek-chat') && afterEffort.trigger.includes('思考 medium'), afterEffort);
   for (const [width, height] of [[1440,900],[880,640],[880,420]]) {
-    win.setContentSize(width,height); await pause();
-    const d = await bounds();
-    check(`${width}×${height}模型列表与底部操作不越界`, d.top >= 38 && d.bottom <= d.height && d.left >= 0 && d.right <= d.width && d.effortBottom <= d.bottom && d.manageBottom <= d.bottom && d.listOverflow === 'auto', d);
+    win.setContentSize(width,height);
+    // 窗口改尺寸后菜单要等一帧 resize 回调重算 max-height/落点：等它真正收进窗口再量。
+    await waitFor(() => js(`(() => { const m = document.querySelector('.mp-pop'); if (m === null) return false; const r = m.getBoundingClientRect(); return r.top >= 38 && r.bottom <= innerHeight; })()`), `${width}x${height} menu fit`).catch(() => {});
+    if (!await js(`!!document.querySelector('.mp-pop')`)) { await click('.mp-trigger'); await click('.mp-cell'); }
+    const d = await bounds('.mp-models');
+    check(`${width}×${height}模型列表与底部操作不越界`, insideWindow(d) && d.listOverflow === 'auto', d);
+    if (width === 880 && height === 420) await shot('02-model-short');
   }
-  await shot('02-model-short');
+  win.setContentSize(1440,900); await pause();
+  await key('Escape'); await key('Escape');
   // The gallery keeps getProviderInfo fixed. Use a session override to exercise a
   // capability change without pretending the fake setSettings persists anything.
-  await key('Escape'); await click('.session'); await click('.mp-trigger');
+  await click('.session'); await click('.mp-trigger'); await click('.mp-cell');
   await fill('glm');
-  const beforePick = await js(`({active:document.activeElement?.outerHTML,highlight:document.querySelector('[data-highlighted="true"]')?.textContent,trigger:document.querySelector('.mp-trigger').textContent})`);
+  const beforePick = await js(`({active:document.activeElement?.tagName,highlight:document.querySelector('[data-highlighted="true"]')?.textContent,trigger:document.querySelector('.mp-trigger').textContent})`);
   await key('Return');
   check('搜索后Enter选择GLM并关闭菜单', await js(`!document.querySelector('.mp-pop') && document.querySelector('.mp-trigger').textContent.includes('glm-5.3-flash')`), beforePick);
+  check('会话内换模型只写本会话偏好', await js(`(() => { const calls = window.__cairnSessionPrefs(); return calls.length === 1 && calls[0].sessionId === 's1' && calls[0].prefs.model === 'glm-5.3-flash'; })()`));
   await click('.mp-trigger');
-  const unsupported = await bounds();
-  check('不支持思考的模型保留原因且底部操作可见', await js(`!!document.querySelector('.th-off') && document.querySelectorAll('.th-row button:disabled').length > 0`) && unsupported.manageBottom <= unsupported.bottom, unsupported);
+  await click('.mp-cell:nth-child(2)');
+  const unsupported = await bounds('.mp-effort');
+  check('不支持思考的模型保留原因且说明可见', await js(`document.querySelector('.mp-effort .mp-empty')?.textContent.includes('不支持') && !!document.querySelector('.th-why')`) && insideWindow(unsupported), unsupported);
   await click('.th-why summary');
-  const explained = await bounds();
-  check('展开能力说明后底部操作仍在菜单内', explained.manageBottom <= explained.bottom, explained);
-  await key('Escape');
+  const explained = await bounds('.mp-effort');
+  check('展开能力说明后思考面仍在菜单内', insideWindow(explained), explained);
+  await key('Escape'); await key('Escape');
   check('Esc关闭并归还模型入口焦点', await js(`!document.querySelector('.mp-pop') && document.activeElement?.classList.contains('mp-trigger')`));
-  win.setContentSize(1440,900); await pause();
   await click('.side-filter-btn');
   const filter = await js(`(() => { const el=document.querySelector('.side-filter-menu');return {text:el.innerText,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,items:el.querySelectorAll('[role="menuitemradio"]').length}; })()`);
   check('筛选菜单只有五个选项，无重复标题和脚注', filter.items === 5 && !filter.text.includes('筛选对话') && !filter.text.includes('本进程'), filter);
@@ -102,13 +138,21 @@ async function main() {
   await click('.side-filter-empty button');
   check('清除筛选恢复对话', await js(`document.querySelector('.side-filter-btn').dataset.active === 'false' && !!document.querySelector('.session')`));
   await click('.session');
+  await waitFor(() => js(`!!document.querySelector('.process-fold-toggle')`), 'session stream rows');
   await js(`document.querySelector('.stream').scrollTop=0`); await pause();
-  check('思考与工具默认收起，思考没有重复摘要', await js(`document.querySelector('.think-toggle')?.getAttribute('aria-expanded') === 'false' && document.querySelector('.tool-group-toggle')?.getAttribute('aria-expanded') === 'false' && (!document.querySelector('.think-preview') || getComputedStyle(document.querySelector('.think-preview')).display === 'none')`));
+  // 一轮结束后，答复之前的过程整体收成一行「思考与工具」；展开它才见思考行与工具簇。
+  await click('.process-fold-toggle');
+  await waitFor(() => js(`document.querySelector('.process-fold-toggle')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('.think-toggle') && !!document.querySelector('.tool-group-toggle')`), 'process fold body');
+  const collapsed = await js(`({ think: document.querySelector('.think-toggle')?.getAttribute('aria-expanded'), tool: document.querySelector('.tool-group-toggle')?.getAttribute('aria-expanded'), body: document.querySelector('.tool-group-body')?.hidden, preview: document.querySelector('.think-preview') ? getComputedStyle(document.querySelector('.think-preview')).display : 'absent', previewText: document.querySelector('.think-preview')?.textContent?.slice(0, 40) })`);
+  // 收起态：思考带一行摘要（不是整段藏起来显得没加载完），工具组明细隐藏。
+  check('思考与工具默认收起，思考只留一行摘要', collapsed.think === 'false' && collapsed.tool === 'false' && collapsed.body === true && collapsed.preview === 'block' && (collapsed.previewText ?? '').length > 0, collapsed);
   await shot('04-process-light');
   await click('.think-toggle');
-  check('展开思考后正文可读', await js(`document.querySelector('.think-body').hidden === false && document.querySelector('.think-body').innerText.includes('RunOverrides')`));
+  const expandedThink = await js(`({ open: document.querySelector('.think-toggle')?.getAttribute('aria-expanded'), body: document.querySelector('.think-body')?.hidden, preview: document.querySelector('.think-preview') ? getComputedStyle(document.querySelector('.think-preview')).display : 'absent', text: document.querySelector('.think-body')?.innerText?.includes('RunOverrides') })`);
+  check('展开思考后正文可读且摘要让位', expandedThink.open === 'true' && expandedThink.body === false && (expandedThink.preview === 'none' || expandedThink.preview === 'absent') && expandedThink.text === true, expandedThink);
   await click('.tool-group-toggle');
-  check('工具组支持展开明细', await js(`document.querySelector('.tool-group-body').hidden === false`));
+  const expandedTools = await js(`({ open: document.querySelector('.tool-group-toggle')?.getAttribute('aria-expanded'), bodies: [...document.querySelectorAll('.tool-group-body')].map(b => b.hidden), rows: document.querySelectorAll('.tool-group-body .tool-row').length })`);
+  check('工具组支持展开明细', expandedTools.open === 'true' && expandedTools.bodies[0] === false, expandedTools);
   await shot('05-process-expanded');
   // Theme changes apply only to this disposable renderer profile.
   await js(`document.documentElement.dataset.theme='dark'; document.documentElement.dataset.mode='dark';document.body.dataset.dsDarkTheme='';document.body.dataset.dswDarkTheme=''`);

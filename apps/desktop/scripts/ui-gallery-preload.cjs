@@ -129,6 +129,14 @@ const PROVIDER_INFO = {
   ],
 };
 
+// 模型搜索只在 >4 个模型时出现（ModelPicker.showSearch）。design 冒烟要验搜索/方向键/高亮这条线，
+// 所以给它一份多模型夹具——不往默认夹具里塞假模型，其它冒烟的读数不受影响。
+if (process.argv.includes("--cairn-many-models-fixture")) {
+  for (const id of ["deepseek-coder", "deepseek-v3", "deepseek-r1", "deepseek-lite", "deepseek-pro"]) {
+    PROVIDER_INFO.models.push(MODEL(id, "deepseek", id, "standard", 128000, false, true));
+  }
+}
+
 const SETTINGS = {
   mode: "default", theme: "system", provider: "deepseek", model: "deepseek-chat",
   telemetry: false, notifyOnComplete: true, planRequiredByDefault: false, autoMemory: true, subagentTools: true,
