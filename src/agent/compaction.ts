@@ -3,7 +3,8 @@
 // 事件流永不删改；调用方 append 进日志即完成一次压缩（压缩必出卡，不静默）。
 // 事件 id = 1-based 行号（M1a 定稿，append-only 永不漂移）。
 import type { AgentEvent, CompactionEvent, CompactionUsage, EventRef, SessionView } from "../events";
-import { isEnvVerifyCause, isNumericCompaction } from "../events";
+import { isEnvVerifyCause, isNumericCompaction, isVerifyDeclaration } from "../events";
+import { estimateTextTokens } from "./text-budget";
 import { eventIdAt, excludedIds, hasWorkerAttribution, isWorkerCompaction, projectContext, type ContextMessage } from "./context";
 import { projectViewContext } from "./session-view-context";
 import { classifyResult, shapeLog, shapeResult, summaryTruncate } from "./shape";
@@ -137,6 +138,69 @@ export function estimateContextTokens(
   return estimateTokens(chars, factor);
 }
 
+/** 全量投影文本 token 估算（CQ-1 锚点不可用时的回落；消息投影与最终硬闸同尺 `estimateTextTokens`）。
+ *  overhead 只有字符数（无原文），仍按 chars/4 折算：CJK 重的工具面/系统提示会低估（缺省工具面
+ *  19,718 字符 ≈ 4,930 vs 硬闸约 9,001 token）⇒ 触发侧可能晚一拍，越界由最终硬闸 fail-closed 兜底。
+ *  shortcut: overhead 没有原文可称重；要消除这把「半尺」，先让 AssemblyOverhead 携带文本或估好 token。 */
+export function estimateContextTextTokens(messages: ContextMessage[], overhead: AssemblyOverhead = {}): number {
+  const chars =
+    (overhead.systemChars ?? 0) +
+    (overhead.toolSchemaChars ?? 0) +
+    (overhead.memoryChars ?? 0) +
+    (overhead.mapChars ?? 0);
+  return estimateTextTokens(JSON.stringify(messages)) + estimateTokens(chars, 4);
+}
+
+// ---- CQ-1 锚点估算：最近一条主会话 usage.inputTokens + 上一次请求之后追加事件的文本 token ----
+// 旧尺 estimateContextTokens 对整段投影按 calibrateFactor 折算，实测该因子被夹到下限 2（恒 2），
+// 历史部分系统性高估 1.3–2.8×。锚点尺直接信 provider 实报的 inputTokens，只对锚点那次请求之后
+// 新追加的事件用 estimateTextTokens（CJK 1 token/字、其余 4 字/token）加回去。
+// 事件顺序事实：usage 是**一步的最后一条**（provider 收尾才 yield；loop 对 tool_call 当场执行，
+// tool_result 先于该步 usage 落盘），而 usage.inputTokens 是这一步**请求时**的输入——所以锚点那步的
+// 响应与工具回执位于 usage 之前、上一条主 usage 之后。窗口必须从锚点前最近一条边界（上一主 usage /
+// 主会话 compaction / session_rewind）之后起算；只累锚点之后会整段漏掉刚完成那一步的输出与回执。
+// 校准实测见 tests/context-anchored-estimator.test.ts（B12 长会话相邻 usage 对，中位 1.000）。
+// shortcut: 请求间的 system/tools/memory/map 变更（新技能、记忆重读、降配）不计入增量，留给最终硬闸兜底；
+// 若要把「中途 reload 记忆后仍精确」升级为承诺，先改这里再重测。
+export interface AnchorOptions {
+  /** Q12(b)：本轮 prune replacements 与上一次实际发出的请求不同 ⇒ 锚点覆盖的投影已变。 */
+  pruneChanged?: boolean;
+}
+
+/** 主会话 usage 锚点估算；返回 null = 锚点不可用（无 usage / 零值 / 首条 usage 前无边界 / 锚点后压缩或回退 / prune 变了）。 */
+export function anchoredContextTokens(events: readonly AgentEvent[], options: AnchorOptions = {}): number | null {
+  if (options.pruneChanged === true) return null;
+  const isMainUsage = (e: AgentEvent): boolean =>
+    e.type === "usage" && !hasWorkerAttribution(e) && (e.source === undefined || e.source === "main");
+  let anchorIndex = -1;
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (isMainUsage(events[i]!)) { anchorIndex = i; break; }
+  }
+  if (anchorIndex < 0) return null;
+  const anchor = events[anchorIndex]!;
+  if (anchor.type !== "usage" || !Number.isFinite(anchor.inputTokens) || anchor.inputTokens <= 0) return null;
+  // 窗口前界：锚点之前最近一条主会话边界（上一主 usage，或重写前缀的 compaction / session_rewind）。
+  // 首条 usage 之前找不到边界 ⇒ 开场事件与首步输出无法切分，返回 null 让调用方回落全量投影尺。
+  let boundary = -1;
+  for (let i = anchorIndex - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (hasWorkerAttribution(e)) continue;
+    if (isMainUsage(e) || e.type === "compaction" || e.type === "session_rewind") { boundary = i; break; }
+  }
+  if (boundary < 0) return null;
+  let tokens = anchor.inputTokens;
+  for (let i = boundary + 1; i < events.length; i++) {
+    const e = events[i]!;
+    if (i === anchorIndex || hasWorkerAttribution(e) || e.type === "usage") continue;
+    if (i > anchorIndex) {
+      if (e.type === "compaction") return null; // Q12(a)：锚点后主会话压缩过 ⇒ 请求前缀已重写
+      if (e.type === "session_rewind") return null; // Q12(c)：锚点后回退过 ⇒ 锚点对应的历史被截断
+    }
+    tokens += estimateTextTokens(JSON.stringify(e));
+  }
+  return tokens;
+}
+
 // ---- 触发判定：双条件（§7.3(a)，B 优先于 A）----
 export type CompactDecision =
   | { trigger: "auto"; reason: "threshold" }
@@ -254,6 +318,10 @@ export function keepFirstSet(events: AgentEvent[]): Set<number> {
     else if (e.type === "goal_set") lastGoalSet = id;
     else if (e.type === "goal_stopped") lastGoalStopped = id;
     else if (e.type === "todo_updated") lastTodoUpdated = id;
+    // CQ-3：验收声明（--verify）是用户/host 的验收锚点，复制进其他字段会丢；按事件 id 受护才不会
+    // 在被摘除后从 verify-declaration 的投影里消失（Task Acceptance Contract 整段蒸发）。
+    else if ((e.type === "session_meta" || e.type === "session_meta_update") &&
+      e.verify !== undefined && isVerifyDeclaration(e.verify)) seeds.add(id);
   });
   if (lastPlanProposed > 0) seeds.add(lastPlanProposed);
   if (lastPlanApproved > 0) seeds.add(lastPlanApproved);
@@ -295,6 +363,10 @@ function eventChars(e: AgentEvent): number {
   return JSON.stringify(e).length;
 }
 
+function eventTextTokens(e: AgentEvent): number {
+  return estimateTextTokens(JSON.stringify(e));
+}
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 // ---- 切点选择 ----
@@ -308,7 +380,6 @@ export interface CutPlan {
 
 export interface CutContext {
   availableTokens: number;
-  factor: number;
   keepFirst: Set<number>;
   excluded: Set<number>;
   lastUserMsgId: number;
@@ -321,7 +392,7 @@ export function selectCut(events: AgentEvent[], config: CompactionConfig, ctx: C
   let acc = 0;
   let tailStart = events.length + 1; // 空 tail：全部在预算内
   for (let id = events.length; id >= 1; id--) {
-    const t = estimateTokens(eventChars(events[id - 1]), ctx.factor);
+    const t = eventTextTokens(events[id - 1]);
     if (acc + t > budget) break;
     acc += t;
     tailStart = id;
@@ -422,7 +493,7 @@ export function selectMicroPrune(
   let acc = 0;
   let tailStart = events.length + 1;
   for (let id = events.length; id >= 1; id--) {
-    const t = estimateTokens(eventChars(events[id - 1]!), ctx.factor);
+    const t = eventTextTokens(events[id - 1]!);
     if (acc + t > budget) break;
     acc += t;
     tailStart = id;
@@ -463,7 +534,7 @@ export function selectMicroPrune(
     });
     if (!prunable) continue;
     for (const id of u.ids) dropped.add(id);
-    freed += u.ids.reduce((n, id) => n + estimateTokens(eventChars(events[id - 1]!), ctx.factor), 0);
+    freed += u.ids.reduce((n, id) => n + eventTextTokens(events[id - 1]!), 0);
     if (freed >= goal) break;
   }
   if (dropped.size === 0 || freed < config.microMinFreedTokens) return null;
@@ -910,15 +981,15 @@ export async function runCompaction(args: RunCompactionArgs): Promise<Compaction
     const prior = events.filter((e): e is CompactionEvent => e.type === "compaction" && !isWorkerCompaction(e));
     if (prior.length > 0) priorSummary = prior[prior.length - 1]!.summary;
   }
-  const tokensBefore = estimateContextTokens(
-    view !== undefined ? projectViewContext(view) : projectContext(events), overhead, factor,
-  );
-  const ctx: CutContext = { availableTokens: config.inputLimit - config.maxOutputReserve, factor, keepFirst, excluded, lastUserMsgId, units };
+  const before = view !== undefined ? projectViewContext(view) : projectContext(events);
+  const tokensBefore = estimateContextTokens(before, overhead, factor);
+  const ctx: CutContext = { availableTokens: config.inputLimit - config.maxOutputReserve, keepFirst, excluded, lastUserMsgId, units };
 
   // V2 微压缩路径（2026-11-05）：确定性修剪，不调摘要器、不过 economics 闸（零 API 成本）。
   // 事件与卡如实记 reason="micro_prune"，不冒充 LLM 摘要；原文仍在事件流（投影永不删改）。
   if (args.deterministic === true) {
-    const micro = selectMicroPrune(events, config, ctx, tokensBefore);
+    // 微压缩的 freed 用 eventTextTokens 量 ⇒ tokensBefore 也必须是文本尺（同一个 amount 不能两把尺）。
+    const micro = selectMicroPrune(events, config, ctx, estimateContextTextTokens(before, overhead));
     if (micro === null) {
       return { ok: false, kind: "rejected", why: "micro-prune: 无可整对修剪的工具调用（或释放不足 microMinFreedTokens）" };
     }

@@ -216,6 +216,18 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
     expect(deep.stdout).toMatch(/kernelMaxSteps=50→120/);
   });
 
+  it("--replay 未带 --profile 时沿用设置盘里的 kernelProfile（与 run 侧同优先级，不报假漂移）", async () => {
+    const ws = mkws();
+    await mkdir(join(ws, ".agent"), { recursive: true });
+    writeFileSync(join(ws, ".agent", "settings.json"), JSON.stringify({ kernelProfile: "deep" }), "utf8");
+    const ran = cli(ws, ["--provider", "demo", "--mode", "auto", "--session", "pf2", "修一下 todo 的计数"]);
+    expect([0, 1], "demo 剧本允许失败 ⇒ 只拒用法错 2").toContain(ran.status);
+    const same = cli(ws, ["--replay", "pf2"]);
+    expect(same.status).toBe(0);
+    expect(same.stdout).toContain("内核档位：deep");
+    expect(same.stdout).not.toMatch(/kernelMaxSteps=/);
+  });
+
   it("--fork：前缀逐字节一致 + session_meta.branch_of + 源会话 sha256 不变 + 新会话继续追加", async () => {
     const ws = mkws();
     const src = await seedSession(ws, "seed2", 2);

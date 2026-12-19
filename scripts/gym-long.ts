@@ -62,7 +62,9 @@ if (scale !== "small" && scale !== "production") {
 
 // small 档的窗口/ratio 与 `prefix-churn-check` PC7 同一配方：让触发停在 threshold（overflow 按设计不摊销）。
 // tail 三个旋钮一律不覆盖——覆盖了就会落到工作集下限之下，摊销拒绝动作（那是样本不像生产，不是策略坏）。
-const SMALL = { inputLimit: 12_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 };
+// CQ-1：估计尺改用 estimateTextTokens（CJK ≈1 token/字）；4,000 字剧本正文按新尺 ≈1,310 token
+// （旧尺 chars/4 ≈1,000）⇒ 窗口 12k×1.31 重标为 16k，与 tests/gym-long-replay.test.ts 同一常量。
+const SMALL = { inputLimit: 16_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 };
 const SUMMARY = "SUMMARY：长时程回放的冻结摘要，内容不重要，重要的是压缩真的落了一次流。";
 
 async function replay(entry: GymIndexEntry, amortize: boolean): Promise<LongReplayReport> {

@@ -12,6 +12,7 @@ import {
   compactionCardPayload,
   createMockSummarizer,
   estimateContextTokens,
+  estimateContextTextTokens,
   withModelBudget,
   estimateTokens,
   keepFirstSet,
@@ -159,7 +160,6 @@ describe("切点三纪律", () => {
     expect(units).toContainEqual(expect.objectContaining({ lo: 2, hi: 3 }));
     const cut = selectCut(events, { ...DEFAULT_COMPACTION_CONFIG, tailMinTokens: 25, tailMaxTokens: 30 }, {
       availableTokens: 1000,
-      factor: 4,
       keepFirst: keepFirstSet(events),
       excluded: new Set(),
       lastUserMsgId: 1,
@@ -541,8 +541,8 @@ describe("session-provider 压缩接线", () => {
       say("修完"),
     ];
     for (const e of events) await log.append(e);
-    const factor = calibrateFactor(events);
-    const est = estimateContextTokens(projectContext(events), {}, factor);
+    // 触发侧与最终硬闸都换成文本尺（estimateTextTokens）⇒ 自整定预算也跟着同一把尺量。
+    const est = estimateContextTextTokens(projectContext(events), {});
     const calls: string[] = [];
     const provider = createSessionProvider(logPath, {
       // 卫生修复（2026-10-16）：workspace 显式钉到本用例的隔离临时目录——缺省走 process.cwd()，
@@ -703,7 +703,6 @@ describe("V2 微压缩：确定性工具对修剪", () => {
     ];
     const ctx = {
       availableTokens: 500,
-      factor: 4,
       keepFirst: keepFirstSet(events),
       excluded: new Set<number>(),
       tailIds: [] as number[],
@@ -729,7 +728,6 @@ describe("V2 微压缩：确定性工具对修剪", () => {
     const events: AgentEvent[] = [user(GOAL), ...bigPair("a", 10)];
     const ctx = {
       availableTokens: 5000,
-      factor: 4,
       keepFirst: keepFirstSet(events),
       excluded: new Set<number>(),
       tailIds: [] as number[],

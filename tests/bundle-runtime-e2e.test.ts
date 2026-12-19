@@ -3,7 +3,7 @@
 // 这一条补的是「装了一个工具」与「模型能调用它」之间那段曾经断掉的线：
 // `RuntimeLoader` 早就读得出 tool 包的 entry，但没有任何一处执行它。
 // 判据落在真实账本 + 真实子进程上（沙箱走 macOS Seatbelt；非 macOS 跳过并明说）。
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -66,8 +66,6 @@ async function activateToolBundle(permissions: string[]): Promise<void> {
     // 高危权限（shell/net）必须有人工确认者——这是既有安装语义，测试按真实路径给。
     approvedBy: "owner",
   });
-  // 安装后入口脚本要可执行（installer 只搬文件，不改模式位）。
-  await chmod(join(root, "modules", "installed", "tool.demo-sum", "0.1.0", "index.js"), 0o755);
 }
 
 describe("模块包端到端：账本 → 工具面", () => {
@@ -136,7 +134,6 @@ describe("模块包端到端：账本 → 工具面", () => {
       grants: new Set(["shell.exec", "fs.write"]),
       approvedBy: "owner",
     });
-    await chmod(join(root, "modules", "installed", "tool.demo-write", "0.1.0", "index.js"), 0o755);
     const tools = await loadExecutableBundleTools(root);
     const tool = tools.find((t) => t.name === bundleToolName("tool.demo-write"));
     expect(tool).toBeDefined();

@@ -347,6 +347,9 @@ export interface ContextProjector {
   finalize(): ContextMessage[];
   readonly pushes: number;
   readonly count: number;
+  /** finalize 走全量收束（finishProjection）的次数。干净历史的增量折叠必须恒为 0；
+   *  用作投影成本的确定性尺（tests/projection-invariant.test.ts 钉住快路不被悄悄拆掉）。 */
+  readonly fullProjections: number;
   /** 追加窗口是否破坏「append-only 且投影元数据不变」这条前提；null = 可继续折叠。
    *
    *  契约是**同一份数组对象原地 append**。`replayIncremental` 每轮返回新数组，调用方要复用它
@@ -524,6 +527,7 @@ export function createContextProjector(
   };
 
   let pushes = 0;
+  let fullProjections = 0;
   // startIndex 语义 =「前缀已由调用方折叠，从这里续」：count 必须从同一起点计，
   // 否则追加窗口（invalidation）与逐格连续性都以错误的 0 为基准。
   let count = options.startIndex ?? 0;
@@ -641,6 +645,7 @@ export function createContextProjector(
     const dangling = pendingCalls !== null && pendingCalls.length > 0;
     // 干净历史：三道闸都是恒等变换 ⇒ 直接交快照。脏了就走原路（全量收束），语义不变。
     if (!finishDirty && !dangling) return snapshot.msgs;
+    fullProjections++;
     return finishProjection(snapshot.msgs);
   };
 
@@ -668,6 +673,7 @@ export function createContextProjector(
     finalize,
     get pushes() { return pushes; },
     get count() { return count; },
+    get fullProjections() { return fullProjections; },
     invalidation,
   };
 }

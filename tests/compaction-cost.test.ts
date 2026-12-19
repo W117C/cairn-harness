@@ -120,7 +120,9 @@ async function runSession(amortize: boolean | undefined, rounds = 8): Promise<{ 
       workspace: dir,
       system: "固定基础提示".repeat(20),
       compaction: {
-        config: { inputLimit: 12_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 },
+        // CQ-1：估计尺改用 estimateTextTokens（CJK ≈1 token/字），4,000 字正文 ≈ 4,000 token（旧尺 ~1,000）；
+        // 窗口按 ~3 轮够到 0.35 阈值重标为 40,000（实测 12k 下两支都每轮压，摊销无分辨力）。
+        config: { inputLimit: 40_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 },
         summarizer: createMockSummarizer("SUMMARY：前文已压缩为一段。".repeat(12)),
         ...(amortize === undefined ? {} : { amortizeRewriteCost: amortize }),
       },

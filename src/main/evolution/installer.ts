@@ -10,7 +10,7 @@
 // installStaged 的顺序即安全序：先裁决（授权/人工档）→ 再查账（已注册 + 全门 pass）→ 后动文件
 // → 最后切指针；动文件之后任何一步失败都清退本次部署，恢复原状。staging manifest 在安装前**重验**
 // （staging 是不可信面的写入口，注册之后被改过也不许装进去）。
-import { cp, mkdir, readFile, rm, stat } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseBundleManifest } from "./manifest";
 import { adjudicateInstall } from "./permission-broker";
@@ -93,8 +93,12 @@ export class Installer {
       const installedBytes = await readFile(join(installedDir, "manifest.json"));
       if (!stagedBytes.equals(installedBytes)) throw new Error("manifest.json 字节不一致");
       if (manifest.entry !== undefined) {
-        const entryStat = await stat(join(installedDir, manifest.entry));
+        const entryPath = join(installedDir, manifest.entry);
+        const entryStat = await stat(entryPath);
         if (!entryStat.isFile()) throw new Error("entry 不是常规文件");
+        // tool 包的 entry 会被 bundle-tools 直接 spawn（shebang 脚本）；staging 由 writeFile 落盘
+        // 是 0644，cp 原样搬过来会让已安装入口没有执行位（EACCES）。安装这一步统一补执行位。
+        if (manifest.kind === "tool") await chmod(entryPath, 0o755);
       }
     } catch (err) {
       await rm(installedDir, { recursive: true, force: true });

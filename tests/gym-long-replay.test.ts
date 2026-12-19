@@ -40,7 +40,9 @@ const CASE = "config-default";
 const CASE_DIR = join("fixtures", "gym", "cases", CASE);
 // 与 `prefix-churn-check` PC7 同一配方：窗口与 ratio 让触发停在 threshold，tail 三个旋钮不覆盖
 // （覆盖了就会落到工作集下限之下，摊销按设计拒绝动作——那是样本不像生产，不是策略坏）。
-const COMPACT = { inputLimit: 12_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 };
+// CQ-1：估计尺改用 estimateTextTokens（CJK ≈1 token/字）；4,000 字剧本正文按新尺 ≈1,310 token
+// （旧尺 chars/4 ≈1,000）⇒ 窗口按同一时序比 12k×1.31 ≈ 16k 重标（40k 时 8 轮都够不到阈值）。
+const COMPACT = { inputLimit: 16_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 };
 const SUMMARY = "SUMMARY：这段是长时程回放里的冻结摘要，内容不重要，重要的是它真的落了一次压缩。";
 
 const dirs: string[] = [];

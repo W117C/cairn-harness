@@ -11,10 +11,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventLog, replay, type AgentEvent } from "../src/events";
 import { projectContext } from "../src/agent/context";
 import {
-  calibrateFactor,
   CompactionCoordinator,
   createMockSummarizer,
-  estimateContextTokens,
+  estimateContextTextTokens,
   runCompaction,
   type CompactDecision,
 } from "../src/agent/compaction";
@@ -166,8 +165,9 @@ describe("自动档经 session-provider 接到生产者（provider 是唯一发�
     const log = createEventLog(logPath);
     for (const e of session()) await log.append(e);
     const fired: string[] = [];
-    const factor = calibrateFactor(session());
-    const est = estimateContextTokens(projectContext(session()), {}, factor);
+    // 自整定用触发侧同一把回落尺（CQ-1：无 usage 锚点 ⇒ estimateContextTextTokens）：旧
+    // estimateContextTokens 尺算出的 est 偏小，新估算会直接越过可用进 overflow，阈值 auto 支路就测不到。
+    const est = estimateContextTextTokens(projectContext(session()), {});
     const provider = createSessionProvider(logPath, {
       // 工作区钉在这条用例自己的临时目录：缺省值 process.cwd() 会把仓库真实的
       // `.agent/memory` 注进来，可用预算（est+4）随记忆增长而被吃掉，判据就会在
