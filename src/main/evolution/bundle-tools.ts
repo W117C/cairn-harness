@@ -18,10 +18,9 @@
 // 为什么不做 `import()` 进程内加载：那会让第三方代码拿到宿主的全部权限（密钥、事件流、文件句柄），
 // 而现有信任模型是「内容指纹 + 权限词 + 沙箱」，没有一条能约束进程内代码。子进程是唯一能让
 // 「声明的权限」与「实际能做的事」对齐的形状。
-import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { buildSandboxProfile } from "../sandbox";
-import { sanitizedEnv } from "../../tools/process";
+import { killGroup, sanitizedEnv, spawnTracked, type TrackedChild } from "../../tools/process";
 import { createChunkText, headWithinBytes } from "../../tools/output-ring";
 import type { Tool, ToolContext, ToolResult } from "../../tools/base";
 import type { LoadedTool } from "./canary";
@@ -86,6 +85,7 @@ export function makeBundleTool(
   return {
     name: bundleToolName(bundle.id),
     async run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+      if (ctx.signal?.aborted) return { ok: false, output: "[cancelled] 会话已取消，工具没有执行", exitCode: null, timedOut: false };
       // 沙箱可写根 = 工作区（只有声明 fs.write 才放行）；包目录本身**永远只读**——
       // 即便它落在工作区内，也不能让包改自己的代码逃过下一次内容指纹。
       const cwd = ctx.workspace || opts.workspace;
@@ -105,11 +105,30 @@ export function makeBundleTool(
         const out = createChunkText(BUNDLE_TOOL_WIRE_LIMIT_BYTES);
         const err = createChunkText(BUNDLE_TOOL_WIRE_LIMIT_BYTES);
         let timedOut = false;
-        const finish = (code: number | null): void => {
+        let cancelled = false;
+        let spawnError: string | undefined;
+        let tracked: TrackedChild | undefined;
+        function onAbort(): void {
+          if (settled) return;
+          cancelled = true;
+          if (tracked !== undefined) killGroup(tracked.child);
+          finish(null);
+        }
+        function finish(code: number | null): void {
           if (settled) return;
           settled = true;
+          tracked?.dispose();
+          ctx.signal?.removeEventListener("abort", onAbort);
           const trimmed = out.text().trim();
           const errTrimmed = err.text().trim();
+          if (cancelled) {
+            settle({ ok: false, output: "[bundle] 会话已取消，工具包已终止", exitCode: null, timedOut: false });
+            return;
+          }
+          if (spawnError !== undefined) {
+            settle({ ok: false, output: "[bundle] 工具包起不来：" + spawnError, exitCode: null, timedOut: false });
+            return;
+          }
           if (timedOut) {
             settle({ ok: false, output: "[bundle] 工具包超时（" + String(Math.round(BUNDLE_TOOL_TIMEOUT_MS / 1000)) + "s），已终止", exitCode: null, timedOut: true });
             return;
@@ -138,30 +157,33 @@ export function makeBundleTool(
             exitCode: code,
             timedOut: false,
           });
-        };
-        const child = spawn("sandbox-exec", ["-p", profile, join(bundle.dir, bundle.entry)], {
+        }
+        // 进程组 + 超时强杀（killGroup 收整棵进程树），与 run_shell 同一套进程管理。
+        tracked = spawnTracked("sandbox-exec", ["-p", profile, join(bundle.dir, bundle.entry)], {
           cwd,
           env: sanitizedEnv(),
-          stdio: ["pipe", "pipe", "pipe"],
+          timeoutMs: BUNDLE_TOOL_TIMEOUT_MS,
+          onTimeout: () => {
+            timedOut = true;
+            finish(null);
+          },
         });
-        const timer = setTimeout(() => {
-          timedOut = true;
-          try { child.kill("SIGKILL"); } catch { /* 已退出 */ }
-          finish(null);
-        }, BUNDLE_TOOL_TIMEOUT_MS);
-        child.stdout.on("data", (c: Buffer) => { out.push(c); });
-        child.stderr.on("data", (c: Buffer) => { err.push(c); });
+        const child = tracked.child;
+        // 会话取消：立即组杀在途工具包并收束，不等 120s 超时。
+        if (ctx.signal) {
+          if (ctx.signal.aborted) onAbort();
+          else ctx.signal.addEventListener("abort", onAbort, { once: true });
+        }
+        child.stdout?.on("data", (c: Buffer) => { out.push(c); });
+        child.stderr?.on("data", (c: Buffer) => { err.push(c); });
         child.on("error", (e) => {
-          clearTimeout(timer);
-          if (settled) return;
-          settled = true;
-          settle({ ok: false, output: "[bundle] 工具包起不来：" + e.message, exitCode: null, timedOut: false });
+          spawnError = e.message;
+          finish(null);
         });
         child.on("close", (code) => {
-          clearTimeout(timer);
           finish(code);
         });
-        child.stdin.end(payload + "\n");
+        child.stdin?.end(payload + "\n");
       });
     },
   };

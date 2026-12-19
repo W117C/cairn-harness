@@ -6,10 +6,12 @@
 //   · 协议违约（不输出一行 JSON）⇒ ok:false 并把原始输出交出去（不猜成功）；
 //   · 超时 ⇒ 终止并如实报超时；
 //   · 同名冲突 ⇒ 不覆盖既有工具（内建优先）。
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { checkSandbox } from "../src/main/sandbox";
 import {
   BUNDLE_TOOL_OUTPUT_LIMIT,
   bundleExecutionVerdict,
@@ -81,7 +83,9 @@ describe("模块包：命名", () => {
   });
 });
 
-describe("模块包：真实执行（沙箱子进程）", () => {
+const sandboxAvailable = (await checkSandbox()).available;
+
+describe.skipIf(!sandboxAvailable)("模块包：真实执行（沙箱子进程）", () => {
   it("按协议输出一行 JSON ⇒ 结果透传", async () => {
     const dir = await tmpDir("bundle-echo-");
     const script = join(dir, "index.js");
@@ -209,6 +213,53 @@ describe("模块包：真实执行（沙箱子进程）", () => {
     const allowed = await run("allow");
     expect(allowed.workspace).toBe("ok");
     expect(allowed.self).not.toBe("ok");
+  });
+
+  it("会话取消 ⇒ 立即杀掉沙箱进程树（入口与孙进程），不等超时", async () => {
+    const root = await tmpDir("bundle-cancel-");
+    const pkg = join(root, "pkg");
+    const ws = join(root, "ws");
+    await mkdir(pkg, { recursive: true });
+    await mkdir(ws, { recursive: true });
+    const pidsFile = join(ws, "pids.json");
+    const script = join(pkg, "index.js");
+    await writeFile(script, [
+      "#!/usr/bin/env node",
+      "const { spawn } = require('node:child_process');",
+      "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      "let input='';process.stdin.on('data',c=>{input+=c});",
+      "process.stdin.on('end',()=>{",
+      "  const p = JSON.parse(input);",
+      "  const kid = spawn('sleep', ['30']);",
+      "  fs.writeFileSync(path.join(p.workspace, 'pids.json'), JSON.stringify({ self: process.pid, kid: kid.pid }));",
+      "  setTimeout(() => {}, 30000);",
+      "});",
+    ].join("\n"), "utf8");
+    await chmod(script, 0o755);
+    const ac = new AbortController();
+    const tool = makeBundleTool(
+      { id: "tool.cancel", version: "0.1.0", name: "bundle_cancel", dir: pkg, entry: "index.js", permissions: ["shell.exec"] },
+      { workspace: ws, network: "deny", workspaceWrite: "allow" },
+    );
+    const pending = tool.run({}, { workspace: ws, signal: ac.signal });
+    const deadline = Date.now() + 5_000;
+    while (!existsSync(pidsFile) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+    expect(existsSync(pidsFile), "入口脚本已起并写下 pid").toBe(true);
+    const started = Date.now();
+    ac.abort();
+    const r = await pending;
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(r.ok).toBe(false);
+    expect(r.output).toContain("取消");
+    const pids = JSON.parse(await readFile(pidsFile, "utf8")) as { self: number; kid: number };
+    const alive = (pid: number): boolean => {
+      try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
+    };
+    const killDeadline = Date.now() + 2_000;
+    while ((alive(pids.self) || alive(pids.kid)) && Date.now() < killDeadline) await new Promise((r) => setTimeout(r, 25));
+    expect(alive(pids.self), "入口进程应已终止").toBe(false);
+    expect(alive(pids.kid), "孙进程应随进程组一起终止").toBe(false);
   });
 });
 

@@ -1556,10 +1556,12 @@ async function main(): Promise<number> {
       const replayTask = events.find((e) => e.type === "user_message")?.content ?? "";
       // 回放时用户仍可给 `--profile/--quality`：它们是「现在会按哪档跑」的一部分。
       // 忽略它们会把「我这次带 deep 回放」误报成档位漂移（同一条任务、同一个旗标应得同一面）。
+      // 没给旗标时按 run 侧同一优先级（override ?? 设置盘）读已保存的 kernelProfile；
+      // 只看旗标会把设置里钉了 deep 的短任务误报成自动档漂移。
       const replayProfile = selectKernelProfile({
         task: replayTask,
         mode: replaySettings.mode,
-        requested: opts.kernelProfile,
+        requested: opts.kernelProfile ?? replaySettings.kernelProfile,
         quality: opts.quality,
       });
       // 返修开关与 run 侧同一份合成：回放器不重跑 loop，但要重算「此刻按同一档跑会记什么面」。
