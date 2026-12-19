@@ -338,6 +338,46 @@ describe("B9 跨轮增量投影", () => {
     expect(JSON.stringify(projector.finalize())).toBe(JSON.stringify(full));
   });
 
+  /* 投影成本尺：干净历史的增量折叠必须恒走快路径（fullProjections = 0）。
+     把 context.ts 的 `if (!finishDirty && !dangling) return snapshot.msgs` 拆掉，上面的 0 立刻变红。 */
+  it("干净历史 finalize 走快路径（fullProjections 恒 0）；脏历史 / 悬空调用才走全量收束", () => {
+    const clean: AgentEvent[] = [
+      user("任务"),
+      { type: "assistant_delta", callId: "d1", text: "开始" },
+      call("c1", "read_file"),
+      result("c1", "内容"),
+      { type: "assistant_message", content: "读完" },
+    ];
+    const live = clean.slice(0, 1);
+    const projector = createContextProjector(live);
+    for (let i = 1; i < clean.length; i++) {
+      live.push(clean[i] as AgentEvent);
+      projector.push(i);
+    }
+    expect(JSON.stringify(projector.finalize())).toBe(JSON.stringify(projectContext(clean)));
+    expect(projector.fullProjections).toBe(0);
+    projector.finalize();
+    expect(projector.fullProjections, "重复 finalize 仍是快路径").toBe(0);
+
+    // 脏历史（无主回执）：必须走慢路径，计数 +1。
+    const dirty: AgentEvent[] = [...clean, result("orphan-call", "无主回执")];
+    const dirtyLive = dirty.slice(0, 1);
+    const dirtyProjector = createContextProjector(dirtyLive);
+    for (let i = 1; i < dirty.length; i++) {
+      dirtyLive.push(dirty[i] as AgentEvent);
+      dirtyProjector.push(i);
+    }
+    dirtyProjector.finalize();
+    expect(dirtyProjector.fullProjections).toBe(1);
+
+    // 尾部悬空调用（未答 tool_call）：同样走慢路径。
+    const dangling: AgentEvent[] = [user("任务"), call("c9", "read_file")];
+    expect(createContextProjector(dangling).fullProjections).toBe(0);
+    const danglingProjector = createContextProjector(dangling);
+    danglingProjector.finalize();
+    expect(danglingProjector.fullProjections).toBe(1);
+  });
+
 /** B9 差分判卷：全量重投影与跨轮增量折叠在每一个窗口上都必须逐字节同形。
  *  反证人不是「两段都非空」：折叠器一旦漏了失效语义（compaction / verify_result / 声明 / 回缩），
  *  下面的逐窗口比对会立刻拿到一份和 projectContext 不同的上下文。 */

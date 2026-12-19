@@ -44,8 +44,8 @@ import { makeMentionedRe, makePathishRe } from "./context-signals";
 import {
   DEFAULT_COMPACTION_CONFIG,
   CompactionCoordinator,
-  calibrateFactor,
-  estimateContextTokens,
+  anchoredContextTokens,
+  estimateContextTextTokens,
   shouldCompact,
   withModelBudget,
   type AssemblyOverhead,
@@ -55,6 +55,7 @@ import {
   type SummarizerOutput,
 } from "./compaction";
 import { imageCountOfMessages, imageTokensOfMessages, sumImageTokens, withoutImagePayloads } from "./image-budget";
+import { estimateTextTokens } from "./text-budget";
 import type { ImageChannel } from "./image-channel";
 import type { SolpiRuntime } from "./solpi-runtime";
 import type { RequestMeter } from "./metering";
@@ -1169,6 +1170,8 @@ export function createSessionProvider(
   // 本轮前缀是否已被压缩打断（见 `prune-batching.ts` 的 freeRide 注释）：
   // 在压缩后的那次 fresh-start 重组装**之前**置位，由 assemble() 取用并清零。
   let pruneFreeRide = false;
+  /** 上一次真正发出的请求所用的裁剪表（CQ-1 Q12(b)：本轮换了裁剪表 ⇒ usage 锚点作废）。 */
+  let sentReplacements: Map<number, string> | undefined;
   /* 跨轮复用的投影器（A5 的另一半）：`replayIncremental` 只省了解析，投影此前仍是每轮全量。
      这里维护一份**稳定数组** `liveEvents`（内容 = 每轮重放结果，对象引用相同），
      折叠器按「同一数组原地追加」的契约逐轮 push。两条失效来源：
@@ -1190,7 +1193,7 @@ export function createSessionProvider(
     for (const [k, v] of a) if (b.get(k) !== v) return false;
     return true;
   };
-  const assemble = async (): Promise<{ events: AgentEvent[]; history: ReturnType<typeof projectContext>; view?: SessionView }> => {
+  const assemble = async (): Promise<{ events: AgentEvent[]; history: ReturnType<typeof projectContext>; replacements?: Map<number, string>; view?: SessionView }> => {
     // A5（审查根因 5）：增量重放——每轮只解析追加段（旧实现全量读盘+全量投影，整会话 O(n²)）
     const events = await replayIncremental(logPath);
     // M2b prune：本地计算裁剪投影（异常静默 → 无裁剪）
@@ -1213,7 +1216,9 @@ export function createSessionProvider(
               enabled: true,
               ...(pbOpts.minSavedTokens === undefined ? {} : { minSavedTokens: pbOpts.minSavedTokens }),
               savedTokens: freshSavings(outcome.savedByIdTokens, prunedIdsSent),
-              estimatedTokens: estimateContextTokens(projectContext(events), {}, calibrateFactor(events)),
+              // 有锚点用实报（该次请求的 inputTokens 已含当时的 overhead/图片）；无锚点回落文本尺——此处
+              // 只有消息投影，不含 overhead/图片，也不传 pruneChanged：压力判定偏低估，越界由最终硬闸兜底。
+              estimatedTokens: anchoredContextTokens(events) ?? estimateContextTextTokens(projectContext(events)),
               availableTokens: budgetConfig().inputLimit - budgetConfig().maxOutputReserve,
               freeRide: freeRideNow,
             })
@@ -1262,7 +1267,7 @@ export function createSessionProvider(
       }
       history = liveProjector.finalize();
     }
-    return { events, history, ...(view !== undefined ? { view } : {}) };
+    return { events, history, ...(replacements !== undefined ? { replacements } : {}), ...(view !== undefined ? { view } : {}) };
   };
   // M2b 地图：上下文文件 = 最近 2 个 user_message 里提到的 workspace 相对路径 + 最近 read/edit 的文件
   const contextFilesFromEvents = (events: AgentEvent[]): string[] => {
@@ -1440,7 +1445,7 @@ export function createSessionProvider(
   async function* turnGenerator(call?: ProviderCall): AsyncGenerator<ModelOutput> {
       call?.signal?.throwIfAborted();
       const attempt = ++attemptSeq;
-      let { events, history, view } = await assemble();
+      let { events, history, replacements, view } = await assemble();
       // 逐请求工具面：给了 requestFace 就每轮现算（run 中途激活的 skill 下一轮就不再出现在清单里），
       // 否则沿用构造时那份。整轮只用这一个 `tools`——散落着读 opts.tools 会出现同轮两种口径。
       let compactedThisRound = false;
@@ -1548,7 +1553,6 @@ export function createSessionProvider(
       const carriedImageTokens = sumImageTokens([...pendingImages, ...(opts.ephemeralImages ?? [])]);
       // M1d 触发检查：估算含 system/tools/记忆全量开销；B（硬兜底）→ overflow 紧急截断
       if (coordinator && opts.compaction) {
-        const factor = calibrateFactor(events);
         const overhead: AssemblyOverhead = {
           systemChars: (opts.system?.length ?? 0) + (skillsBlock?.length ?? 0) + (opts.attachmentContext?.length ?? 0),
           toolSchemaChars: tools ? JSON.stringify(tools).length : 0,
@@ -1558,7 +1562,12 @@ export function createSessionProvider(
         };
         // 图片 token 加在**估算结果**上，不进 `overhead`：`overhead` 还要递给压缩器当裁剪目标，
         // 而图片不在事件流里，压历史压不掉它们——把图算进裁剪目标只会白砍一段冷细节。
-        const estimate = estimateContextTokens(history, overhead, factor) + carriedImageTokens;
+        // CQ-1：锚点尺优先（最近主会话 usage 实报 inputTokens + 上一次边界〔上一主 usage / compaction /
+        // rewind〕之后追加事件的文本 token——usage 是一步最后一条，锚点那步的响应在其前）；锚点不可用
+        // （无/零 usage / 首条 usage 前无边界 / 锚点后压缩·回退 / 裁剪表变了）回落全量投影文本尺。
+        // 图片仍另加像素 token。
+        const estimate = (anchoredContextTokens(events, { pruneChanged: !sameReplacements(replacements, sentReplacements) }) ??
+          estimateContextTextTokens(history, overhead)) + carriedImageTokens;
         const decision = shouldCompact(estimate, budgetConfig());
         // 摊销只可能收紧 tail 预算；overflow 那支由纯函数自己挡掉（已装不下 ⇒ 少压会立刻再撞硬闸）
         const amortize = amortizedCompactionConfig({
@@ -1624,7 +1633,7 @@ export function createSessionProvider(
           }
           compactedThisRound = true;
           pruneFreeRide = true; // 头已经断了：紧接着的那次重组装顺手把该剪的一刀剪掉
-          ({ events, history } = await assemble()); // fresh start：重组装（摘要 + tail）
+          ({ events, history, replacements } = await assemble()); // fresh start：重组装（摘要 + tail）
           skillsBlock = pluginContext(events, liveNote);
           mapText = await buildMapText(history);
         } else if (outcome && outcome.kind === "failed" && coordinator.summarizerDisabled) {
@@ -1668,15 +1677,14 @@ export function createSessionProvider(
         prevRequestLayer = requestLayer;
       }
       // 最终装配硬闸：重挂/地图/JSON 包装均已确定，不能只检查压缩前的 overhead。
-      // 无 tokenizer：文本沿用既有校准估算口径；**图片块按像素折 token**——base64 的字符数不是
-      // token 数（image-budget.ts 里记着 2026-11-03 那次 185,657 的实测：两张 106KB 的帧被
-      // chars/2 折成 142,620 token，而 provider 对同一形态的请求实报 15,939）。超限 fail-closed。
+      // 无 tokenizer：文本按与触发侧同尺的 `estimateTextTokens`（CQ-1/Q13）；**图片块按像素折 token**——
+      // base64 的字符数不是 token 数（image-budget.ts 里记着 2026-11-03 那次 185,657 的实测：
+      // 两张 106KB 的帧被 chars/2 折成 142,620 token，而 provider 对同一形态的请求实报 15,939）。
+      // 量之前先把图片载荷换成空串，图片成本另按像素 token 加回去。超限 fail-closed。
       const finalConfig = budgetConfig();
-      const factor = calibrateFactor(events);
-      // 文本那半沿用既有口径：量之前先把图片载荷换成空串，图片的成本另按 token 加回去。
-      const finalChars = JSON.stringify({ messages: withoutImagePayloads(msgs), tools: tools ?? [] }).length;
+      const finalText = JSON.stringify({ messages: withoutImagePayloads(msgs), tools: tools ?? [] });
       const finalImageTokens = imageTokensOfMessages(msgs);
-      const finalEstimate = Math.ceil(finalChars / factor) + finalImageTokens;
+      const finalEstimate = estimateTextTokens(finalText) + finalImageTokens;
       if (!Number.isFinite(finalConfig.inputLimit) || !Number.isFinite(finalConfig.maxOutputReserve) ||
           finalEstimate > finalConfig.inputLimit - finalConfig.maxOutputReserve) {
         const imageNote = finalImageTokens > 0 ? `; images ${imageCountOfMessages(msgs)} ≈ ${finalImageTokens} token` : "";
@@ -1690,6 +1698,9 @@ export function createSessionProvider(
       yield* (opts.transport ?? streamGlm)(msgs, { ...(opts.model ? { model: opts.model } : {}),
         ...(effort !== undefined ? { reasoningEffort: effort } : {}),
         ...(opts.solpi?.meter ? { metering: { meter: opts.solpi.meter, category: "main" as const } } : {}) }, tools, call);
+      // 流正常走完（请求确已发出、usage 由 loop 落流）才算「上一次真正发出的裁剪表」：
+      // 放在 abort / 传输抛错之前会把没发出去的 B 表记成基线，下一轮 pruneChanged 误判为未变。
+      sentReplacements = replacements;
       successfulRequests++;
       opts.solpi?.sent(msgs, events);
   }

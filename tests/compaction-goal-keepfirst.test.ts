@@ -65,7 +65,6 @@ describe("goal 证据锚点跨压缩受护（#84）", () => {
     const units = atomicUnits(events);
     const cut = selectCut(events, { ...DEFAULT_COMPACTION_CONFIG, tailMinTokens: 30, tailMaxTokens: 60 }, {
       availableTokens: 2000,
-      factor: 4,
       keepFirst: keepFirstSet(events),
       excluded: new Set(),
       lastUserMsgId: 1,
