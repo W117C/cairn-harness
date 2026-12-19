@@ -78,11 +78,9 @@ describe("P2-2 权限 chip（档位名 + 色点 data-mode）", () => {
     expect(chip).toContain('class="mode-dot"');
     expect(chip).toContain('data-mode="default"');
     expect(chip).toContain(MODE_DOT.default);
-    // 第 872 页（业主「让布局说话」）：触发器不再叠第三枚标记。
-    // 原先 = 色点 + 盾形图标（只有 warn/非 warn 两个形）+ 档名 + 箭头；
-    // 现在 = 色点 + 档名 + 箭头 ⇒ 整枚 chip 里只剩箭头一个 svg。
-    expect((chip.match(/<svg/g) ?? []).length, "触发 chip 只许剩箭头一枚 svg").toBe(1);
-    expect(chip).toContain('class="ctl-caret"');
+    expect(chip.match(/<svg/g)).toHaveLength(1);
+    expect(chip).toContain('lucide-shield');
+    expect(chip).toContain('aria-label="' + STR.permissionModes.default + '"');
   });
 
   it("弹层四档：每档 data-mode + 色点 + 一句说明；旧 guided 配置落到智能审批那一格", () => {
@@ -114,11 +112,12 @@ describe("P2-2 模型+思考合并单面", () => {
     const supported = renderToStaticMarkup(
       <ModelPicker infos={[]} value="cn:hy3" onChange={() => undefined} thinking="low" thinkingSupported onThinkingChange={() => undefined} />,
     );
-    expect(supported).toContain("cn:hy3 · 思考 low");
+    expect(supported).toContain("cn:hy3");
+    expect(supported).toContain('class="mp-level" title="思考 low">低<');
     const unsupported = renderToStaticMarkup(
       <ModelPicker infos={[]} value="cn:hy3" onChange={() => undefined} thinking="off" onThinkingChange={() => undefined} />,
     );
-    expect(unsupported).not.toContain("· 思考");
+    expect(unsupported).not.toContain("mp-level");
   });
 
   it("弹层 root 面：模型/思考强度两枚 cell；模型面：搜索（>4 个模型才出现）+ 分组列表", () => {
@@ -203,11 +202,11 @@ describe("P2-2 模型+思考合并单面", () => {
 });
 
 describe("Composer 控件视觉层级", () => {
-  it("附件与权限退为低强调，模型保留轻底与细边，发送仍是唯一主行动", () => {
+  it("附件与权限退为低强调，模型以无边框文字呈现，发送仍是唯一主行动", () => {
     expect(css).toMatch(/\.attach-btn\s*{[^}]*border:\s*1px solid transparent/s);
     expect(css).toMatch(/\.ctl\s*{[^}]*color:\s*hsl\(var\(--text-300\)\)/s);
-    expect(css).toMatch(/\.mp-trigger\s*{[^}]*border:\s*1px solid var\(--hairline\)/s);
-    expect(css).toMatch(/\.mp-trigger\s*{[^}]*background:\s*hsl\(var\(--bg-100\)\)/s);
+    expect(css).toMatch(/\.mp-trigger\s*{[^}]*border:\s*0;/s);
+    expect(css).toMatch(/\.mp-trigger\s*{[^}]*background:\s*transparent;/s);
     expect(css).toMatch(/\.mp-trigger \.mp-name\s*{[^}]*max-width:\s*240px/s);
     expect(css).toMatch(/\.send-btn\s*{[^}]*background:\s*hsl\(var\(--accent-brand\)\)/s);
   });

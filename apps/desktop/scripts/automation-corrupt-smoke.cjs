@@ -83,7 +83,9 @@ async function main() {
 
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause(1400);
-  await waitFor(() => js(`!!document.querySelector('[data-destination="automation"]')`), "app rail");
+  await waitFor(() => js(`!!document.querySelector('[data-more]')`), "global navigation");
+  check("真实指针打开更多菜单", await pointerOn("[data-more]"), null);
+  await waitFor(() => js(`!!document.querySelector('[data-destination="automation"]')`), "automation item");
 
   check("真实指针点到「自动化」", await pointerOn('[data-destination="automation"]'), null);
   await waitFor(() => js(`!!document.querySelector('.destination-page[aria-label="自动化"] .page-frame-title')`), "automation page");

@@ -40,6 +40,7 @@ async function main() {
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause(1200);
   await win.webContents.focus();
+  check("打开更多菜单", await pointerOn(`document.querySelector('[data-more]')`), null);
   check("真指针点记忆目的地", await pointerOn(`document.querySelector('[data-destination="memory"]')`), null);
   await pause(600);
   const title = await js(`document.querySelector('.page-title')?.textContent ?? document.body.innerText.slice(0, 120)`);

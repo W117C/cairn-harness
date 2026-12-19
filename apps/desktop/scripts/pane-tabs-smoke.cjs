@@ -75,6 +75,8 @@ async function main() {
   await key("KeyU", "u", { meta: true, shift: true }); await wait(800);
   state = await readState();
   check("7 个工具窗格与独立插件侧栏同时在场，只有旁路 active", state.mounted === 7 && state.activeCount === 1 && state.active === "sidechat" && !state.pluginsPresent && await js(`!!document.querySelector('.mod-sidebar')`), state);
+  // 主动逼出标签溢出，宽屏自动宽度可容纳所有紧凑图标。
+  win.setContentSize(1120, 800); await wait(550);
   const geometry = await js(`(() => {
     const scroller = document.querySelector('.pane-nav-items');
     const activeTab = document.querySelector('.pane-tab.on');
@@ -141,13 +143,12 @@ async function main() {
       const sr = s.getBoundingClientRect(), tr = t.getBoundingClientRect();
       return { viewport: innerWidth, width: sr.width, left: tr.left - sr.left, right: tr.right - sr.right };
     })()`);
+    check(`${width}px 调整窗口后当前标签与关闭按钮完整可见`, visible.width > 0 && visible.left >= -1 && visible.right <= 1, visible);
     if (width === 880) {
-      check("880px 自动收起工具区时保留全部窗格状态", visible.width === 0 && (await readState()).mounted === 7 && (await readState()).fileIdentity === "kept-file", visible);
-    } else {
-      check(`${width}px 调整窗口后当前标签与关闭按钮完整可见`, visible.width > 0 && visible.left >= -1 && visible.right <= 1, visible);
+      check("880px 工具区浮在聊天之上，保留全部窗格状态", await js(`document.querySelector('.main').inert && !!document.querySelector('.panel-shade')`) && (await readState()).mounted === 7 && (await readState()).fileIdentity === "kept-file", visible);
     }
     const composer = await js(`(() => {
-      const row = document.querySelector('.row3'), action = row.querySelector('.send-btn:last-child');
+      const row = document.querySelector('.composer-line'), action = row.querySelector('.send-btn:last-child');
       const r = row.getBoundingClientRect(), a = action.getBoundingClientRect();
       return { gap: r.right - a.right, padding: parseFloat(getComputedStyle(row).paddingRight) };
     })()`);
@@ -163,6 +164,11 @@ async function main() {
   state = await readState();
   check("关闭 active 窗格只移除那一块，其余状态保留", state.mounted === 6 && !state.sidechatPresent && state.fileIdentity === "kept-file" && state.planIdentity === "kept-plan", state);
   check("关闭后焦点落到当前可见标签", await js(`document.activeElement === document.querySelector('.pane-nav-item[aria-pressed="true"]')`));
+  await key("KeyI", "i", { meta: true, alt: true }); await wait();
+  for (const width of [880, 1440]) {
+    win.setContentSize(width, 720); await wait(450);
+    check(`${width}px 手动收起的面板保持关闭`, await js(`document.querySelector('.inspector-col').getBoundingClientRect().width === 0`));
+  }
   check("renderer 无控制台错误", errors.length === 0, errors);
 
   writeFileSync(join(out, "checks.json"), JSON.stringify({ checks, consoleErrors: errors }, null, 2));

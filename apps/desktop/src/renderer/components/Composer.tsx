@@ -15,17 +15,17 @@
 //    项目外目录=提示（不自动加为项目，避免误触）；
 //  · 发送钮 title「发送（⏎）」、停止钮 title「停止（⌘.）」；⌘. 在本组件 keydown 通道挂通（统一表在 P3-3）。
 // 文案全出处 STR（本文件零裸中文）；副作用全在 App（send/cancel/setSettings/compact）。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import { relInWorkspace } from "../workspace-rel";
 import type { PermissionMode, ProviderInfo, RunAttachmentReference, SuggestNextResult } from "../../../../../src/main/ipc-protocol";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, ChevronDown, ChevronRight, Clock, FileText, Folder, Image as ImageIcon, Plus, Shield, Square, X } from "lucide-react";
+import { ArrowUp, GitBranch, Monitor, ChevronRight, ListPlus, CornerDownLeft, CircleStop, FileText, Folder, Image as ImageIcon, Plus, Shield, Square, X } from "lucide-react";
 import { classifyDrop } from "../sessions-view";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter } from "./UsageMeter";
-import { MODE_LABEL, ModeDot, PermissionMenu } from "./PermissionMenu";
+import { MODE_LABEL, MODE_ICON, ModeDot, PermissionMenu } from "./PermissionMenu";
 import { Popover, usePopoverDismiss, useMenuKeyboard } from "./Popover";
 import { mentionBreadcrumb, parseMentionQuery, replaceMentionToken } from "../mention";
 import { isCompositionEnter } from "../ime";
@@ -38,7 +38,7 @@ import { DRAFTS_KEY, HOME_DRAFT_KEY, draftKeyFor, sessionIdOfDraftKey } from "..
 import { pickedElementContext, type PickedElement, type PickedElementSignal } from "../picked-element";
 import { ElementPill } from "./ElementPill";
 import "./composer-plan.css";
-import type { ComposerLockReason } from "../send-queue";
+import type { ComposerLockReason, SendAction } from "../send-queue";
 
 /** @ 模糊搜索的 debounce（P2-4：输入停顿 120ms 才发通道查询）。 */
 const MENTION_DEBOUNCE_MS = 120;
@@ -98,6 +98,11 @@ export function Composer(props: {
   /** 禁用原因（2026-10-18）：占位文案必须与真实锁因一致——门未决不能写成「正在创建会话」。
    *  缺省（旧调用面）沿用 disabled+running 的旧推断。 */
   disabledReason?: ComposerLockReason;
+  home?: boolean;
+  desktopMode?: "cairn" | "code";
+  project?: ReactNode;
+  projectLabel?: string | null;
+  branch?: string | null;
   mode: PermissionMode;
   running: boolean;
   stopped: boolean;
@@ -136,11 +141,7 @@ export function Composer(props: {
   injectedAttachment?: { path: string; kind: "file" | "directory"; seq: number };
   /** v7 元素选择结果：seq 递增触发一次；只入一枚可整枚移除的 chip，不把整段选择器/HTML 塞进草稿。 */
   injectedElement?: PickedElementSignal;
-  /** 第三个参数 `forceQueue`：**只入队、不插话**。
-   *  为什么需要它：运行中的回车现在默认插话到本轮（第 9 点），但「加入队列」那颗钮点下去
-   *  必须**真的排队**——按钮写着「加入队列」却把话插进当前轮，按钮就在说谎。
-   *  缺省 undefined = 走默认语义（先试插话、不在跑则回落排队）。 */
-  onSend: (text: string, attachments: RunAttachmentReference[], forceQueue?: boolean) => void;
+  onSend: (text: string, attachments: RunAttachmentReference[], action?: SendAction) => void;
   onCancel: () => void;
   onModeChange: (mode: PermissionMode) => void;
   onModelChange: (registryId: string | null) => void;
@@ -269,7 +270,7 @@ export function Composer(props: {
     return () => window.clearTimeout(t);
   }, [text, draftKey]);
   // pill 填入：injectedText 变化时覆盖草稿并聚焦（不直接发送——C-24 裁定）。
-  useEffect(() => { autoResize(); }, [draftKey]);
+  useEffect(() => { autoResize(); }, [draftKey, text, props.home]);
   const lastInjected = useRef<string | undefined>(undefined);
   const lastInjectedSeq = useRef(0);
   useEffect(() => {
@@ -582,25 +583,20 @@ export function Composer(props: {
     const cap = Number.parseFloat(getComputedStyle(ta).maxHeight);
     ta.style.height = `${String(Number.isFinite(cap) ? Math.min(ta.scrollHeight, cap) : ta.scrollHeight)}px`;
   };
-  // v2.17 运行中可沟通：运行中 onSend 走 App 的按会话队列（回车=入队）；
-  // interrupt=true（⌘/Ctrl+Enter）时先入队再打断本轮——收束在轮界，队列随即派发（App 侧语义）。
-  const submit = (opts?: { interrupt?: boolean; forceQueue?: boolean }) => {
+  const submit = (action?: SendAction) => {
     if (!canSend) return;
     // 元素选择：完整选择器/HTML 只在这里拼到消息前，输入框里从头到尾只有一枚短 chip。
     // 用户删掉 chip = 这次不带元素上下文；不存在「删了半行选择器，发出去的是半截」的中间态。
     const context = pickedElementContext(pickedElements);
     const typed = text.trim();
     const outgoing = context === "" ? typed : typed === "" ? context : `${context}\n\n${typed}`;
-    // 打断并发送必须先入队：onSend 在运行中默认会尝试「插话」进当前轮，随后 onCancel 把
-    // 这一轮打断——插进去的那句话跟着这轮一起消失。forceQueue 让这句话排到轮后，由收束链派发。
-    props.onSend(outgoing, stripRenderFields(attachments), opts?.forceQueue === true || opts?.interrupt === true);
+    props.onSend(outgoing, stripRenderFields(attachments), action);
     const sent = typed;
     if (sent !== "") {
       const hist = historyRef.current.get(draftKeyRef.current) ?? [];
       historyRef.current.set(draftKeyRef.current, [sent, ...hist].slice(0, 50));
     }
     histIndexRef.current = -1;
-    if (opts?.interrupt === true && props.running) props.onCancel();
     setText("");
     draftsRef.current.delete(draftKeyRef.current);
     attachByKey.current.delete(draftKeyRef.current);
@@ -662,7 +658,16 @@ export function Composer(props: {
       }
     }).catch(() => { toast(STR.composer.pasteEmpty); }); // 无内容 / 拒授权同口径（fail-visible）
   };
+  const addToken = (token: "/" | "@") => {
+    setMenu("none");
+    const next = text + (text && !/\s$/.test(text) ? " " : "") + token;
+    setText(next);
+    setMenuDismissed(null);
+    if (token === "@") refreshMention(next, next.length);
+    requestAnimationFrame(() => { taRef.current?.focus(); });
+  };
   const modeInfo = MODE_LABEL[props.mode];
+  const ModeIcon = MODE_ICON[props.mode];
   const thinkingSupported = (() => {
     const spec = props.providerInfo?.models.find((m) => m.id === props.pickerValue);
     return spec?.capability.thinking.supported === true;
@@ -830,7 +835,8 @@ export function Composer(props: {
             ))}
           </div>
         )}
-        <div className="row2">
+        <div className="composer-line">
+          <div className="row2">
           <div className="composer-text-stack">
           {slashCmd !== null && (
             <div className="composer-mirror" aria-hidden="true">
@@ -855,6 +861,8 @@ export function Composer(props: {
               : disabled ? STR.composer.placeholderCreating
               : props.stopped ? STR.composer.placeholderStopped
               : props.running ? STR.composer.queuePlaceholder // 排队语义明说（2026-11-04 业主截图，撤销旧「不摆常驻提示」裁）
+              : props.activeId !== null ? STR.composer.placeholderChat
+              : props.desktopMode === "cairn" ? STR.composer.placeholderCairn
               : STR.composer.placeholder
             }
             aria-label={STR.composer.inputAria}
@@ -863,7 +871,6 @@ export function Composer(props: {
               setText(v);
               histIndexRef.current = -1; // 一动笔就退出历史浏览
               if (suggestNote !== null) setSuggestNote(null); // 一动笔，旧提示即撤（不留过期文案）
-              autoResize();
               refreshMention(v, e.target.selectionStart ?? v.length);
             }}
             onClick={(e) => { refreshMention(text, (e.target as HTMLTextAreaElement).selectionStart ?? text.length); }}
@@ -983,8 +990,7 @@ export function Composer(props: {
               if (e.key !== "Enter" || e.shiftKey || e.altKey) return;
               if (composing.current) return;
               e.preventDefault();
-              // ⌘/Ctrl+Enter：运行中=打断并发送（入队后打断）；空闲时与回车同义。
-              submit(e.metaKey || e.ctrlKey ? { interrupt: true, forceQueue: true } : undefined);
+              submit(e.metaKey || e.ctrlKey ? "queue" : undefined);
             }}
           />
           </div>
@@ -995,9 +1001,8 @@ export function Composer(props: {
             <div className="suggest-note" role="status">{suggestNote}</div>
           )}
         </div>
-        <div className="row3">
           {/* ＋附件（RunRequest.attachments）：四入口零路径手输——上传文件…/添加文件夹…/粘贴截图（⌘V）/引用最近文件。 */}
-          <div style={{ position: "relative" }} ref={attachWrapRef} onKeyDown={attachKeys}>
+          <div className="attach-slot" ref={attachWrapRef} onKeyDown={attachKeys}>
             <button
               className="attach-btn"
               title={STR.composer.attachTitle}
@@ -1006,7 +1011,7 @@ export function Composer(props: {
               aria-expanded={menu === "attach"}
               disabled={disabled}
               onClick={() => setAttachOpen(menu !== "attach")}
-            ><Plus size={13} /></button>
+            ><Plus size={21} /></button>
             <Popover open={menu === "attach"} up role="menu" style={{ minWidth: 270 }}>
               <div className="pop-label">{STR.composer.attachLabel}</div>
               {props.onPickFiles !== undefined && (
@@ -1024,6 +1029,8 @@ export function Composer(props: {
                   <span>{STR.composer.attachUpload}</span><span className="sub">{STR.composer.attachUploadSub}</span>
                 </button>
               )}
+              <button className="menu-item" role="menuitem" onClick={() => addToken("@")}>{STR.composer.reference}<span className="sub">@</span></button>
+              {text === "" && <button className="menu-item" role="menuitem" onClick={() => addToken("/")}>{STR.composer.skills}<span className="sub">/</span></button>}
               {props.onPickDirectory !== undefined && (
                 <button
                   className="menu-item"
@@ -1073,35 +1080,55 @@ export function Composer(props: {
               ))}
             </Popover>
           </div>
-          {/* 权限 chip + 菜单同一相对容器（2026-10-17）：菜单原先是 chip 的兄弟节点，锚到 composer
-              卡左缘、外点/Esc 也无归属；包一层后锚到 chip、dismiss 有落点。 */}
-          <div style={{ position: "relative", display: "inline-flex" }} ref={permWrapRef} onKeyDown={permKeys}>
+          <div className="send-actions">
+          {showQueueButton(props.running, canSend) && (
+            <>
             <button
-              className="ctl"
-              aria-haspopup="menu"
-              aria-expanded={menu === "perm"}
-              onClick={() => setPermOpen(menu !== "perm")}
-              disabled={disabled || props.running}
+              className="send-btn queue"
+              aria-label={STR.composer.queueAria}
+              title={STR.composer.queueTitle}
+              onClick={() => { submit("queue"); }}
             >
-              {/* 触发器只留「色点 + 档名 + 箭头」两件事：色点给一眼的严重度，档名给准确词。
-                  原先还叠一枚盾形图标，而它只有两个形（warn 与否），既不比档名更准，
-                  也不比色点更醒目 ⇒ 同一个状态三种标记（第 872 页业主「让布局说话」）。 */}
-              <ModeDot mode={props.mode} />
-              <span>{modeInfo.label}</span>
-              <span className="ctl-caret" aria-hidden="true"><ChevronDown size={10} /></span>
+              <ListPlus size={17} />
             </button>
-            <Popover open={menu === "perm"} up role="menu" style={{ minWidth: 280 }}>
-              {/* 权限档菜单（批 5 提取为组件）：色点 + 图标 + 两行副标题 +「自动」二次确认（见 PermissionMenu.tsx）。
-                  条件渲染（关即卸载）——confirming 态不跨开合残留（真机实证过常驻挂载的残留 bug）。 */}
-              {menu === "perm" && (
-                <PermissionMenu mode={props.mode} onModeChange={props.onModeChange} onClose={closeMenu} />
-              )}
-            </Popover>
+            {attachments.length === 0 && <button className="send-btn steer" aria-label={STR.composer.steer} title={STR.composer.steer} onClick={() => submit()}><CornerDownLeft size={16} /></button>}
+            <button className="interrupt-btn" onClick={() => submit("interrupt")}><CircleStop size={15} />{STR.composer.interrupt}</button>
+            </>
+          )}
+          {props.running ? (
+            <button className="send-btn stop" aria-label={STR.composer.stopAria} title={STR.composer.stopTitle} onClick={props.onCancel}>
+              <Square size={12} fill="currentColor" aria-hidden="true" />
+            </button>
+          ) : (
+            <button className="send-btn" aria-label={STR.composer.sendAria} title={STR.composer.sendTitle} disabled={!canSend} onClick={() => { submit(); }}>
+              <ArrowUp size={21} />
+            </button>
+          )}
           </div>
-          {/* 是否先出方案由 agent 自判（2026-11-03 业主）：提示词自判面 + propose_plan + 方案门写禁，
-              用户不再手动开「方案」。方案批准卡与方案窗格不受影响——agent 提交方案后仍走那一套。 */}
-          <span className="spacer" />
-          <ModelPicker
+        </div>
+      </div>
+      <div className="row3">
+        {props.project ?? (props.projectLabel && <span className="workspace-info" title={props.workspacePath ?? undefined}><Folder size={16} /><span>{props.projectLabel}</span></span>)}
+        {props.desktopMode === "code" && <>
+          <span className="workspace-info local"><Monitor size={16} />{STR.empty.local}</span>
+          {props.branch && <span className="workspace-info" title={props.branch}><GitBranch size={16} /><span>{props.branch}</span></span>}
+        </>}
+        <span className="spacer" />
+        <div className="permission-slot" ref={permWrapRef} onKeyDown={permKeys}>
+          <button className="ctl" aria-haspopup="menu" aria-expanded={menu === "perm"}
+            title={modeInfo.label} aria-label={modeInfo.label} data-mode={props.mode} data-warn={modeInfo.warn}
+            onClick={() => setPermOpen(menu !== "perm")} disabled={disabled || props.running}>
+            <ModeIcon size={16} />
+            <ModeDot mode={props.mode} />
+            <span>{modeInfo.label}</span>
+          </button>
+          <Popover open={menu === "perm"} up role="menu" style={{ minWidth: 280, left: "auto", right: 0 }}>
+            {menu === "perm" && (
+              <PermissionMenu mode={props.mode} onModeChange={props.onModeChange} onClose={closeMenu} />
+            )}
+          </Popover>
+        </div>
+        <ModelPicker
             // 切会话重挂（2026-10-18）：模型菜单是 Composer 之外的局部开合状态，不重挂的话
             // 会悬在新会话上（真机：@/附件/权限菜单已收，模型搜索框还开着）。
             key={draftKey}
@@ -1127,10 +1154,8 @@ export function Composer(props: {
             // 不许同屏叠放。
             open={overlayLayer === "model"}
             onOpenChange={setModelOpen}
-          />
-          {/* 用量环（v3-lite .ring：环心带上下文百分数；环钉在发送/中断钮左侧——原型 .bar 列序
-              模型芯片弹性、ctxRing 与 send 贴右。「模型选择器旁」§3.5 语义随同一控件行保持）。 */}
-          <UsageMeter
+        />
+        {!props.home && <UsageMeter
             usage={props.usage}
             steps={props.steps}
             {...(props.ctxWindow !== undefined ? { ctxWindow: props.ctxWindow } : {})}
@@ -1138,28 +1163,7 @@ export function Composer(props: {
             open={menu === "meter"}
             onOpenChange={setMeterOpen}
             onCompact={props.onCompact}
-          />
-          {/* 加入队列钮（运行中）：**有话说才出现**——空输入下只留打断钮，不摆禁用的灰钟（v7.1 业主裁）。 */}
-          {showQueueButton(props.running, canSend) && (
-            <button
-              className="send-btn queue"
-              aria-label={STR.composer.queueAria}
-              title={STR.composer.queueTitle}
-              onClick={() => { submit({ forceQueue: true }); }}
-            >
-              <Clock size={13} />
-            </button>
-          )}
-          {props.running ? (
-            <button className="send-btn stop" aria-label={STR.composer.stopAria} title={STR.composer.stopTitle} onClick={props.onCancel}>
-              <Square size={12} fill="currentColor" aria-hidden="true" />
-            </button>
-          ) : (
-            <button className="send-btn" aria-label={STR.composer.sendAria} title={STR.composer.sendTitle} disabled={!canSend} onClick={() => { submit(); }}>
-              <ArrowUp size={14} />
-            </button>
-          )}
-        </div>
+          />}
       </div>
     </>
   );

@@ -16,7 +16,7 @@ export function resolveBootTheme(preference: ThemePreference, systemPrefersDark:
   return systemPrefersDark ? "dark" : "light";
 }
 
-/** Claude Desktop v3 的 surface-1：亮 #fcfcfb / 暗 #151515。 */
+/** 桌面画布 bg-100：亮 #ffffff / 暗 #191919。 */
 export function bootBackgroundFor(theme: BootTheme): string {
-  return theme === "dark" ? "#151515" : "#fcfcfb";
+  return theme === "dark" ? "#191919" : "#ffffff";
 }

@@ -188,7 +188,7 @@ let mainWindow: BrowserWindow | null = null;
 let appQuitting = false;
 
 // 首帧底色（2026-10-21）：在 renderer 的 CSS/React 到达前，BrowserWindow 先铺一块与
-// Claude Desktop v3 的 surface-1 同值的底色——亮 #fcfcfb / 暗 #151515，避免白闪。
+// 桌面画布 bg-100 同值的底色——亮 #ffffff / 暗 #191919，避免白闪。
 // settings.json 的 theme 是唯一真相：启动时把它同步给 nativeTheme，让 backgroundColor 与
 // index.html 的 `prefers-color-scheme` 占位用同一判据（系统暗、应用亮时不再先闪暗底）。
 // 读不到/字段非法一律回 system，不阻断启动。

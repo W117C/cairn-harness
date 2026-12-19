@@ -134,7 +134,7 @@ describe("芯片显示的是**当前档**（既有契约：显示的 = 发出去
     );
     // 显示层不许偷换：芯片上写「· 思考 high」＝用户设的那一档＝真正发出去的那一档。
     // 归位由**状态更新**完成（下面的 effect / pick 两条路径），不是显示层换字。
-    expect(html).toContain("· 思考 high");
+    expect(html).toContain('class="mp-level" title="思考 high">高<');
   });
 });
 

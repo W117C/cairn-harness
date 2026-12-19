@@ -23,7 +23,7 @@ export const MODE_DOT: Record<PermissionMode, string> = {
 };
 
 /** 条目图标族（盾形谱：拒写 / 默认 / 引导 / 全放行）。 */
-const MODE_ICON: Record<PermissionMode, typeof Shield> = {
+export const MODE_ICON: Record<PermissionMode, typeof Shield> = {
   "read-only": ShieldOff,
   default: Shield,
   guided: ShieldCheck,

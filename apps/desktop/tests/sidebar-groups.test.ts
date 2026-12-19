@@ -195,7 +195,8 @@ describe("splitArchived（归档分区）", () => {
   it("侧栏接线：常规组只吃 active；已归档单列并在组头显示计数", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
     expect(src).toContain("splitArchived(props.sessions)");
-    expect(src).toContain("groupByWorkspace(visibleActive");
+    expect(src).toContain("const unpinned = visibleActive.filter(s => !s.pinned)");
+    expect(src).toContain("groupByWorkspace(unpinned");
     // 归档组渲染/计数都走 visibleArchived（2026-10-18 接通侧栏搜索后）：
     // 搜索时归档会话也要能命中并在归档组里显示，所以不能再直接 map archivedSessions。
     expect(src).toContain("visibleArchived.map");

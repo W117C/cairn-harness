@@ -92,9 +92,19 @@ describe("等待 Logo 的展示生命周期", () => {
     expect(html).not.toContain('class="row-actions"');
   });
 
+  it("只有思考增量时显示一个加载标，正文到达后才有光标", () => {
+    const rows = projectStream([{ type: "thinking_delta", callId: "c1", text: "核对输入" }], true);
+    const html = renderToStaticMarkup(<Stream rows={rows} view="normal" streaming waiting />);
+    expect(html.match(/class="cairn-loader"/gu)).toHaveLength(1);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('class="cursor"');
+    expect(html).not.toContain('class="row assistant"');
+  });
+
   it("真正的 live 行出现后不再重复绘制等待 Logo", () => {
     const html = renderToStaticMarkup(<Stream rows={projectStream([{ type: "user_message", content: "检查项目" }, { type: "assistant_delta", callId: "c1", text: "正在检查" }], true)} streaming waiting />);
     expect(html).not.toContain('aria-label="等待模型输出"');
+    expect(html).not.toContain('class="think-label"');
     expect(html.match(/class="cairn-loader"/gu)).toHaveLength(1);
     expect(html).toContain('class="cursor"');
   });

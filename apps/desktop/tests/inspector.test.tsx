@@ -79,9 +79,19 @@ describe("④ Inspector SSR", () => {
   it("全空会话 ⇒ 无 Tab + 诚实引导 + ＋菜单仍在（不再整栏空白）", () => {
     const html = renderToStaticMarkup(<Inspector events={[]} onRestore={() => undefined} />);
     expect((html.match(/class="isp-tab[ "]/g) ?? []).length).toBe(0);
-    expect(html).toContain("当前会话还没有改动");
+    expect(html).toContain("开始会话后，任务进度和执行记录会显示在这里。");
     expect(html).not.toContain("用量次数");
     expect(html).toContain('aria-label="打开窗格"');
+  });
+
+  it("活动面板展示当前环境及队列，项目未选时不泄露旧分支", () => {
+    const context = { project: "demo", branch: "feature/ui", phase: "执行中", queued: [{ text: "核对布局" }] };
+    const html = renderToStaticMarkup(<Inspector preferActivity events={events} context={context} />);
+    for (const item of ["任务进度", "执行中", "核对布局", "demo", "feature/ui"]) expect(html).toContain(item);
+    const empty = renderToStaticMarkup(<Inspector events={[]} context={{ ...context, project: null, queued: [] }} />);
+    expect(empty).toContain("未选择项目");
+    expect(empty).not.toContain("feature/ui");
+    expect(empty).not.toContain("排队中");
   });
 
   it("initialTab 判卷面：直开改动 / 计划 / 时间线内容（文件行 / goal 文本 / kind 词在场）", () => {
@@ -122,24 +132,23 @@ describe("⑤b 关闭钮（2026-10-20 真机：「右边侧栏打开就没有关
     expect(appSrc).toContain("onClose={toggleInspector}");
   });
 
-  it("超宽屏首次进会话才自动展开检查器；1440 级窗口保持专注两栏", () => {
-    expect(appSrc).toContain("const INSPECTOR_AUTO_OPEN_MIN = 1600;");
-    expect(appSrc).toContain("inspectorPrefSet");
-    expect(appSrc).toContain("if (inspectorPrefSetRef.current) return;");
-    expect(appSrc).toContain("window.innerWidth < INSPECTOR_AUTO_OPEN_MIN");
-    expect(appSrc).toContain("inspectorRef.current?.isCollapsed() ?? true) revealInspector()");
+  it("所有宽度按用户偏好打开，首个会话不再触发自动展开", () => {
+    expect(appSrc).not.toContain("INSPECTOR_AUTO_OPEN_MIN");
+    expect(appSrc).not.toContain("inspectorAutoOpened");
+    expect(appSrc).toContain("initialInspectorOpen({");
+    const html = renderToStaticMarkup(<Inspector preferActivity events={events} />);
+    expect(html).toMatch(/class="isp-tab active"[^>]*>时间线</);
   });
 });
 
 describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销）", () => {
-  it("右 Panel 换检查器：collapsible + collapsedSize 0 + 360/320/420 + 初始收起", () => {
+  it("右 Panel 换检查器：collapsible + collapsedSize 0 + 自适应宽度 320–650 + 初始收起", () => {
     expect(appSrc).toContain("panelRef={inspectorRef}");
     expect(appSrc).toContain("collapsible");
     expect(appSrc).toContain("collapsedSize={0}");
-    // 2026-10-18：宽度可持久化，默认值来自 inspectorDefault（读到 320–420 则用它，否则 360）。
     expect(appSrc).toContain("defaultSize={inspectorDefault}");
     expect(appSrc).toContain("minSize={320}");
-    expect(appSrc).toContain("maxSize={420}");
+    expect(appSrc).toContain("maxSize={650}");
     expect(appSrc).toContain("inspectorRef.current?.collapse()");
     expect(appSrc).toContain("<Inspector");
   });
@@ -166,18 +175,15 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
     expect(css).not.toContain(".inspector-col[hidden] { display: none; }");
   });
 
-  it("窄窗开检查器先让侧栏避让；侧栏收起后主区铺满整行", () => {
+  it("窄窗面板覆盖对话，保留侧栏状态，遮罩可关闭", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-    expect(appSrc).toContain("const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 744");
-    expect(appSrc).toContain("mainGroupRef.current.getBoundingClientRect().width");
-    expect(appSrc).toContain("setSidebarCollapsed(true)");
-    // 2026-10-20：expand 改到侧栏 240ms 收起过渡之后（旧两个 rAF 会抢跑被夹回 0，真机
-    // 窄窗 ⌘⌥I 第一次只写 storage 不展开）。判据跟着实现走，不保留旧针脚。
-    expect(appSrc).toContain('const expandDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;');
-    expect(appSrc).toContain("window.setTimeout(() => { inspectorRef.current?.expand(); setInspectorCollapsed(false); }, expandDelay);");
-    expect(appSrc).not.toContain("window.requestAnimationFrame(() => { inspectorRef.current?.expand(); })");
-    expect(appSrc).toContain("sidebarAutoCollapsedRef.current = true");
-    expect(appSrc).toContain("setSidebarCollapsed(false)");
+    expect(appSrc).toContain("useInspectorLayout(mainGroupRef, inspectorRef, inspectorCollapsed)");
+    expect(appSrc).toContain("data-overlay={overlay || undefined}");
+    expect(appSrc).toContain('className="main" inert={covering}');
+    expect(appSrc).toContain('aria-label="收起工作面板" onClick={closeInspectorAndRestoreFocus}');
+    expect(css).toContain(".main-group[data-overlay] .main { position: absolute; inset: 0; z-index: 0; }");
+    expect(css).toContain(".main-group[data-overlay] > .pane-handle { display: none; }");
+    expect(appSrc).not.toContain("sidebarAutoCollapsedRef");
     expect(appSrc).toContain("onToggleSidebar={toggleSidebar}");
     // 2026-10-18：收起不再改 grid / display:none（瞬切），改成宽度过渡 + 延迟 visibility；
     // 主区由 auto 列随宽度收回，仍是同一个“让出空间”的结果。
@@ -205,8 +211,8 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
     expect(toggle).toContain("setInspectorCollapsed(true);");
   });
 
-  it("减少动态偏好下不再白等 240/260ms", () => {
-    expect(appSrc).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260');
+  it("面板立即展开，减少动态偏好下专注模式不等过渡", () => {
+    expect(appSrc).not.toContain("}, expandDelay);");
     expect(appSrc).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240');
   });
 
@@ -228,14 +234,22 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
 });
 
 describe("检查器响应式 effect（评审修）", () => {
-  it("冷启动/窗口 resize 才判；侧栏状态用 ref 读，不让 effect 随状态变化重跑", () => {
+  it("冷启动读取一次开合偏好，按可用宽度切换布局，不因侧栏状态强制收起", () => {
     expect(appSrc).toContain("const [inspectorPrefSet] = useState<boolean>");
     expect(appSrc).not.toContain("const inspectorPrefSet = useRef<boolean>((() =>");
-    expect(appSrc).toContain("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
-    const i = appSrc.indexOf("const sidebarCollapsedRef = useRef(sidebarCollapsed);");
-    const fn = appSrc.slice(i, i + 1200);
-    expect(fn).toContain("if (sidebarCollapsedRef.current) return;");
-    expect(fn).toContain("}, []);");
+    const start = appSrc.indexOf("export function useInspectorLayout(");
+    const end = appSrc.indexOf("const rememberWidth =", start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const fn = appSrc.slice(start, end);
+    expect(fn).toContain("new ResizeObserver(schedule)");
+    expect(fn).toContain("observer.observe(host)");
+    expect(fn).toContain("requestAnimationFrame(fit)");
+    expect(fn).toContain("observer.disconnect()");
+    expect(fn).toContain('window.addEventListener("resize", schedule)');
+    expect(fn).toContain('window.removeEventListener("resize", schedule)');
+    expect(fn).not.toContain("sidebarCollapsed");
+    expect(fn).not.toContain(".collapse()");
   });
 });
 

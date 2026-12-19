@@ -92,7 +92,7 @@ describe("工具与思考的收起态排版", () => {
     expect(css).toMatch(/\.tool-group-failure-detail\s*{[^}]*-webkit-line-clamp:\s*2/s);
     // 2026-10-28 第 738 页：过程轨 13px。2026-11-02 再收一档：失败摘要去底，
     // 是组摘要红三角的一句话副行，不是一张孤立小卡。
-    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-caption-md\)/s);
+    expect(processCss).toMatch(/\.toolcluster \.tool-group-toggle\s*{[^}]*font-size:\s*var\(--fs-body-md\)/s);
     expect(processCss).not.toMatch(/\.toolcluster \.tool-group-failure\s*{[^}]*background:/s);
   });
 
@@ -120,15 +120,17 @@ describe("工具与思考的收起态排版", () => {
   it("思考标签不被长摘要挤扁（真机 2026-11-01：标签被摘要压住看起来叠字）", () => {
     expect(processCss).toMatch(/\.row\.think \.think-main\s*\{[^}]*flex:\s*none/s);
     expect(processCss).toMatch(/\.row\.think \.think-label\s*\{[^}]*white-space:\s*nowrap/s);
-    expect(processCss).toMatch(/\.row\.think \.think-preview\s*\{[^}]*flex:\s*1 1 auto/s);
+    expect(processCss).not.toContain(".think-preview");
   });
 
-  it("思考标题与计时占主行，摘要独占次级行并截断", () => {
+  it("普通模式收起后只保留标题与计时，正文不在按钮中重复", () => {
     const html = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先检查接口。" running={false} view="normal" />);
     expect(html).toContain('class="think-main"');
     expect(css).toMatch(/\.think-main\s*{[^}]*display:\s*flex/s);
     expect(css).toMatch(/\.think-elapsed\s*{[^}]*margin-left:\s*auto/s);
-    expect(css).toMatch(/\.think-preview\s*{[^}]*display:\s*-webkit-box/s);
+    expect(html).not.toContain("think-preview");
+    expect(html.split("</button>")[0]).not.toContain("先检查接口。");
+    expect(html.match(/先检查接口。/g)).toHaveLength(1);
   });
 });
 

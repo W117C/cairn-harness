@@ -5,13 +5,15 @@
 // 浮层锚在触发器外层 `.side-filter-wrap`（position:relative），右下贴按钮；
 // 外点/Esc 关闭仍走 usePopoverDismiss，键盘与读屏语义用 menuitemradio/checkbox。
 import { useRef, useState } from "react";
-import { Check, Filter } from "lucide-react";
+import { Check, ArrowDownWideNarrow } from "lucide-react";
 import { STR } from "../strings";
 import { SESSION_FILTERS, SESSION_FILTER_NOTE, type SessionFilterId } from "../sessions-view";
 import { Popover, useMenuKeyboard, usePopoverDismiss } from "./Popover";
 import "./sidebar-filter.css";
 
 export function SessionFilterMenu(props: {
+  sort: "recent" | "title" | "date";
+  onSort: (next: "recent" | "title" | "date") => void;
   filter: SessionFilterId;
   filterCounts: readonly { id: SessionFilterId; label: string; count: number }[];
   density: "comfortable" | "compact";
@@ -35,13 +37,13 @@ export function SessionFilterMenu(props: {
         className="iconbtn side-filter-btn"
         data-active={props.filter !== "all"}
         aria-label={`${STR.filter.title}：${info.label}`}
-        title={`${STR.filter.title}：${info.label}`}
+        title={`排序与${STR.filter.title}：${info.label}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onKeyDown={onMenuKeys}
         onClick={() => { setOpen((value) => !value); }}
       >
-        <Filter size={14} />
+        <ArrowDownWideNarrow size={16} />
       </button>
       <Popover
         open={open}
@@ -58,6 +60,15 @@ export function SessionFilterMenu(props: {
           onMenuKeys(event);
         }}
       >
+        <div role="group" aria-label="会话排序">
+          {([["recent", "最近使用"], ["title", "按标题"], ["date", "按日期分组"]] as const).map(([value, label]) => (
+            <button key={value} aria-label={label} data-sort-choice={value} className="menu-item" role="menuitemradio" aria-checked={props.sort === value}
+              onClick={() => { props.onSort(value); close(); }}>
+              <span className="side-filter-label">{label}</span>{props.sort === value && <Check size={13} />}
+            </button>
+          ))}
+        </div>
+        <div className="menu-sep" role="separator" />
         {props.filterCounts.map((f) => (
           <button
             key={f.id}

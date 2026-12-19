@@ -27,9 +27,7 @@ import { relativeTime,type StreamRow } from "../projections";
 import { userMessageCopy } from "../transcript";
 import { useNow } from "../useNow";
 import type { ViewMode } from "../view-mode";
-// 助手行标不用 lucide（ADR 0003 的例外）：品牌标 = CairnMark，与启动屏/Dock 同一图形。
 import { CairnLoader, WaitingForModel } from "./CairnLoader";
-import { CairnMark } from "./CairnMark";
 import { DiffView } from "./DiffView";
 import { canFoldRound,truncateSummary } from "./stream-model";
 import "./stream-process.css";
@@ -326,7 +324,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
   return (
     <span className="row-actions" data-cds="MessageActions" data-saving={props.actions.annotationPending?.(anchor) === true}>
       <button className="row-action" aria-label="复制这行输出" data-hint="复制" onClick={() => onCopyText?.(props.text)}>
-        <Copy size={12} />
+        <Copy size={15} />
       </button>
       {onPin !== undefined && (
         <button
@@ -337,7 +335,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
           aria-busy={pinBusy}
           data-hint={pinned ? "已置顶（再点取消）" : "置顶：钉在会话大纲里，长对话好找"}
           onClick={() => onPin(anchor, !pinned)}
-        >{pinBusy ? <Loader2 size={12} /> : <Pin size={12} />}</button>
+        >{pinBusy ? <Loader2 size={15} /> : <Pin size={15} />}</button>
       )}
       {/* 2026-10-24 业主：不要回放/重跑——这一格给 撤回（文件还原）与 分叉（从该轮新会话）。 */}
       {onRevertTurn !== undefined && (
@@ -346,7 +344,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
           aria-label={`撤回第 ${String(props.round)} 轮的文件改动`}
           data-hint="撤回：把这一轮改过的文件还原"
           onClick={() => onRevertTurn(props.round)}
-        ><History size={12} /></button>
+        ><History size={15} /></button>
       )}
       {onBranch !== undefined && (
         <button
@@ -354,7 +352,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
           aria-label={`从第 ${String(props.round)} 轮分叉新会话`}
           data-hint="分叉：从该轮起新建会话，原会话不动"
           onClick={() => onBranch(props.round)}
-        ><GitBranch size={12} /></button>
+        ><GitBranch size={15} /></button>
       )}
       <button
         className={`row-action${current === "up" ? " on" : ""}`}
@@ -364,7 +362,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
         aria-busy={feedbackBusy}
         data-hint={current === "up" ? "已赞（再点撤销）" : "赞"}
         onClick={() => onFeedback?.(anchor, current === "up" ? null : "up")}
-      >{feedbackBusy ? <Loader2 size={12} /> : <ThumbsUp size={12} />}</button>
+      >{feedbackBusy ? <Loader2 size={15} /> : <ThumbsUp size={15} />}</button>
       <button
         className={`row-action${current === "down" ? " on" : ""}`}
         aria-label={current === "down" ? "取消点踩" : "踩这条输出"}
@@ -373,7 +371,7 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
         aria-busy={feedbackBusy}
         data-hint={current === "down" ? "已踩（再点撤销）" : "踩"}
         onClick={() => onFeedback?.(anchor, current === "down" ? null : "down")}
-      >{feedbackBusy ? <Loader2 size={12} /> : <ThumbsDown size={12} />}</button>
+      >{feedbackBusy ? <Loader2 size={15} /> : <ThumbsDown size={15} />}</button>
     </span>
   );
 }
@@ -384,13 +382,9 @@ function AssistantActions(props: { text: string; eventId: number; eventRef?: Eve
  *  **不给 view 时维持旧默认（有正文即展开）**——render-structure 判卷锚依赖该默认。 */
 export function ThinkingLive(props: { seq: number; thinking?: string; running?: boolean; view?: ViewMode; onCopyText?: StreamActions["onCopyText"] }): React.JSX.Element {
   const hasBody = props.thinking !== undefined && props.thinking !== "";
-  const defaultOpen = props.view === undefined ? hasBody : props.view !== "normal" && hasBody;
   const running = props.running !== false;
   const [expanded, setExpanded] = useState<boolean | null>(null);
-  // 生成中且有正文 ⇒ 强制展开（参考库 ThinkingAccordion 的互斥锁）：流式思考持续长高时
-  // 折叠/展开来回切会让阅读面跳；完成后交还用户。无正文时仍可点开说明。
-  const lock = running && hasBody;
-  const open = lock ? true : (expanded ?? defaultOpen);
+  const open = expanded ?? (hasBody && props.view !== undefined && props.view !== "normal");
   const bodyId = useId();
   useEffect(() => {
     setExpanded(null);
@@ -411,17 +405,16 @@ export function ThinkingLive(props: { seq: number; thinking?: string; running?: 
       data-running={running}
     >
       <button type="button" className="think-toggle think-line" role="button" aria-expanded={open} aria-controls={bodyId}
-        aria-disabled={lock || undefined}
-        aria-label={lock ? "模型思考中，完成后可折叠" : running ? "模型思考中，点击展开说明" : "查看思考记录"}
-        onClick={() => { if (!lock) setExpanded(!open); }}>
+        aria-label={running ? (hasBody ? "模型思考中" : "模型思考中，点击展开说明") : "查看思考记录"}
+        onClick={() => setExpanded(!open)}>
         <span className="think-main">
           <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
-          <BrainCircuit className="think-icon" size={14} aria-hidden="true" />
+          {running
+            ? <span className="think-live" aria-hidden="true"><CairnLoader /></span>
+            : <BrainCircuit className="think-icon" size={14} aria-hidden="true" />}
           <span className="think-label">{running ? "思考中" : "思考记录"}</span>
-          {running && <span className="think-live" aria-hidden="true"><CairnLoader /></span>}
           {elapsed !== null && <span className="think-elapsed" role="timer" aria-label={`已思考 ${String(elapsed)} 秒`} title="本次在界面中观察到的时长，不代表完整思考耗时">{elapsed}s</span>}
         </span>
-        {!open && hasBody && <span className="think-preview">{truncateSummary(props.thinking!, 120)}</span>}
       </button>
       {/* 复制入口挂在行头右侧（2026-10-31）：此前它是思考体里的独占一行，正文被推到它下面 30px，
           展开后先看到一屏空白。现在悬停/聚焦才现身，正文从第一行开始读。 */}
@@ -430,15 +423,12 @@ export function ThinkingLive(props: { seq: number; thinking?: string; running?: 
           <button className="process-copy" aria-label="复制思考记录" title="复制思考记录" onClick={() => props.onCopyText?.(props.thinking!)}><Copy size={12} /> 复制</button>
         </div>
       )}
-      <div id={bodyId} className="think-body" data-open={open ? "true" : "false"} aria-hidden={!open}>
+      <div id={bodyId} className="think-body" data-open={open ? "true" : "false"} aria-hidden={!open} inert={!open}>
         <div className="think-body-inner">
           {props.thinking !== undefined && props.thinking !== "" ? (
             <div className="think-text"><Markdown text={props.thinking} {...(props.onCopyText !== undefined ? { onCopy: props.onCopyText } : {})} /></div>
           ) : (
-            <>
-              正在思考（可以调档位；这家没吐思考正文时这里就是空的）。
-              <span className="off-note">思考与正文分开落事件，不把推理内容混进转录。</span>
-            </>
+            "暂未收到模型的思考内容。"
           )}
         </div>
       </div>
@@ -586,32 +576,29 @@ const UserRowView = memo(function UserRowView({ actions, canFold, flash, eventRe
 const AssistantRowView = memo(function AssistantRowView({ actions, caret, eventRef, sourceRow, ...r }: Extract<StreamRow, { kind: "assistant" }> & { actions?: StreamActions; caret: boolean; eventRef?: EventRef; sourceRow?: boolean }) {
   return (
   <div className="row assistant" data-cds="AssistantMessage" data-cds-reply-type="true" data-event-id={String(r.eventId)} {...(eventRef !== undefined ? { "data-event-ref": eventRefKey(eventRef), "data-source-session": eventRef.sessionId } : {})}>
-    {/* 流式中的行：标记 = 启动屏同款逐格加载动效（业主 2026-10-24：动效放在对话里模型说话的地方）；停转即回静态品牌标。 */}
-    <span className="spark" aria-hidden="true">{caret ? <CairnLoader /> : <CairnMark />}</span>
+    {caret && <span className="spark" aria-hidden="true"><CairnLoader /></span>}
     <span className="t">
       {/* 追字光标在正文末尾行内（caret 进最后一个文本块），终稿到达或会话停转即消失。 */}
-      {r.text !== "" ? (
-        <Markdown
-          text={r.text}
-          {...(actions?.onCopyText !== undefined ? { onCopy: actions.onCopyText } : {})}
-          {...(caret ? { caret: true } : {})}
-        />
-      ) : (
-        caret && <span className="cursor" aria-hidden="true" />
-      )}
+      <Markdown
+        text={r.text}
+        {...(actions?.onCopyText !== undefined ? { onCopy: actions.onCopyText } : {})}
+        {...(caret ? { caret: true } : {})}
+      />
     </span>
-    <span className="assistant-footer">
-      {!r.live && actions && (
-        <AssistantActions
-          text={r.text}
-          eventId={r.eventId}
-          {...(eventRef !== undefined ? { eventRef } : {})}
-          round={r.round}
-          actions={actions}
-        />
-      )}
-      <span className="meta"><RowTime ts={r.ts} /></span>
-    </span>
+    {!r.live && (
+      <span className="assistant-footer">
+        {actions && (
+          <AssistantActions
+            text={r.text}
+            eventId={r.eventId}
+            {...(eventRef !== undefined ? { eventRef } : {})}
+            round={r.round}
+            actions={actions}
+          />
+        )}
+        <span className="meta"><RowTime ts={r.ts} /></span>
+      </span>
+    )}
     <SourceTag at={eventRef} inherited={sourceRow} />
   </div>
   );
@@ -707,7 +694,7 @@ export const Stream = memo(function Stream(props: {
     <ThinkingLive
       seq={r.seq}
       thinking={r.thinking}
-      running={streaming && r.live === true && r.text === ""}
+      running={streaming && r.live === true && r.seq === lastLiveSeq && r.text === ""}
       {...(view !== undefined ? { view } : {})}
       {...(actions?.onCopyText !== undefined ? { onCopyText: actions.onCopyText } : {})}
     />
@@ -754,16 +741,14 @@ export const Stream = memo(function Stream(props: {
         }
         case "assistant": {
           flush();
-          // live 行前挂一条思考行（有思考正文就渲染；正文来自 thinking_delta 桶）。
-          if (skipThinkingSeq !== r.seq && (r.live || (r.thinking !== undefined && r.thinking !== ""))) {
+          // 纯正文流不造空思考记录，纯思考流不重复画助手光标。
+          if (skipThinkingSeq !== r.seq && (r.thinking || (r.live && r.text === ""))) {
             out.push({
               key: `t${r.seq}`,
               node: thinkingNode(r),
             });
           }
-          // thinking-only 行（只想过没说，2026-10-24）：只画思考折叠行，不画空气泡。
-          const thinkingOnly = r.text === "" && r.live !== true;
-          if (!thinkingOnly) {
+          if (r.text !== "") {
             out.push({
               key: keyOf("a", r.seq),
               node: (
@@ -822,7 +807,9 @@ export const Stream = memo(function Stream(props: {
       const foldable = head.every((r) => r.kind !== "user" && r.kind !== "error");
       // 摘要连**最终答复自己的思考**一起数：那段思考是「答之前」的思考，不该单独占一行。
       const summary = summarizeProcess(finalRow.kind === "assistant" ? [...head, finalRow] : head);
-      if (foldable && (summary.tools > 0 || summary.thinks > 0)) {
+      // 单个思考段或连续工具组已有自己的展开按钮，避免再套一层。
+      const singleGroup = head.every(r => r.kind === "tool") && (summary.thinks === 0 || summary.tools === 0);
+      if (foldable && !singleGroup && (summary.tools > 0 || summary.thinks > 0)) {
         const headNodes = renderRows(head, canFold);
         const finalThinking = finalRow.kind === "assistant" && finalRow.thinking !== undefined && finalRow.thinking !== ""
           ? { key: `t${finalRow.seq}`, node: thinkingNode(finalRow) }

@@ -129,9 +129,9 @@ describe("侧栏宽度把手（键盘 / 可读名 / 复位）", () => {
   it("范围与复位值取自常量——不再手写固定像素", () => {
     // 2026-10-21 设计重做：缺省 200 在 1440 宽下过窄（标题两行截断、画布失衡）⇒ 256；
     // 上限 320 让多项目/长标题有伸展空间。三个数仍只从常量来，把手文案跟着走。
-    expect(app).toContain("const SIDEBAR_MIN = 200;");
-    expect(app).toContain("const SIDEBAR_MAX = 320;");
-    expect(app).toContain("const SIDEBAR_DEFAULT = 256;");
+    expect(app).toContain("const SIDEBAR_MIN = 264;");
+    expect(app).toContain("const SIDEBAR_MAX = 360;");
+    expect(app).toContain("const SIDEBAR_DEFAULT = 288;");
     expect(workbenchSidebar).toContain("aria-label={`调整侧栏宽度（${SIDEBAR_MIN}–${SIDEBAR_MAX}px）`}");
     expect(workbenchSidebar).toContain("title={`拖动调整侧栏宽度；双击回到 ${SIDEBAR_DEFAULT}px`}");
     expect(app).not.toContain("240–280px");
@@ -147,15 +147,13 @@ describe("侧栏宽度把手（键盘 / 可读名 / 复位）", () => {
   });
 });
 
-describe("窄窗检查器一键开（⌘⌥B）", () => {
-  it("侧栏收起有 240ms 过渡：expand 排在过渡后，不再两个 rAF 抢跑", () => {
-    // 2026-10-20 真机：880px 窗、侧栏 200、主组 680、inspector 0 时按 ⌘⌥B，storage 写成 "1"
-    // 但宽度仍 0；再按一次才开。两个 rAF 时侧栏还在收起，expand 被布局夹回 0。
-    expect(app).toContain('const expandDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;');
-    expect(app).toContain("window.setTimeout(() => { inspectorRef.current?.expand(); setInspectorCollapsed(false); }, expandDelay);");
+describe("窄窗检查器一键开（⌘⌥I）", () => {
+  it("不等待侧栏动画，不更改侧栏偏好", () => {
     const revealBlock = app.slice(app.indexOf("const revealInspector = useCallback"), app.indexOf("revealInspectorRef.current = revealInspector"));
+    expect(revealBlock).toContain("ref.expand();");
     expect(revealBlock).not.toContain("window.requestAnimationFrame");
-    expect(revealBlock).toContain("INSPECTOR_SIDEBAR_COLLAPSE_BELOW");
+    expect(revealBlock).not.toContain("setTimeout");
+    expect(revealBlock).not.toContain("setSidebarCollapsed");
   });
 
   it("每条展开分支都自己落「已展开」状态，不等 Panel onResize", () => {
@@ -164,7 +162,7 @@ describe("窄窗检查器一键开（⌘⌥B）", () => {
     const revealBlock = app.slice(app.indexOf("const revealInspector = useCallback"), app.indexOf("revealInspectorRef.current = revealInspector"));
     const expandCalls = revealBlock.match(/inspectorRef\.current\?\.expand\(\)|ref\.expand\(\)/g) ?? [];
     const stateWrites = revealBlock.match(/setInspectorCollapsed\(false\)/g) ?? [];
-    expect(expandCalls.length).toBe(2);
+    expect(expandCalls.length).toBe(1);
     expect(stateWrites.length).toBe(expandCalls.length);
   });
 });

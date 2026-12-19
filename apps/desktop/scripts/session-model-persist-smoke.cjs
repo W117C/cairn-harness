@@ -63,8 +63,7 @@ async function main() {
   await waitFor(() => (trigger()).then ? true : true);
   await pause(400);
   const hydrated = await trigger();
-  // 档位短词 2026-11-05 起直接用英文标准名（off/low/medium/high/xhigh/max）。
-  check("列表里的会话级模型/思考回读进选择器（不是全局 deepseek 缺省）", hydrated.includes("deepseek-chat") && hydrated.includes("思考 high"), hydrated);
+  check("列表里的会话级模型/思考回读进选择器（不是全局 deepseek 缺省）", hydrated.includes("deepseek-chat") && hydrated.includes("高") && await js(`document.querySelector('.mp-level')?.title === '思考 high'`), hydrated);
 
   await pointerOn(`document.querySelector('.mp-trigger')`);
   await waitFor(() => js(`!!document.querySelector('.mp-pop')`), "model menu");

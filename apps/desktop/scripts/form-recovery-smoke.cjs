@@ -26,6 +26,10 @@ async function main() {
   win.webContents.on('console-message', d => { if (d.level === 'error') errors.push(d.message); });
   const js = s => win.webContents.executeJavaScript(s, true);
   const click = async selector => {
+    if (/data-destination="(memory|automation|bots)"/.test(selector)) {
+      if (await js("document.querySelector('.app').dataset.sidebar === 'collapsed'")) await click('[aria-label="展开侧栏"]');
+      await click('[data-more]');
+    }
     const point = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing '+${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}; })()`);
     win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point });
     win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point }); await pause();

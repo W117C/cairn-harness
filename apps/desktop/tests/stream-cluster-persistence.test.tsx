@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 describe("工具簇展开状态", () => {
-  it("收口折进过程带再展开后，仍保持用户展开的那一簇", async () => {
+  it.each(["连续工具", "思考与工具"])("%s收口后仍保持用户展开的工具簇和调用详情", async (mode) => {
     const head = [tool({ seq: 0 }), tool({ seq: 1, tool: "run_shell", summary: "pnpm test" })];
     // 运行中：没有最终答复 ⇒ 不折，工具簇直接可点。
     await mount(head);
@@ -72,18 +72,20 @@ describe("工具簇展开状态", () => {
     await act(async () => { fire(rowHeads()[0]!, "onClick"); });
     expect(rowHeads()[0]!.getAttribute("aria-expanded")).toBe("true");
 
-    // 收口：最终答复落地 ⇒ 过程带把这簇折进折叠体（父级从「组行列表」换成 ProcessFold
-    // 的 children ⇒ React 按位置重挂，组件内部 state 归零）。
-    await mount([...head, { kind: "assistant", seq: 2, eventId: 3, round: 1, text: "完成。" }]);
+    const mixed = mode === "思考与工具";
+    await mount([...head, { kind: "assistant", seq: 2, eventId: 3, round: 1, text: "完成。",
+      ...(mixed ? { thinking: "核对测试结果" } : {}) }]);
     const foldToggle = (): ElementNode | null => find(host!, byClass("process-fold-toggle"));
-    expect(foldToggle()).not.toBeNull();
-    // 折叠体是 hidden 而非不渲染：簇已在里面（新挂载的一份）。
-    const insideFold = find(host!, byClass("process-fold-body"))!;
-    const afterFold = find(insideFold, byClass("tool-group-toggle"))!;
-    expect(afterFold.getAttribute("aria-expanded")).toBe("true");
-
-    // 展开过程带，用户看到的就是那份仍展开的簇。
-    await act(async () => { fire(foldToggle()!, "onClick"); });
+    if (mixed) {
+      expect(foldToggle()).not.toBeNull();
+      // 混合过程重挂到折叠体中，展开前就应保留原选择。
+      const insideFold = find(host!, byClass("process-fold-body"))!;
+      const afterFold = find(insideFold, byClass("tool-group-toggle"))!;
+      expect(afterFold.getAttribute("aria-expanded")).toBe("true");
+      await act(async () => { fire(foldToggle()!, "onClick"); });
+    } else {
+      expect(foldToggle()).toBeNull();
+    }
     const remounted = clusterToggle();
     expect(remounted).not.toBeNull();
     expect(remounted!.getAttribute("aria-expanded")).toBe("true");

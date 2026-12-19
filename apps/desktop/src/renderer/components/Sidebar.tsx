@@ -1,14 +1,5 @@
-// 侧栏（P1 主界面重做，对 brief 第二节）：
-//   顶栏「＋ 新任务」（⌘N）＋ 按需展开的会话搜索 + 筛选——旧四图标行与常驻行内表单整体下架；
-//   项目区：按项目分组（显示名不是路径，完整路径只进 tooltip），可折叠，有任务在跑/等门显小圆点；
-//   项目右键菜单（也可 hover ⋯ 打开）：Finder 显示 / 重命名显示名 / 项目设置 / 移除（不删文件，说明清楚）；
-//   会话行：状态图标（运行中/等待/完成/失败——只取本进程可见态）+ 标题（省略号，hover 全称）+ 相对时间（常驻）；
-//     双击标题重命名（开态全选 + 视口回串首）；hover ⋯ 五项菜单（置顶/重命名/分叉/归档/删除，对齐原型序）；
-//   组内分段：置顶段恒前（不摆标签），其余按时间（今天/昨天/过去7天/更早）带桶标签；
-//   底部「添加项目」四入口（打开文件夹…/新建项目…/从 Git 仓库克隆…/最近打开）；
-//   2026-11-03：页脚用户菜单整体下架——设置/外观/用量/关于搬到全局左轨底部的头像入口
-//     （components/AccountMenu.tsx），侧栏只保留会话上下文。
-// 文案一律走 STR（strings.ts——源文扫描判卷钉死）；图标 = lucide（ADR 0003）；会话行菜单 = Radix。
+// 会话数据和操作在两种布局之间共享，切换模式只改变分组与导航。
+import { AppRail } from "./AppRail";
 import { useEffect, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Archive, Check, ChevronRight, Folder, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
@@ -146,7 +137,7 @@ function SessionRow(props: {
         }
         props.onOpen(s.id, s.workspace);
       }}
-      title={props.onPreview !== undefined ? `${statusTitle}${STR.sidebar.previewHint}` : undefined}
+      title={statusTitle + (Number.isFinite(t) ? " · " + relativeTime(now, t) : "") + (props.onPreview ? STR.sidebar.previewHint : "")}
       // 右键开会话菜单（2026-10-18 补）：只在有行操作可做时接管；没有 actions 时让默认右键菜单出来。
       // 不 stopPropagation 会让整行的 onClick 跟着触发（React 合成事件冒泡回本行）=> 先开菜单也换了会话。
       onContextMenu={(e) => {
@@ -348,6 +339,15 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   useEffect(() => {
     try { window.localStorage.setItem("cairn.sidebar.groups.v1", JSON.stringify([...collapsed])); } catch { /* 本窗口仍然生效 */ }
   }, [collapsed]);
+  const general = props.navigation?.mode === "cairn";
+  const [sort, setSort] = useState<"recent" | "title" | "date">(() => {
+    try {
+      const value = localStorage.getItem("cairn.sidebar.sort");
+      if (value === "title" || value === "date") return value;
+    } catch { /* 无本地存储时按最近使用 */ }
+    return "recent";
+  });
+
   const [density, setDensity] = useState<SidebarDensity>(() => {
     if (typeof window === "undefined") return "comfortable";
     try { return parseSidebarDensity(window.localStorage.getItem(SIDEBAR_DENSITY_KEY)); } catch { return "comfortable"; }
@@ -356,7 +356,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
     setDensity(next);
     try { window.localStorage.setItem(SIDEBAR_DENSITY_KEY, next); } catch { /* 本窗口仍生效 */ }
   };
-  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ key: string; value: string } | null>(null);
   const [renamingProject, setRenamingProject] = useState<{ id: string; value: string } | null>(null);
   const renameProject = (project: ProjectRecord, name: string): void => {
     void props.onUpdateProject(project, { name }).catch((err: unknown) => {
@@ -392,6 +392,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
       return isSessionFilter(saved) ? saved : "all";
     } catch { return "all"; }
   });
+  const archiveOnly = filter === "archived";
   const filterInfo = SESSION_FILTERS.find((f) => f.id === filter) ?? SESSION_FILTERS[0];
   const filterCounts = SESSION_FILTERS.map((f) => ({
     ...f,
@@ -434,12 +435,26 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   // 只看 groups.length 会把「筛掉/搜掉全部会话」错读成「列表有内容」（2026-10-25 真机冒烟抓到的）。
   const visibleCount = visibleActive.length + visibleArchived.length;
   // 收窄态（搜索/筛选）没有 active 命中时，不再摆空项目组：空态文案与空组头会互相打架。
-  const groups = (searchOpen || filter !== "all") && visibleActive.length === 0
+  const pinned = visibleActive.filter(s => s.pinned);
+  const unpinned = visibleActive.filter(s => !s.pinned);
+  const groups = archiveOnly || ((searchOpen || filter !== "all") && visibleActive.length === 0)
     ? []
-    : groupByWorkspace(visibleActive, props.projects.map((p) => p.path));
+    : general
+      ? (unpinned.length ? [{ workspace: "\0recent", sessions: unpinned }] : [])
+      : groupByWorkspace(unpinned, props.projects.map(p => p.path));
+  if (pinned.length) groups.unshift({ workspace: "\0pinned", sessions: pinned });
   const byPath = new Map(props.projects.map((p) => [p.path, p]));
   const now = Date.now();
-  const sectionsFor = (list: readonly WorkspaceSession[]): ReturnType<typeof projectSections> => projectSections(pinnedOrder.ordered(list), now);
+  const sectionsFor = (list: readonly WorkspaceSession[]) => {
+    if (sort === "date") return projectSections(pinnedOrder.ordered(list), now);
+    const rows = pinnedOrder.ordered(list);
+    if (!rows[0]?.pinned) {
+      if (sort === "title") rows.sort((a, b) => (a.title ?? a.id).localeCompare(b.title ?? b.id, "zh-CN"));
+      else rows.sort((a, b) => sessionTime(b) - sessionTime(a));
+    }
+    return [{ kind: "flat" as const, sessions: rows }];
+  };
+  const sections = groups.map(g => sectionsFor(g.sessions));
   const hasRowActions =
     props.onRenameSession !== undefined || props.onPinSession !== undefined ||
     props.onArchiveSession !== undefined || props.onDeleteSession !== undefined ||
@@ -454,62 +469,63 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   // 注意这是**渲染序**，不是「打开顺序」——被折叠的组其行仍在 DOM 里（高度过渡），
   // 键盘移动靠 `.session:not([inert])` 或可见性另行过滤（见 SessionRow 的 ↑↓ 处理）。
   const flatOrder: readonly WorkspaceSession[] = [
-    ...groups.flatMap((g) => sectionsFor(g.sessions).flatMap((sec) => sec.sessions)),
+    ...sections.flatMap(group => group.flatMap(sec => sec.sessions)),
     ...visibleArchived,
   ];
 
+  const positions = new Map(flatOrder.map((s, i) => [s, i + 1]));
   /** 会话行（常规组与「已归档」分组共用同一渲染面：状态图标/标题/相对时间/五种行操作）。 */
-  const rowFor = (s: WorkspaceSession): React.JSX.Element => (
-                    <SessionRow
-                      key={s.id}
-                      session={s}
-                      activeId={s.workspace === props.activeWorkspace ? props.activeId : null}
-                      status={statusOf(s.id, s.workspace)}
-                      onOpen={props.onOpen}
-                      {...(props.onPreviewSession !== undefined ? { onPreview: props.onPreviewSession } : {})}
-                      posInSet={flatOrder.indexOf(s) + 1}
-                      setSize={flatOrder.length}
-                      renaming={renaming !== null && renaming.id === s.id}
-                      renameValue={renaming !== null && renaming.id === s.id ? renaming.value : (s.title ?? s.id)}
-                      hasDraft={props.draftIds?.has(draftKeyFor(s.workspace, s.id)) === true || props.draftIds?.has(s.id) === true}
-                      projectName={projectNameOf(s)}
-                      dragAttrs={!searchOpen && filter === "all" ? pinnedOrder.rowAttrs(s) : {}}
-                      dragProps={!searchOpen && filter === "all" ? pinnedOrder.dragProps(s) : undefined}
-                      onReorder={!searchOpen && filter === "all" ? (delta) => { pinnedOrder.moveByKeyboard(s, delta); } : undefined}
-                      projectOptions={projectOptions}
-                      onRenameValue={(v) => { setRenaming((cur) => (cur !== null && cur.id === s.id ? { id: cur.id, value: v } : cur)); }}
-                      onRenameStart={() => { setRenaming({ id: s.id, value: s.title ?? s.id }); }}
-                      onRenameCommit={() => {
-                        setRenaming((cur) => {
-                          if (cur === null || cur.id !== s.id) return cur;
-                          const next = cur.value.trim();
-                          if (next !== "" && next !== (s.title ?? s.id)) void props.onRenameSession?.(s.id, next);
-                          return null;
-                        });
-                      }}
-                      onRenameCancel={() => { setRenaming(null); }}
-                      actions={hasRowActions ? {
-                        onPin: (pinned) => { void props.onPinSession?.(s.id, pinned); },
-                        onFork: () => { props.onForkSession?.(s); },
-                        onArchive: (archived) => { props.onArchiveSession?.(s, archived); },
-                        onDelete: () => { props.onDeleteSession?.(s); },
-                        onOpenInCli: () => { props.onOpenInCliSession?.(s); },
-                        onWorktree: (kind) => { props.onSessionWorktree?.(kind, s); },
-                        onAssignProject: (projectId) => { props.onAssignSessionProject?.(s.id, projectId); },
-                      } : null}
-                    />
-  );
+  const rowFor = (s: WorkspaceSession): React.JSX.Element => {
+    const key = sessionKeyOf(s.workspace, s.id) ?? s.id;
+    return (
+      <SessionRow
+        key={key}
+        session={s}
+        activeId={s.workspace === props.activeWorkspace ? props.activeId : null}
+        status={statusOf(s.id, s.workspace)}
+        onOpen={props.onOpen}
+        {...(props.onPreviewSession !== undefined ? { onPreview: props.onPreviewSession } : {})}
+        posInSet={positions.get(s)}
+        setSize={flatOrder.length}
+        renaming={renaming?.key === key}
+        renameValue={renaming?.key === key ? renaming.value : (s.title ?? s.id)}
+        hasDraft={props.draftIds?.has(draftKeyFor(s.workspace, s.id)) === true || props.draftIds?.has(s.id) === true}
+        projectName={projectNameOf(s)}
+        dragAttrs={!searchOpen && filter === "all" ? pinnedOrder.rowAttrs(s) : {}}
+        dragProps={!searchOpen && filter === "all" ? pinnedOrder.dragProps(s) : undefined}
+        onReorder={!searchOpen && filter === "all" ? (delta) => { pinnedOrder.moveByKeyboard(s, delta); } : undefined}
+        projectOptions={projectOptions}
+        onRenameValue={(v) => { setRenaming((cur) => (cur !== null && cur.key === key ? { key, value: v } : cur)); }}
+        onRenameStart={() => { setRenaming({ key, value: s.title ?? s.id }); }}
+        onRenameCommit={() => {
+          setRenaming((cur) => {
+            if (cur === null || cur.key !== key) return cur;
+            const next = cur.value.trim();
+            if (next !== "" && next !== (s.title ?? s.id)) void props.onRenameSession?.(s.id, next);
+            return null;
+          });
+        }}
+        onRenameCancel={() => { setRenaming(null); }}
+        actions={hasRowActions ? {
+          onPin: (pinned) => { void props.onPinSession?.(s.id, pinned); },
+          onFork: () => { props.onForkSession?.(s); },
+          onArchive: (archived) => { props.onArchiveSession?.(s, archived); },
+          onDelete: () => { props.onDeleteSession?.(s); },
+          onOpenInCli: () => { props.onOpenInCliSession?.(s); },
+          onWorktree: (kind) => { props.onSessionWorktree?.(kind, s); },
+          onAssignProject: (projectId) => { props.onAssignSessionProject?.(s.id, projectId); },
+        } : null}
+      />
+    );
+  };
 
   return (
-    <aside className="side" data-density={density} aria-label={STR.app.brand}>
-      {/* 侧栏顶栏（2026-12-18 精简）：只剩「新任务 + 搜索 + 筛选」一行。
-          品牌行（Cairn 标 + 字）与窗口顶栏中央的品牌重复，已下架；Bot/Team 与「分享」
-          分别搬到 Bot 页与账户菜单——侧栏回归「会话上下文」这一件事。 */}
+    <aside className="side" data-destination="chat" aria-current="page" data-sort={sort} data-density={density} aria-label={STR.app.brand}>
       <div className="side-head">
         <div className="side-actions">
-          <button className="side-new" title={withKeys(STR.sidebar.newTaskTip, "new-session")} onClick={props.onNewTask}>
-            <Plus size={13} aria-hidden="true" />
-            <span className="side-new-label">{STR.sidebar.newTask}</span>
+          <button className="side-new" title={withKeys(STR.sidebar.newTaskTip, "new-session")} onClick={() => { if (archiveOnly) changeFilter("all"); props.onNewTask(); }}>
+            <Plus size={19} aria-hidden="true" />
+            <span className="side-new-label">{general ? STR.sidebar.newChat : STR.sidebar.newSession}</span>
             {keysOf("new-session") !== null && <kbd className="side-new-keys">{keysOf("new-session")}</kbd>}
           </button>
         {/* 2026-10-18：放大镜从「打开 ⌘K 命令面板」改为「聚焦侧栏搜索框」。
@@ -518,7 +534,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             ⌘K 仍是全局入口（搜命令/项目/设置），不冲突：一个收窄本栏，一个跨面跳转。 */}
         <button
           ref={searchToggleRef}
-          className="iconbtn"
+          className="side-search-toggle"
           data-sidebar-search-toggle="true"
           aria-label={STR.sidebar.search}
           aria-expanded={showSearch}
@@ -532,9 +548,20 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             setSearchExpanded(true);
           }}
         >
-          <Search size={14} />
+          <Search size={19} />{STR.sidebar.searchLabel}
         </button>
+        {props.navigation && (
+          <AppRail {...props.navigation} onArchive={() => {
+            setSessionQuery("");
+            changeFilter("archived");
+          }} />
+        )}
         <SessionFilterMenu
+          sort={sort}
+          onSort={(value) => {
+            setSort(value);
+            try { localStorage.setItem("cairn.sidebar.sort", value); } catch { /* 本窗口仍有效 */ }
+          }}
           filter={filter}
           filterCounts={filterCounts}
           density={density}
@@ -547,6 +574,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
       {/* 侧栏会话搜索（2026-10-27 收口）：默认只保留顶栏图标，点击展开；有内容才显示清空钮。
           Esc 两级语义：有字先清空，空着再收起并把焦点还给入口。
           ⏎ 直接打开第一个命中（搜索的终点就是打开它）。 */}
+      {archiveOnly && <button className="archive-return" onClick={() => changeFilter("all")} title={STR.sidebar.backToAll}>{STR.sidebar.backToAll} <X size={14} /></button>}
       {showSearch && (
         <div className="side-search" id="sidebar-session-search">
           <Search size={12} aria-hidden="true" />
@@ -573,7 +601,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                 return;
               }
               if (e.key === "Enter" && !isCompositionEnter(e, null)) {
-                const first = visibleActive[0] ?? visibleArchived[0];
+                const first = flatOrder[0];
                 if (first !== undefined) { e.preventDefault(); props.onOpen(first.id, first.workspace); }
               }
             }}
@@ -642,15 +670,15 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         {props.loading !== true && props.loadError !== true && searchOpen && visibleCount === 0 && (
           <div className="side-empty">{STR.sidebar.noMatch.replace("{q}", sessionQuery.trim())}</div>
         )}
-        {groups.map((g) => {
+        {groups.map((g, index) => {
           // 「临时对话」组（防吞数据的哨兵）：无项目归属的会话；项目菜单/＋对它关闭。
           const key = g.workspace === OTHER_WORKSPACE ? "\u0000temp" : g.workspace;
           const project = byPath.get(g.workspace) ?? null;
-          const isTemp = project === null;
+          const sectionName = key === "\0pinned" ? STR.sidebar.pinnedGroup : key === "\0recent" ? STR.sidebar.recentGroup : null;
+          const isTemp = project === null && sectionName === null;
           const isCollapsed = !searchOpen && collapsed.has(key);
           const activeGroup = !isTemp && g.workspace === props.activeWorkspace;
-          const busyDot = g.sessions.some((s) => props.running.has(s.id) || props.waitingIds.has(s.id));
-          const sections = sectionsFor(g.sessions);
+          const busyDot = isCollapsed && g.sessions.some(s => ["running", "waiting"].includes(statusOf(s.id, s.workspace)));
           const isRenaming = renamingProject !== null && project !== null && renamingProject.id === project.id;
           return (
             <div key={key} className="group" data-active={activeGroup} data-collapsed={isCollapsed} data-sentinel={isTemp}>
@@ -698,7 +726,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                       }}
                     />
                   ) : (
-                    <span className="g-name">{isTemp ? STR.sidebar.tempChats : (project?.name ?? workspaceLabel(g.workspace))}</span>
+                    <span className="g-name">{sectionName ?? (isTemp ? STR.sidebar.tempChats : (project?.name ?? workspaceLabel(g.workspace)))}</span>
                   )}
                   {project?.missing === true && (
                     <span className="g-missing" title={STR.sidebar.missingBadgeTip}>
@@ -738,13 +766,13 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
                 {/* 收/开做高度过渡（2026-10-18）：此前 display:none 瞬切。包一层 inner 是
                     grid-template-rows 0fr→1fr 动画的前提（直接多行子项不会整体收）。 */}
                 <div className="group-body-inner">
-                  {sections.map((sec) => {
+                  {sections[index]?.map((sec) => {
                     // 时间桶可折叠（2026-10-24 业主：一个项目对话太多，别的项目不好找）。
                     // 折叠键复用同一张持久化集合（组键 + 桶 id）；搜索时恒展开（与项目组同口径）。
                     const bucketKey = sec.kind === "time" ? `${key}#${sec.bucket}` : null;
                     const bucketCollapsed = bucketKey !== null && !searchOpen && collapsed.has(bucketKey);
                     return (
-                      <div key={sec.kind === "pinned" ? "pinned" : sec.bucket} className="sess-section">
+                      <div key={sec.kind === "time" ? sec.bucket : sec.kind} className="sess-section">
                         {/* 置顶段不摆标签（钉形图标已自证）；时间桶标签 = 折叠开关（朝向；枚数只在收起时出现——展开时行本身就是枚数） */}
                         {sec.kind === "time" && (
                           <button
@@ -789,13 +817,13 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             </div>
           </div>
         )}
-        <AddProjectMenu
+        {!general && !archiveOnly && <AddProjectMenu
           onPickDirectory={props.onPickDirectory}
           onAddProject={props.onAddProject}
           onOpenNewProjectDialog={props.onOpenNewProjectDialog}
           onCloneProject={props.onCloneProject}
           activePaths={props.projects.map((p) => p.path)}
-        />
+        />}
       </nav>
 
 

@@ -371,6 +371,7 @@ export function ModelPicker(props: {
   // 而是由下面的 effect 把它写回状态 ⇒ 显示与请求永远同一个。
   const reconciled = reconcileThinkingLevel(level, selected?.thinkingLevels, selected?.thinkingDefault);
   const levelLabel = THINKING_LEVELS.find((l) => l.id === level)?.short ?? STR.modelPicker.thinkOff;
+  const shortEffort = (STR.kernel.thinkingValues as Readonly<Record<string, string>>)[level] ?? (level === "max" ? STR.modelPicker.maxEffort : levelLabel);
   // 首次挂载不弹（那是「进场」）；换过模型之后才弹（那是「值变了」）。
   const everPicked = useRef(false);
   // 换模型 ⇒ 思考档归位（对标 Codex）：两条路径都走这里——用户在菜单里点模型，
@@ -416,11 +417,10 @@ export function ModelPicker(props: {
             key 变了 ⇒ React 重挂 ⇒ CSS 动画重播（不必手动重置动画状态）。 */}
         <span className="mp-name" key={`mp-name-${String(props.value)}`} data-pop={everPicked.current ? "true" : "false"}>
           {shortModelName(props.value, options)}
-          {/* 「· 思考 X」段只在模型真声明支持时出现——没能力的模型不带这个按键面（业主 22.01 裁）。 */}
-          {props.onThinkingChange !== undefined && props.thinkingSupported === true
-            ? STR.modelPicker.thinkingChip.replace("{level}", levelLabel)
-            : ""}
         </span>
+        {props.onThinkingChange !== undefined && props.thinkingSupported === true && (
+          <span className="mp-level" title={STR.modelPicker.thinkingChip.replace("{level}", levelLabel).trim()}>{level === "off" ? STR.modelPicker.thinkingChip.replace("{level}", shortEffort) : shortEffort}</span>
+        )}
         {props.sessionOverride === true && <span className="mp-dot" aria-label={STR.modelPicker.sessionDotAria} />}
         <span className="mp-caret" aria-hidden="true"><ChevronDown size={10} /></span>
       </button>

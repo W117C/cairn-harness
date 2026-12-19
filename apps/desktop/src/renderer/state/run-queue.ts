@@ -5,7 +5,7 @@ import { useCallback,useMemo,useRef } from "react";
 import type { AgentEvent,AskPayload,RunAttachmentReference,RunResponse } from "../../../../../src/main/ipc-protocol";
 import { parseGoalCommand,type GoalCommand } from "../goal-command";
 import { userTextOfRound } from "../projections";
-import { continueAfterRun,drainQueue,isSessionEndDistillAsk,shouldHealStaleRun,steerAccepted,steerRouteOf,type QueuedSend } from "../send-queue";
+import { continueAfterRun,drainQueue,isSessionEndDistillAsk,shouldHealStaleRun,steerAccepted,steerRouteOf,type SendAction,type QueuedSend } from "../send-queue";
 import { STR } from "../strings";
 import { toast } from "../toast";
 import { runKey } from "./session-identity";
@@ -183,9 +183,48 @@ export function useRunQueue(deps: RunQueueDeps) {
     }
   }, [queueSeq, runOn, setQueueFor]);
 
-  /** `forceQueue`（第 9 点）：只入队、不插话。运行中那颗「加入队列」钮点下去必须真的排队——
-   *  按钮写着「加入队列」却把话插进当前轮，就是按钮在说谎。 */
-  const send = useCallback(async (text: string, attachments: RunAttachmentReference[] = [], forceQueue = false) => {
+  /** 重启恢复：不自动执行，用户显式点「继续发送」才把队首交给同一条 runOn/权限/沙箱链路。
+   *  （第十三遍拆出按 sid 版：陈旧旗自愈要按点击时的会话派发，不随 activeId 漂。） */
+  const resumeQueueFor = useCallback((sid: string, workspace?: string | null) => {
+    const runWs = workspace === undefined ? workspaceRef.current : workspace;
+    if (runningSet.current.has(runKey(runWs, sid))) return;
+    void runOn(sid, null, runWs).catch((err: unknown) => {
+      setLastError(`恢复发送失败：${err instanceof Error ? err.message : String(err)}`, sid);
+    });
+  }, [runOn, setLastError]);
+  const resumeQueue = useCallback(() => {
+    const sid = activeIdRef.current;
+    if (sid !== null) resumeQueueFor(sid);
+  }, [resumeQueueFor]);
+
+  /** 打断/停止的唯一实现（第十三遍·业主实测「排队中·打断并发送，点击没有反应」）：main 答
+   *  {ok:false,「会话不在运行」}＝本实例「运行中」是陈旧旗——旧代码 void 掉结果，点了像没点。
+   *  现在摘旗重渲染，再照「停止后队列照派」的既有语义把队列续上（对「打断并发送」＝用户按的
+   *  正是「这条现在发」；对停止钮＝与正常打断同形）。同拍竞态守卫见 shouldHealStaleRun。 */
+  const cancelRunHeal = useCallback((sid: string, workspace?: string | null) => {
+    const runWs = workspace === undefined ? workspaceRef.current : workspace;
+    const key = runKey(runWs, sid);
+    const genAtClick = runGen.current.get(sid) ?? 0;
+    void window.agent.runCancel(sid, runWs ?? undefined).then((res) => {
+      if (!res.ok && res.code !== undefined) {
+        setLastError(res.error ?? "停止失败：会话目标校验未通过", sid);
+        return;
+      }
+      const heal = shouldHealStaleRun({
+        cancelOk: res.ok,
+        genAtClick,
+        genNow: runGen.current.get(sid) ?? 0,
+        flagPresent: runningSet.current.has(key),
+      });
+      if (!heal) return;
+      runningSet.current.delete(key);
+      force((n) => n + 1);
+      resumeQueueFor(sid, runWs); // 无队列 ⇒ 自然 no-op
+    }).catch(() => undefined);
+  }, [resumeQueueFor, setLastError]);
+
+
+  const send = useCallback(async (text: string, attachments: RunAttachmentReference[] = [], action?: SendAction) => {
     const sid = activeId;
     // 会话与工作区是一对目标；插话 await 期间切窗口上下文也不能改写消息归属。
     const sendWorkspace = activeWorkspace;
@@ -215,7 +254,7 @@ export function useRunQueue(deps: RunQueueDeps) {
       // 半路塞进当前轮会把校验绕开。带附件的消息照旧入队。
       // 三条路的分岔在纯函数里（`steerRouteOf`），这里只执行：判据不依赖 DOM/运行态那一层，
       // 才能被判卷钉死（第 681 页记的冒烟失败的根因就是那一层在离屏界面里立不住）。
-      if (steerRouteOf({ sessionId: sid, running: true, forceQueue, attachmentCount: attachments.length }) === "steer") {
+      if (steerRouteOf({ sessionId: sid, running: true, forceQueue: action !== undefined, attachmentCount: attachments.length }) === "steer") {
         const steered = await window.agent.runSteer(sid, text, sendWorkspace ?? undefined).catch(() => ({ ok: false as const }));
         if (steerAccepted(steered)) {
           // 回执必须说清是「已插话」还是「已排队」：两种后果差一整轮的工作。
@@ -223,7 +262,11 @@ export function useRunQueue(deps: RunQueueDeps) {
           return;
         }
       }
-      setQueueFor(sid, [...(sendQueue.current.get(sendKey!) ?? []), { id: ++queueSeq.current, text, attachments }], sendWorkspace);
+      const queued = sendQueue.current.get(sendKey!) ?? [];
+      const item = { id: ++queueSeq.current, text, attachments };
+      const interrupt = action === "interrupt";
+      setQueueFor(sid, interrupt ? [item, ...queued] : [...queued, item], sendWorkspace);
+      if (interrupt && runningSet.current.has(sendKey!)) cancelRunHeal(sid, sendWorkspace);
       return;
     }
     const isNew = sid === null;
@@ -277,12 +320,12 @@ export function useRunQueue(deps: RunQueueDeps) {
       setPendingSend(false);
       force((n) => n + 1);
     }
-  }, [activeId, activeWorkspace, activate, refreshSessions, runOn, setQueueFor, setLastError, setLastNotice, pendingThinking]);
+  }, [activeId, activeWorkspace, activate, refreshSessions, runOn, cancelRunHeal, setQueueFor, setLastError, setLastNotice, pendingThinking]);
   /** /goal <目标>（2026-10-18）：先把目标写进会话（setGoal），再用目标原文起第一轮。
    *  此前斜杠项只往输入框塞字，发出去就是一条普通消息，目标从未被设过。 */
   // 首页发 /goal 时还没有会话可挂目标：先记下来，等 send 建好会话、拿到 id 再 setGoal。
   const pendingGoal = useRef<GoalCommand | null>(null);
-  const sendWithGoal = useCallback((text: string, attachments: RunAttachmentReference[], forceQueue = false): void => {
+  const sendWithGoal = useCallback((text: string, attachments: RunAttachmentReference[], action?: SendAction): void => {
     // /compact 是**命令**，不是消息（2026-10-18 同 /goal 病）：此前斜杠项把字塞进输入框，
     // 发出去只是一条普通消息，从没调用过 compact 通道；菜单里的「压缩历史…」才是真入口。
     if (text.trim() === "/compact") {
@@ -290,18 +333,18 @@ export function useRunQueue(deps: RunQueueDeps) {
       return;
     }
     const cmd = parseGoalCommand(text);
-    if (cmd === null) { void send(text, attachments, forceQueue); return; }
+    if (cmd === null) { void send(text, attachments, action); return; }
     const sid = activeIdRef.current;
     if (cmd.objective === "") { toast.error(STR.goal.emptyObjective); return; }
     if (sid === null) {
       // 首页：先让 send 建会话，建好后再落目标（见 send 里的 pendingGoal 分支）。
       pendingGoal.current = cmd;
-      void send(cmd.objective, attachments);
+      void send(cmd.objective, attachments, action);
       return;
     }
     void window.agent.setGoal({ sessionId: sid, objective: cmd.objective, ...(cmd.maxTurns !== undefined ? { maxTurns: cmd.maxTurns } : {}), ...(cmd.maxUsd !== undefined ? { maxUsd: cmd.maxUsd } : {}) }).then((r) => {
       if (!r.ok) { setLastError(STR.goal.setFail.replace("{reason}", r.error ?? "未知原因"), sid); return; }
-      void send(cmd.objective, attachments);
+      void send(cmd.objective, attachments, action);
     }, (err: unknown) => {
       setLastError(STR.goal.setFail.replace("{reason}", err instanceof Error ? err.message : String(err)), sid);
     });
@@ -319,47 +362,6 @@ export function useRunQueue(deps: RunQueueDeps) {
     if (text === null) { setLastError("重试失败：找不到上一轮的输入原文", sid); return; }
     void send(text);
   }, [send, setLastError]);
-
-  /** 重启恢复：不自动执行，用户显式点「继续发送」才把队首交给同一条 runOn/权限/沙箱链路。
-   *  （第十三遍拆出按 sid 版：陈旧旗自愈要按点击时的会话派发，不随 activeId 漂。） */
-  const resumeQueueFor = useCallback((sid: string, workspace?: string | null) => {
-    const runWs = workspace === undefined ? workspaceRef.current : workspace;
-    if (runningSet.current.has(runKey(runWs, sid))) return;
-    void runOn(sid, null, runWs).catch((err: unknown) => {
-      setLastError(`恢复发送失败：${err instanceof Error ? err.message : String(err)}`, sid);
-    });
-  }, [runOn, setLastError]);
-  const resumeQueue = useCallback(() => {
-    const sid = activeIdRef.current;
-    if (sid !== null) resumeQueueFor(sid);
-  }, [resumeQueueFor]);
-
-  /** 打断/停止的唯一实现（第十三遍·业主实测「排队中·打断并发送，点击没有反应」）：main 答
-   *  {ok:false,「会话不在运行」}＝本实例「运行中」是陈旧旗——旧代码 void 掉结果，点了像没点。
-   *  现在摘旗重渲染，再照「停止后队列照派」的既有语义把队列续上（对「打断并发送」＝用户按的
-   *  正是「这条现在发」；对停止钮＝与正常打断同形）。同拍竞态守卫见 shouldHealStaleRun。 */
-  const cancelRunHeal = useCallback((sid: string, workspace?: string | null) => {
-    const runWs = workspace === undefined ? workspaceRef.current : workspace;
-    const key = runKey(runWs, sid);
-    const genAtClick = runGen.current.get(sid) ?? 0;
-    void window.agent.runCancel(sid, runWs ?? undefined).then((res) => {
-      if (!res.ok && res.code !== undefined) {
-        setLastError(res.error ?? "停止失败：会话目标校验未通过", sid);
-        return;
-      }
-      const heal = shouldHealStaleRun({
-        cancelOk: res.ok,
-        genAtClick,
-        genNow: runGen.current.get(sid) ?? 0,
-        flagPresent: runningSet.current.has(key),
-      });
-      if (!heal) return;
-      runningSet.current.delete(key);
-      force((n) => n + 1);
-      resumeQueueFor(sid, runWs); // 无队列 ⇒ 自然 no-op
-    }).catch(() => undefined);
-  }, [resumeQueueFor, setLastError]);
-
 
   const activeKey = activeId === null ? null : runKey(activeWorkspace, activeId);
   const queueSaving = activeKey !== null && queueWrites.current.has(activeKey);

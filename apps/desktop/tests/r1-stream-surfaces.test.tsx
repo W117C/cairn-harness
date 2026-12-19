@@ -108,15 +108,14 @@ describe("代码块：复制状态 2.5s + data-copied", () => {
     expect(css).toContain('.md-copy[data-copied="true"]');
   });
 
-  it("暗色码面：官方灰阶 + 12px 壳 + 36px 头 + 13/1.6 码面", () => {
+  it("代码块跟随主题，头部与复制操作保持可读，长行局部滚动", () => {
     const css = read("../src/renderer/styles.css");
-    expect(css).toMatch(/\.md-code\s*\{[^}]*background:\s*var\(--gray-900\)/s);
-    expect(css).toMatch(/\.md-code\s*\{[^}]*border-radius:\s*var\(--radius-composer-card\)/s);
-    expect(css).toMatch(/\.md-code-head\s*\{[^}]*height:\s*36px/s);
+    expect(css).toMatch(/\.md-code, \.md-table-wrap, \.changes-card\s*\{[^}]*background:\s*var\(--evidence-surface\)/s);
+    expect(css).toMatch(/\.md-code, \.md-table-wrap, \.changes-card\s*\{[^}]*border-radius:\s*12px/s);
+    expect(css).toMatch(/\.md-code-head\s*\{[^}]*height:\s*40px/s);
+    expect(css).toMatch(/\.md-copy\s*\{[^}]*height:\s*30px/s);
     expect(css).toMatch(/\.md-code pre\s*\{[^}]*font-size:\s*var\(--fs-code\)/s);
     expect(css).toMatch(/\.md-code pre\s*\{[^}]*line-height:\s*1\.6/s);
-    // 皮肤层近似值（白底 / 15px）会被更高特异性的官方值覆盖；真机读数钉住这一层。
-    expect(css).toContain("body[data-dsh-claude-style] .md-body .md-code { background: var(--gray-900)");
-    expect(css).toContain("body[data-dsh-claude-style] .md-body .md-code pre { font-size: var(--fs-code)");
+    expect(css).toMatch(/\.md-code pre\s*\{[^}]*overflow-x: auto[^}]*color: hsl\(var\(--text-000\)\)/s);
   });
 });

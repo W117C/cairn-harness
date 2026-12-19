@@ -32,15 +32,15 @@ describe("QuickStarts（空屏建议行 SSR）", () => {
     // 2026-10-28 第 735 页：建议是**一条阅读序列**，不是三张等权卡片；2 列网格会留出第四格空洞。
     expect(css).toMatch(/\.starts\s*{[^}]*display:\s*flex/s);
     expect(css).toMatch(/\.starts\s*{[^}]*flex-direction:\s*column/s);
-    expect(css).toMatch(/\.start\s*{[^}]*grid-template-columns:\s*22px minmax\(0, 1fr\) 16px/s);
+    expect(css).toMatch(/\.start\s*{[^}]*grid-template-columns:\s*17px minmax\(0, 1fr\) 16px/s);
     // 2026-11-01：通栏 hairline 分隔撤下（横线跨满列宽像表格）；悬停底纹给圆角。
     expect(css).not.toMatch(/\.starts\s*{[^}]*border-top/s);
     expect(css).not.toMatch(/\.start\s*{[^}]*border-bottom/s);
     expect(css).toMatch(/\.start\s*{[^}]*border-radius:\s*var\(--radius-sm\)/s);
     expect(css).toContain(".start:hover .start-go");
-    expect(css).toContain("@media (max-width: 620px)");
+    expect(css).toContain("@container (max-width: 680px)");
     expect(css).toContain("@keyframes rise-in");
-    expect(css).toContain(".empty-below { padding-left: 16px; padding-right: 16px; }");
+    expect(css).toContain("width: min(var(--composer-width), 100% - 32px);");
     expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*animation:\s*rise-in/s);
     expect(css).not.toContain(".pill {");
   });
@@ -55,11 +55,11 @@ describe("QuickStarts（空屏建议行 SSR）", () => {
 });
 
 describe("空屏（App 源文哨兵 · P2-1）", () => {
-  it("hero：珊瑚星标 + 按时段问候同一行 + 项目 chip（含分支位）", () => {
+  it("hero：珊瑚星标 + 按模式问候同一行 + 项目 chip（含分支位）", () => {
     expect(appSrc).toContain('className="empty-greet"');
     expect(appSrc).toContain('className="empty-greet-mark"');
     expect(appSrc).not.toContain("empty-brand");
-    expect(appSrc).toContain("greetingFor(new Date().getHours())");
+    expect(appSrc).toContain("STR.empty.greetingCode");
     expect(appSrc).toContain("STR.empty.greetingAsk");
     expect(appSrc).toContain("empty-chip");
     expect(appSrc).toContain("GitBranch");
@@ -102,12 +102,13 @@ describe("空屏（App 源文哨兵 · P2-1）", () => {
     expect(appSrc).toContain('current < 0 && e.key !== "ArrowDown"');
   });
 
-  it("居中枢位：main 挂 data-empty；hero 底对齐 + .empty-tail 弹性空带（flex 2.5）", () => {
+  it("居中枢位：main 挂 data-empty；顶部与底部使用自动外边距", () => {
     expect(appSrc).toContain('data-empty={showEmpty ? "true" : "false"}');
     expect(appSrc).toContain("empty-tail");
     expect(css).toContain('.main[data-empty="true"] .empty');
     expect(css).toContain(".empty-tail");
-    expect(css).toMatch(/\.empty-tail\s*\{[^}]*flex:\s*2\.5/);
+    expect(css).toContain('.main[data-empty="true"] .zone-stream { flex: none; margin-top: auto; }');
+    expect(css).toContain(".empty-tail { margin-bottom: auto; }");
   });
 
   it("下沉动画：FLIP（animate + 200ms + reduced-motion 直落）", () => {
@@ -175,8 +176,8 @@ describe("项目 chip 命名一致性", () => {
 describe("空屏字级层级", () => {
   it("衬线大字 + 珊瑚星标（对照 Claude 桌面端 hero）", () => {
     const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
-    expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-family:[^}]*Songti SC/s);
-    // 2026-12-18：回摆到居中的 hero 大字（--fs-hero 32px）——对照 Claude 桌面端首页；
+    expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-family:\s*var\(--font-display\)/s);
+    expect(readFileSync(new URL("../src/renderer/tokens.css", import.meta.url), "utf8")).toMatch(/--font-display:[^;]*Songti SC[^;]*serif;/);
     // 仍不用 vw 流体字号（clamp），字号是有界的固定档，只随用户字号偏好缩放。
     expect(css).toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*var\(--fs-hero\)/s);
     expect(css).not.toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size:\s*clamp/s);
@@ -184,14 +185,13 @@ describe("空屏字级层级", () => {
     expect(appSrc).toContain('className="empty-greet-mark"');
   });
 
-  it("620px 以下星标对齐首行，中文问候均衡换行而不是留下短尾", () => {
-    const narrow = css.match(/@media \(max-width: 620px\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(narrow).toMatch(/\.empty h1\.empty-greet\s*{[^}]*align-items:\s*flex-start/s);
-    // 窄窗不再反向上调字号（原来 clamp(1.75rem,7vw,2rem) 比基准还大一档）。
-    expect(narrow).not.toMatch(/\.empty h1\.empty-greet\s*{[^}]*font-size/s);
-    expect(narrow).toMatch(/\.empty-greet-mark\s*{[^}]*margin-top:\s*0\.22em/s);
-    expect(narrow).toMatch(/\.empty-greet > span\s*{[^}]*text-wrap:\s*balance/s);
-    expect(narrow).toMatch(/\.empty-greet-period\s*{[^}]*white-space:\s*nowrap/s);
-    expect(appSrc).toContain('className="empty-greet-period"');
+  it("按主区可用宽度收小问候，文字平衡换行，项目及建议和输入对齐", () => {
+    const narrow = css.match(/@container \(max-width: 680px\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(narrow).toContain("--fs-hero: var(--fs-hero-compact)");
+    expect(narrow).toContain("text-wrap: balance");
+    expect(css).toMatch(/\.empty-below\s*{[^}]*width: min\(var\(--composer-width\), 100% - 32px\)/);
+    expect(css).toMatch(/\.zone-composer\s*{[^}]*width: min\(var\(--composer-width\), 100% - 32px\)/);
+    expect(appSrc).toContain('navigation.mode === "code" ? STR.empty.greetingCode : STR.empty.greetingAsk');
+    expect(appSrc).not.toContain('className="empty-greet-period"');
   });
 });

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PaneDock } from "../src/renderer/components/PaneDock";
-import { AppRail } from "../src/renderer/components/AppRail";
+import { AccountMenu } from "../src/renderer/components/AccountMenu";
 import { SidebarRail } from "../src/renderer/components/SidebarRail";
 const noop = () => undefined;
 it("单窗格占满：两块常驻、只显示激活窗格，标签切换、＋开新窗格、关闭入口在标签对应的块头上", () => {
@@ -26,33 +26,23 @@ it("单窗格占满：两块常驻、只显示激活窗格，标签切换、＋�
   expect(html).not.toContain("恢复多面板布局");
   expect(html).toContain('aria-label="添加面板"');
 });
-it("收起侧栏仍可新建、搜索、打开文件和设置，且同一入口只出现一次", () => {
-  // 2026-10-31 业主截图：收起态两栏各有一枚滑杆「设置」、标题栏与侧栏各有一枚「展开」。
-  // 2026-11-03 起设置入口固定在全局轨底部的头像菜单：不再有第二枚滑杆。
+it("折叠后只有标题栏提供展开和双模式切换，不再另占一列", () => {
   const html = renderToStaticMarkup(
-    <>
-      <AppRail destination="chat" onOpen={noop} account={{ onOpenSettings: noop }} />
-      <SidebarRail onNewTask={noop} onSearch={noop} onFiles={noop} onTerminal={noop} />
-    </>,
+    <SidebarRail collapsed toggle={noop} navigation={{mode:"code", switchMode:noop, back:noop, forward:undefined}} />
   );
-  for (const label of ["新建任务", "搜索会话与命令", "打开文件窗格", "打开终端窗格", "设置、外观与用量"]) {
+  for (const label of ["展开侧栏", "后退", "前进", "Cairn", "Code"]) {
     expect(html).toContain(`aria-label="${label}"`);
   }
-  expect((html.match(/aria-label="设置、外观与用量"/g) ?? []).length).toBe(1);
-  expect(html).not.toContain('aria-label="展开侧栏"');
+  expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+  expect(html.match(/disabled=""/g)).toHaveLength(1);
+  expect(html).not.toContain("sidebar-rail");
 });
 
-it("账户菜单固定在轨底部：任意目的地/收起/专注态都只有这一道门", () => {
-  // 2026-11-03 业主：「设置和偏好挪到左边底下……底部图标是用户头像」。
-  // 旧规则（页脚在场就撤掉轨上的设置）已作废：全局轨始终给唯一入口，侧栏不再有页脚。
-  for (const destination of ["chat", "plugins", "memory", "automation"] as const) {
-    const html = renderToStaticMarkup(<AppRail destination={destination} onOpen={noop} account={{ onOpenSettings: noop }} />);
-    expect((html.match(/aria-label="设置、外观与用量"/g) ?? []).length, destination).toBe(1);
-    expect(html).not.toContain('aria-label="设置"');
-  }
-  const src = readFileSync(fileURLToPath(new URL("../src/renderer/panes/WorkbenchSidebar.tsx", import.meta.url)), "utf8");
-  expect(src).not.toContain("footerMenuVisible");
-  expect(src).toContain("account={props.account ?? { onOpenSettings: props.onSettings }}");
+it("设置只从头像菜单打开，主题开关独立", () => {
+  const html = renderToStaticMarkup(<AccountMenu onOpenSettings={noop} onThemeChange={noop} />);
+  expect(html.match(/aria-label="设置、外观与用量"/g)).toHaveLength(1);
+  expect(html.match(/aria-label="切换主题"/g)).toHaveLength(1);
+  expect(html).not.toContain('aria-label="设置"');
 });
 
 it("关掉最后一个窗格：焦点回到工具栏入口，不掉到 document.body", () => {

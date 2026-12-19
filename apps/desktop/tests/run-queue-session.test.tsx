@@ -44,6 +44,22 @@ function harness(sessionId: string | null = "current") {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("send keeps the active conversation", () => {
+  it("keeps steering, FIFO queueing and explicit interruption distinct", async () => {
+    const { agent, actions, deps } = harness();
+    const key = runKey("/workspace", "current");
+    deps.runningSet.current.add(key);
+    await actions.send("continue");
+    expect(agent.runSteer).toHaveBeenCalledWith("current", "continue", "/workspace");
+    await actions.send("next", [], "queue");
+    await actions.send("last", [], "queue");
+    expect(agent.runCancel).not.toHaveBeenCalled();
+    expect(deps.sendQueue.current.get(key)?.map(item => item.text)).toEqual(["next", "last"]);
+    await actions.send("urgent", [], "interrupt");
+    expect(agent.runSteer).toHaveBeenCalledTimes(1);
+    expect(agent.runCancel).toHaveBeenCalledExactlyOnceWith("current", "/workspace");
+    expect(deps.sendQueue.current.get(key)?.map(item => item.text)).toEqual(["urgent", "next", "last"]);
+  });
+
   it("reports a refused background run instead of claiming it started", async () => {
     const { agent, actions } = harness();
     agent.run.mockResolvedValueOnce({ ok: false, error: "同名会话被其他工作区的执行占用" });

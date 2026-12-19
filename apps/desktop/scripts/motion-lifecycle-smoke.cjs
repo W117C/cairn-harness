@@ -61,11 +61,33 @@ async function main() {
   await js(`document.documentElement.setAttribute('data-reduce-motion', 'true')`);
   await pause(40);
   await check('应用内减弱动效停掉逐格加载标动效', `(() => { const css = getComputedStyle(document.querySelector('.cairn-loader path')); return { ok: css.animationName === 'none', animation: css.animationName }; })()`);
+  await check('减弱动效覆盖按钮过渡和伪元素延迟', `(() => {
+    const button = document.querySelector('.send-btn.stop');
+    const style = getComputedStyle(button);
+    const pseudo = getComputedStyle(button, '::after');
+    return parseFloat(style.transitionDuration) <= 0.00001 && parseFloat(pseudo.animationDuration) <= 0.00001 && pseudo.animationDelay === '0s';
+  })()`);
   await js(`document.documentElement.removeAttribute('data-reduce-motion')`);
   await pause(40);
   await check('恢复动效后逐格加载标继续动', `getComputedStyle(document.querySelector('.cairn-loader path')).animationName === 'cairn-cell'`);
   await emit({ type: 'user_message', content: '检查发送与输出动效' });
   await check('用户事件抵达时没有等待 Logo 闪退', `${waiting} === 1`);
+  await emit({ type: 'todo_updated', callId: 'tasks', items: [
+    { text: '确认项目目录', state: 'done' }, { text: '检查输入框布局', state: 'pending' }, { text: '运行桌面端测试', state: 'pending' },
+  ] });
+  await emit({ type: 'thinking_delta', callId: 'motion-1', text: '检查不同宽度下的输入框。' });
+  await waitFor(`!!document.querySelector('.row.think[data-running=true] .think-toggle')`);
+  await check('当前轮显示实际清单和进度', `document.querySelector('.turn-progress .ws-count')?.textContent === '1/3' && document.querySelectorAll('.turn-progress .ws-item.done').length === 1`);
+  await check('思考中默认收起，不锁定开关', `document.querySelector('.row.think[data-running=true] .think-body').inert && document.querySelector('.row.think[data-running=true] .think-toggle').getAttribute('aria-expanded') === 'false' && !document.querySelector('.row.think[data-running=true] .think-toggle').hasAttribute('aria-disabled')`);
+  await check('只收到思考时没有第二个光标或加载标', `document.querySelectorAll('.reading .cairn-loader').length === 1 && !document.querySelector('.reading .cursor')`);
+  await pause(350);
+  writeFileSync(join(out, 'progress.png'), (await win.webContents.capturePage()).toPNG());
+  await js(`document.querySelector('.row.think[data-running=true] .think-toggle').click()`);
+  await emit({ type: 'thinking_delta', callId: 'motion-1', text: '核对临界尺寸。' });
+  await waitFor(`document.querySelector('.row.think[data-running=true] .think-body').textContent.includes('核对临界尺寸')`);
+  await check('展开后持续接收思考内容', `!document.querySelector('.row.think[data-running=true] .think-body').inert && document.querySelector('.row.think[data-running=true] .think-body').textContent.includes('核对临界尺寸')`);
+  await js(`document.querySelector('.row.think[data-running=true] .think-toggle').click()`);
+  await waitFor(`document.querySelector('.row.think[data-running=true] .think-body').inert`);
   await emit({ type: 'assistant_delta', callId: 'motion-1', text: '先读取项目。' });
   await check('首个增量接替等待 Logo 并保留追字光标', `${waiting} === 0 && document.querySelectorAll('.row.assistant .spark .cairn-loader').length === 1 && !!document.querySelector('.row.assistant .cursor')`);
   await emit({ type: 'usage', inputTokens: 10, outputTokens: 5 });
@@ -83,6 +105,7 @@ async function main() {
   await check('请求错误立即清掉模型等待', `${waiting} === 0`);
   await js(`window.__cairnReleaseRun({ ok: false, error: 'synthetic request failure' })`);
   await waitFor(`!document.querySelector('.send-btn.stop')`);
+  await check('失败后撤下运行清单，保留错误消息', `!document.querySelector('.turn-progress') && !!document.querySelector('.error-row')`);
   await check('失败收束后无残留 Logo 或顶部运行态', noMotion);
   await send('切换会话边界');
   await waitFor(`window.__cairnRuns().length === 2`);

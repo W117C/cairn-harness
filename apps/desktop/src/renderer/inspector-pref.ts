@@ -15,3 +15,14 @@ export function initialInspectorOpen(s: {
   if (s.prefSet) return s.defaultOpen;
   return s.paneCount > 0;
 }
+
+/** 手动宽度保留旧版 320–420 的偏好，新版宽屏最多可拖到 650。 */
+export function inspectorWidth(viewport: number, saved: number): number {
+  if (Number.isFinite(saved) && saved >= 320 && saved <= 650) return Math.round(saved);
+  return Math.min(650, Math.max(360, Math.round(viewport * 0.33)));
+}
+
+/** 默认侧栏 288px。拖宽侧栏或另外打开插件时也要给中间对话留出空间。 */
+export function inspectorOverlays(viewport: number, available: number): boolean {
+  return viewport <= 1160 || available <= 872;
+}

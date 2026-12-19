@@ -18,7 +18,7 @@ describe("浏览器窗格放大（2026-11-03 业主）", () => {
     expect(src).toContain('data-maximized={maximized ? "true" : "false"}');
     const rule = styles.match(/\.pane-workbench\[data-maximized="true"\]\s*\{[^}]*\}/s)?.[0] ?? "";
     expect(rule).toContain("position: fixed");
-    expect(rule).toContain("top: 38px"); // 标题栏之下；标题栏仍可拖动/关窗
+    expect(rule).toContain("top: var(--titlebar-height)"); // 标题栏之下；标题栏仍可拖动/关窗
     expect(rule).toContain("left: var(--pane-max-left, 0px)"); // 只盖中间对话、保留左栏
     expect(rule).toContain("z-index: 2000");
     expect(rule).toContain("background: hsl(var(--bg-100))");
@@ -29,7 +29,7 @@ describe("浏览器窗格放大（2026-11-03 业主）", () => {
     expect(src).toContain("<Maximize2 size={13} />");
     expect(src).toContain("<Minimize2 size={13} />");
     expect(src).toContain("const [maximized, setMaximized] = useState(false)");
-    expect(src).toContain('if (active !== "browser" && maximized) setMaximized(false)');
+    expect(src).toContain('if ((active !== "browser" || props.browserVisible === false) && maximized) setMaximized(false)');
     expect(src).toContain('if (e.key === "Escape")');
     // 左边界按中心列的真实矩形量（量法在 use-maximized-left hook 里），侧栏拖宽/收起/窗口缩放都要重新贴合。
     const maxHook = read("../src/renderer/components/use-maximized-left.ts");

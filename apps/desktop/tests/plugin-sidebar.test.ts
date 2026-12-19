@@ -75,6 +75,6 @@ describe("mod 侧栏", () => {
     expect(block).toContain("min-width: 280px");
     expect(css).toContain(".shell { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;");
     expect(css).toContain("@media (max-width: 1120px)");
-    expect(css).toContain("position: fixed; top: 38px; right: 0; bottom: 0; z-index: 70;");
+    expect(css).toContain("position: fixed; top: var(--titlebar-height); right: 0; bottom: 0; z-index: 70;");
   });
 });

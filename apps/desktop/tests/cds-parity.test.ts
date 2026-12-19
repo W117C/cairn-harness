@@ -208,7 +208,7 @@ describe("实测值对得上官方（证据来自真实 renderer 的 getComputed
   });
 });
 
-describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元素被皮肤盖住的假通过）", () => {
+describe("宿主桌面绘制采用阶段 P 色板，官方灰阶单独校验", () => {
   // 教训：先前只量 `--surface-*` 令牌，全绿；实际截图暗色整屏却是皮肤近似色 #141413。
   // 这组断言量 `.side` / body / `[data-composer-card]` 的**实际背景色**，且要求 appRendered。
   const m = measured as unknown as {
@@ -221,15 +221,18 @@ describe("画出来的颜色 = 官方档位（2026-10-28 补：令牌对但元�
     expect(m.appRendered).toBe(true);
   });
 
-  it.skipIf(!hasMeasured)("亮色：页面 gray-10 / 侧栏 gray-20 / 卡片 gray-0", () => {
-    expect(hex(m.light.paint?.body as string)).toBe("#fcfcfb");
-    expect(hex(m.light.paint?.sidebar as string)).toBe("#f9f9f7");
-    expect(hex(m.light.paint?.composerCard as string)).toBe("#ffffff");
-  });
-
-  it.skipIf(!hasMeasured)("暗色：页面 gray-850 / 侧栏 gray-870 / 卡片 gray-830（页面与侧栏对真机实测）", () => {
-    expect(hex(m.dark.paint?.body as string)).toBe("#151515");
-    expect(hex(m.dark.paint?.sidebar as string)).toBe("#111111");
-    expect(hex(m.dark.paint?.composerCard as string)).toBe("#1a1a19");
-  });
+  for (const [theme, canvas, sidebar, card, ink, muted] of [
+    ["light", "#ffffff", "#f7f7f6", "#ffffff", "#232320", "#65635b"],
+    ["dark", "#191919", "#1f1f1f", "#303030", "#eeeeee", "#aaa9a6"],
+  ] as const) {
+    it.skipIf(!hasMeasured)(theme + " 页面、能力轨、侧栏、输入卡和文字", () => {
+      const paint = m[theme].paint!;
+      expect(hex(paint.body!)).toBe(canvas);
+      expect(hex(paint.rail!)).toBe(sidebar);
+      expect(hex(paint.sidebar!)).toBe(sidebar);
+      expect(hex(paint.composerCard!)).toBe(card);
+      expect(hex(paint.ink!)).toBe(ink);
+      expect(hex(paint.muted!)).toBe(muted);
+    });
+  }
 });

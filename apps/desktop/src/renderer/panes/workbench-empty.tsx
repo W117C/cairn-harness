@@ -8,7 +8,6 @@ import { ErrorStrip } from "../components/ErrorStrip";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { NoticeStrip } from "../components/NoticeStrip";
 import { ProviderBanner } from "../components/ProviderBanner";
-import { STR } from "../strings";
 import type { SurfaceError } from "../surface-error";
 
 export interface WorkbenchEmptySurfaceProps {
@@ -67,7 +66,7 @@ export function WorkbenchEmptySurface(props: WorkbenchEmptySurfaceProps): React.
       <div className="empty">
         <h1 className="empty-greet" data-dsh-claude-part="hero-headline" data-dsh-claude-holds="hero-mark">
           <CairnMark className="empty-greet-mark" />
-          <span><span className="empty-greet-period">{greeting}，</span>{STR.empty.greetingAsk}</span>
+          <span>{greeting}</span>
         </h1>
       </div>
     </div>

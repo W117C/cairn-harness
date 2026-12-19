@@ -1,12 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════
-   Cairn 桌面端 · 设计 token（v3 · Claude 暖色盘）
-   依据：业主 2026-10-17「桌面端设计要像 Claude」＋设计规范 §4.1（Claude 蓝本值）。
-         2026-10-16 brief 的冷灰一套作废（见 §9 2026-10-17 追记）。
+   Cairn 桌面端 · 阶段 P 确认的界面色板与字体。官方 CDS 提供控件契约和语义色。
    结构（三层，组件只许消费语义层）：
      ① 命名色阶（gray 中性谱 + orange 蓝本族留档；语义按主题取值）
      ② 语义令牌（bg / text / accent / 语义三色 + 结构语义；组件唯一消费面）
      ③ 刻度（字号 / 控件高 / 圆角 / 间距 / 内边距；× --rem-scale）
-   存储纪律：色彩一律 HSL 三元组裸值（`H S% L%`），消费时
+   存储纪律：基础色用 HSL 三元组裸值（`H S% L%`），消费时
      `hsl(var(--token))` 或 `hsl(var(--token) / α)`。色阶永不被组件直接引用。
    主题：亮色在 :root，暗色在 [data-theme="dark"]（data 属性切换）。
      用户字号偏好（双轴 · 文字轴）在 [data-text-size]。
@@ -109,31 +107,23 @@
   --role-warning-on: 0 0% 100%;
 
   /* ── ② 语义令牌（亮色 · 暗色的同构一套）───────────────────────── */
-  /* 2026-10-17 业主裁「桌面端设计要像 Claude」：色板回到设计规范 §4.1 的 Claude
-     暖色盘（暖米白画布 / 暖中性描边 / 陶土橙）。2026-10-16 brief 的冷灰一套
-     （#F5F5F7 / #EBEBED / #1D1D1F）作废——冷灰是「像 IDE」，不是「像 Claude」。
-     与 §4.1 定值的唯一偏差：--text-400/500 由 #73726C 压到 #66655C——#73726C 在
-     bg-400 #E8E6DC 上只有 4.34:1，过不了本仓 tokens.test 的 4.5:1 闸；色相同在
-     暖中性（48°），肉眼同族。偏差逐条在 §9 在册。 */
-  --bg-000: 0 0% 100%;           /* surface #FFFFFF */
-  --bg-100: 48 33.3% 97.1%;      /* base #FAF9F5（暖米白画布） */
-  --bg-200: 52.5 28.6% 94.5%;    /* sidebar #F5F4ED */
-  --bg-300: 48 25% 92.2%;        /* well / 用户气泡 #F0EEE6 */
+  /* 阶段 P 确认的桌面色板。宿主与皮肤共用这些 HSL 分量，启动屏与 bg-100 对齐。 */
+  --bg-000: 0 0% 100%;           /* 卡片 #ffffff */
+  --bg-100: 0 0% 100%;           /* 画布 #ffffff */
+  --bg-200: 60 5.88% 96.67%;     /* 侧栏 #f7f7f6 */
+  --bg-300: 40 10.34% 94.31%;    /* 气泡 #f2f1ef */
+  --composer-fill: hsl(var(--bg-000));
   --bg-400: 50 20.7% 88.6%;      /* #E8E6DC */
   --bg-500: 50 20.7% 88.6%;
   --bg-elevated: 0 0% 100%;      /* elevated（亮色靠阴影抬升）#FFFFFF */
-  /* 用户气泡底：亮色取 well（比画布深一档），暗色取 surface（比背景亮一档）——
-     「气泡要浮起来」在两个主题里方向相反，不能共用 bg-300。 */
   --user-bubble-bg: hsl(var(--bg-300));
 
-  --text-000: 60 2.6% 7.6%;      /* #141413（暖近黑） */
-  /* --text-100：2026-10-20 补定义。此前未定义但被 styles.css:1315 / :1804 两处引用
-     （`hsl(var(--text-100))`），悬空 var 让那两条声明静默失效、退回继承色。
-     语义定位：介于主文字 text-000 与次级 text-200 之间的「强调正文」（如 <strong>）。*/
-  --text-100: 60 2.6% 15.4%;     /* #282826（比 text-000 浅一档，仍是暖近黑同族） */
-  --text-200: 60 2.5% 23.3%;     /* #3D3D3A */
-  --text-300: 60 2.5% 23.3%;
-  --text-400: 48 5.2% 37.8%;     /* #66655C（暖中性，正常字号 ≥4.5:1） */
+  --text-000: 60 4.48% 13.14%;   /* #232320 */
+  --text-100: var(--text-000);
+  --text-200: 60 3.03% 38.82%;   /* #666660 */
+  --text-300: var(--text-200);
+  /* 小字在气泡、菜单和悬停背景上也要保持 4.5:1。 */
+  --text-400: 48 5.2% 37.8%;
   --text-500: 48 5.2% 37.8%;
 
   /* 品牌陶土橙（brief：保留现有陶土橙 ≈#d97757，只用于品牌/主按钮） */
@@ -180,12 +170,10 @@
   --fg-on-accent: 0 0% 100%;     /* #FFFFFF */
   --fg-on-danger: 0 0% 100%;     /* #FFFFFF（红底 4.8:1） */
 
-  /* 主按钮（语义，2026-10-17）：亮色 = 暖近黑实底 + 浅字；暗色 = 抬升面 + 亮字。
-     修的是暗色里「主按钮变纯白块」——原写法直接把 text-000 当底色，暗色 text-000
-     本身是暖白，于是新任务/确定类按钮在暗界面翻成白底黑字，抢走整个视觉重心。
-     组件只消费这三个语义位，不再各自写反色。 */
-  --btn-primary-bg: hsl(var(--text-000));
-  --btn-primary-bg-hover: hsl(var(--text-000) / 88%);
+  /* P 原型的主操作，危险与停止继续使用专用颜色。 */
+  --action-fill: 15.71 56.76% 43.53%;  /* #ae5130 */
+  --btn-primary-bg: hsl(var(--action-fill));
+  --btn-primary-bg-hover: color-mix(in srgb, var(--btn-primary-bg) 92%, black);
   --btn-primary-fg: hsl(var(--bg-100));
   --btn-primary-border: transparent;
 
@@ -299,7 +287,8 @@
   --fs-heading-xl: calc(1.125rem * var(--rem-scale));    /* 18 */
   --fs-title-md: calc(1.25rem * var(--rem-scale));       /* 20 */
   --fs-title-lg: calc(1.375rem * var(--rem-scale));      /* 22 */
-  --fs-hero: calc(2rem * var(--rem-scale));              /* 32 · 首页 hero（2026-12-18 对照 Claude 桌面端居中大字） */
+  --fs-hero-compact: calc(2rem * var(--rem-scale));   /* 32 · 窄窗问候 */
+  --fs-hero: calc(2.25rem * var(--rem-scale));          /* 36 · 桌面问候 */
   --fs-prose-s: calc(0.8125rem * var(--rem-scale));      /* 13 */
   --fs-prose-m: calc(0.875rem * var(--rem-scale));       /* 14 */
   --fs-prose-l: calc(0.9375rem * var(--rem-scale));      /* 15 */
@@ -318,7 +307,7 @@
   /* 组件尺寸档（2026-10-20 批 110）：外壳/会话/按钮的常用固定行高也吃同一根
      --size-scale；此前只有 1 处菜单项用 --h-control-*，其余是硬编码 px，
      用户在设置里改「界面密度」几乎看不到变化。 */
-  --h-row: calc(26px * var(--size-scale));                 /* 会话行/分组头/会话条 */
+  --h-row: calc(34px * var(--size-scale));                 /* 会话行/分组头/会话条 */
   --h-btn: calc(26px * var(--size-scale));                 /* mini-btn */
   --h-btn-sm: calc(24px * var(--size-scale));              /* iconbtn.sm / tb-btn */
   --h-btn-lg: calc(28px * var(--size-scale));              /* iconbtn / 新任务 */
@@ -331,7 +320,7 @@
   --sw-knob-inset: calc(2px * var(--size-scale));
   --w-row-action: calc(28px * var(--size-scale));          /* 行操作条宽 */
   --h-row-action: calc(22px * var(--size-scale));          /* 行操作条高 / 折叠钮 */
-  --h-send: calc(34px * var(--size-scale));                /* 发送/打断圆钮（官方 .primary 34） */
+  --h-send: calc(32px * var(--size-scale));
   --h-menu-item: calc(2.25rem * var(--size-scale));       /* 36 · 弹层条目（批 5 细则 §五） */
   /* 嵌套控件高 */
   --h-nested-1: calc(1rem * var(--size-scale));
@@ -346,7 +335,7 @@
   --radius-md: calc(0.625rem * var(--size-scale));        /* 10 */
   --radius-lg: calc(0.625rem * var(--size-scale));        /* 10 */
   --radius-composer: calc(0.875rem * var(--size-scale));  /* 14 · 用户气泡 */
-  --radius-composer-card: calc(0.75rem * var(--size-scale)); /* 12 · v3 composer（v2 是 14） */
+  --radius-composer-card: calc(15px * var(--size-scale));
   --radius-pop: calc(0.875rem * var(--size-scale));       /* 14 · 设置卡/大面板 */
   --radius-pop-v3: calc(0.625rem * var(--size-scale));    /* 10 · v3 panel-radius（菜单/浮层） */
   --radius-field: calc(0.5rem * var(--size-scale));       /* 8 · 设置页控件（2026-10-16 模型/通道页重做） */
@@ -438,7 +427,13 @@
   --fw-heavy: 700;
 
   /* 非色彩刻度 */
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-ui: "Claude Style Inter", -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: "Claude Style Noto Serif", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", monospace;
+  --icon-compact: calc(16px * var(--size-scale));
+  --titlebar-height: 44px;
+  --icon-standard: calc(18px * var(--size-scale));
+  --icon-stroke: 1.75;
   /* 卡片投影（v3 `--cds-shadow-sm` 亮色实测）：0 1px 2px 0 #0000000d。 */
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.05);
   /* 弹层投影（v3 `--cds-shadow-popover` 亮色实测）：8px 24px #0000001f + 2px 6px #00000014。 */
@@ -461,16 +456,9 @@
   --semantic-warning-border: hsl(var(--color-risk) / 35%);
   --semantic-info-surface: hsl(var(--bg-200));
   --semantic-info-border: var(--hairline-strong);
-  --reading: 52rem; /* 阅读列 832px（2026-10-21 设计重做：1440 下 760 留白过大；实际正文 750） */
-  /* ── 对话轨道（2026-10-28 第 754 页）────────────────────────────────
-     一条左轨：轮内**所有**内容（过程带 / 正文 / 交付卡）挂在同一条左轨上
-     （--rail-gutter），一眼能看出「这一轮是一块」；品牌标在标列里，是轨的标记。
-     数值口径：--rail-gutter = 标列 20px + 网格间隙 8px = 28px（正文左轨）；
-     --turn-gap = 24px，与 brief §二.1「消息之间间距 24px」同值——
-     行的外边距那一侧仍写字面量 24px（判卷钉的就是那个字面量），
-     过程带/思考带这一侧走令牌，两边的数必须一致 ⇒ 由 conversation-rail 判卷钉住。 */
-  --rail-gutter: calc(1.75rem * var(--size-scale)); /* 28：正文左轨（标列 20 + 间隙 8） */
-  --reading-pad-x: calc(2.5625rem * var(--size-scale)); /* 41：阅读列两侧气沟 */
+  --reading: 768px;
+  --rail-gutter: 4px; /* 对齐 CDS 正文的首列缩进。 */
+  --reading-pad-x: 16px;
   --turn-gap: calc(1.5rem * var(--size-scale));    /* 24：轮内两段之间的档（= brief §二.1） */
   /* 动效刻度（2026-10-18 建，2026-10-20 按 Claude 实测补全为 5 档时长 × 4 缓动）
      Claude 实测：--cds-dur-snap .12s / fast 60ms / base .2s / sheet .3s / slow .45s；
@@ -479,6 +467,7 @@
      组件不写裸毫秒——同一动作在不同组件时长不一会失去单一事实源。
      命名对齐用途而非数字：instant=微反馈、fast=浮层与微件、med=常态过渡、
      slow=面板/模态（占地的位移要敢给）、sheet=抽屉/大面。 */
+  --t-reduced: 0.01ms;                 /* 减弱动效时保留动画结束事件 */
   --t-instant: 60ms var(--ease-out);   /* 微反馈：hover / 按下 / 勾选（Claude dur-fast 60ms） */
   --t-fast: 140ms var(--ease-out);     /* 浮层与微件（既有区间 120–160ms） */
   --t-med: 200ms var(--ease-out);      /* 常态过渡（Claude dur-base .2s） */
@@ -548,14 +537,6 @@
 }
 
 /* ── 暗色语义（data 属性切换）──────────────────────────────────────── */
-/* 2026-10-20 真机还原更正（原注释的 #262624 系作废，保留在下方备查）：
-   Claude 真机实测（1100×700 原生窗 2× 截图逐像素）：主区底 = rgb(21,21,21) = #151515
-   = gray-850；侧栏底 = #111111 = gray-870。**暗色是越抬升越亮**，与亮色（越抬升越白）
-   方向相同——不是原注释写的「自下而上 #000 → #262624 → #30302E」那种越抬升越暗。
-   实测阶梯（Claude gray 族）：页面 #0b0b0b(900) → 主区 #151515(850) → 卡片 #1a1a19(830)
-   → 弹层 #20201f(800) → 侧栏 #111111(870)。
-   本块按同一方向重排：bg-000(最底) < bg-100(主区) < bg-200(侧栏/卡片) < bg-300(well)。
-   旧值：bg-000 #30302E / bg-100 #262624 / bg-200 #1F1E1D / bg-300 #141413（已作废）*/
 [data-theme="dark"] {
   /* 控件强调色也要分主题（2026-10-21 · v3 实测）：v3 暗色 scope 里
      `--cds-text-accent` = role-accent-**300**（= blue-300 #6da7ec），
@@ -630,21 +611,22 @@
   --role-warning-700: 38.3 89.9% 61.4%;
   --role-warning-800: 22.7 82.5% 31.4%;
 
-  --bg-000: 60 3.4% 11.8%;       /* 最底 surface #1F1E1D（原 #30302E） */
-  --bg-100: 0 0% 8.2%;           /* base 主区 #151515 ← 真机实测（原 #262624）*/
-  --bg-200: 60 2.4% 16.5%;       /* sidebar/卡片 #2A2A28（原 #1F1E1D） */
-  --bg-300: 60 2% 21.6%;         /* well / 用户气泡 #383836（原 #141413） */
+  --bg-000: 0 0% 14.12%;         /* 卡片 #242424 */
+  --bg-100: 0 0% 9.80%;          /* 画布 #191919 */
+  --bg-200: 0 0% 12.16%;         /* 侧栏 #1f1f1f */
+  --bg-300: 0 0% 14.90%;         /* 气泡 #262626 */
+  --composer-fill: hsl(0 0% 18.82%); /* #303030 */
   --bg-400: 60 1.9% 25.5%;       /* 最强底 #424240（原 #000000） */
   --bg-500: 60 1.9% 25.5%;
-  --bg-elevated: 60 2% 21.6%;    /* elevated #383836（原 #383835） */
-  --user-bubble-bg: hsl(var(--bg-300)); /* 暗色气泡比 base 亮一档，与亮色同向 */
+  --bg-elevated: 0 0% 16.08%;    /* 浮层 #292929 */
+  --user-bubble-bg: hsl(var(--bg-300));
 
-  --text-000: 48 33.3% 97.1%;    /* #FAF9F5（暖白） */
-  --text-100: 48 33.3% 93.3%;    /* #F2F0EA（暗色强调正文，比 text-000 深一档） */
-  --text-200: 50 9% 73.7%;       /* #C2C0B6 */
-  --text-300: 50 9% 73.7%;
-  --text-400: 48 5.4% 63.9%;     /* #A8A69E（正常字号 ≥4.5:1） */
-  --text-500: 48 5.4% 63.9%;
+  --text-000: 0 0% 93.33%;       /* #eeeeee */
+  --text-100: var(--text-000);
+  --text-200: 40 2.33% 74.71%;   /* #c0bfbd */
+  --text-300: var(--text-200);
+  --text-400: 45 2.30% 65.88%;   /* #aaa9a6 */
+  --text-500: 45 2.30% 65.88%;
 
   /* 暗色前景档要**提亮**（原橙在 #383836 卡面上只有 3.77:1）：L 59.6%→66% ⇒ 四表面最差 4.57:1。 */
   --accent-brand-ink: 15 63.1% 66%;
@@ -655,11 +637,10 @@
   /* 实色底上的前景：暗色浅红底配深字（6.2:1） */
   --fg-on-danger: 60 2.7% 14.5%; /* #262624 */
 
-  /* 主按钮（暗色）：抬升暖面 + 亮字 + 细描边——不是白底黑字（见 :root 同名注释） */
-  --btn-primary-bg: hsl(var(--bg-elevated));
-  --btn-primary-bg-hover: hsl(var(--bg-elevated) / 78%);
-  --btn-primary-fg: hsl(var(--text-000));
-  --btn-primary-border: var(--hairline-strong);
+  --action-fill: 15.13 68.79% 66.08%;  /* #e48b6d */
+  --btn-primary-bg: hsl(var(--action-fill));
+  --btn-primary-bg-hover: color-mix(in srgb, var(--btn-primary-bg) 90%, white);
+  --btn-primary-fg: hsl(var(--bg-100));
 
   /* 语义三色（2026-10-20）：**暗色块不再写死** —— 已在 :root 挂到 role-* 上，
      暗色分档由上面「角色层 · 暗色分档」块承担（--role-success-450 等）。

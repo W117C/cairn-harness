@@ -59,7 +59,7 @@ describe("文件窗格可恢复性", () => {
 // 只有这里用贴在左上角的 .fp-note 灰字 + 一句命令式 + 括号里的政策复述。
 describe("预览列空态走窗格共用语法", () => {
   it("空态用 .pane-empty，旧的左上角灰字句不回潮", () => {
-    expect(src).toContain('<div className="pane-empty">左边选一个文件，这里看内容。');
+    expect(src).toContain('<div className="pane-empty">选择文件以预览内容');
     for (const gone of ["点文件预览（只读；写入由 agent 走审批）", 'className="fp-note">点文件预览']) {
       expect(src, `这句该留在历史里，不该回到屏上：${gone}`).not.toContain(gone);
     }

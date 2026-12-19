@@ -165,6 +165,7 @@ describe("附件 / 权限菜单可关闭（外点 + Esc）", () => {
   });
   it("权限 chip 与菜单同容器（ref 落点 + 锚定）", () => {
     expect(src).toContain("ref={permWrapRef}");
-    expect(src).toContain('style={{ position: "relative", display: "inline-flex" }}');
+    expect(src).toContain('className="permission-slot" ref={permWrapRef}');
+    expect(readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8")).toContain(".permission-slot { position: relative; display: inline-flex; }");
   });
 });

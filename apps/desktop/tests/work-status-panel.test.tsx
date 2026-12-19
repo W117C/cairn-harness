@@ -3,7 +3,7 @@
 //   在场条件：运行中 或 有清单；两者皆无 ⇒ 不摆（空仪表不是诚实，是噪音）。
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { WorkStatusPill } from "../src/renderer/components/WorkStatusPanel";
+import { TurnProgress, WorkStatusPill } from "../src/renderer/components/WorkStatusPanel";
 import { todoProjection, currentTodoText } from "../src/renderer/derived/todo";
 import { STR } from "../src/renderer/strings";
 import type { AgentEvent } from "../../../src/events";
@@ -16,6 +16,21 @@ const todoEvents = [
 ] as unknown as AgentEvent[];
 
 describe("todoProjection（纯投影）", () => {
+  it("本轮清单忽略子代理和插话，新任务不会误用上轮进度", () => {
+    const events = [...todoEvents,
+      { type: "user_message", content: "补充", origin: { kind: "steering" } },
+      { type: "todo_updated", agent_id: "worker", items: [] },
+    ] as AgentEvent[];
+    const todos = todoProjection(events, "turn")!;
+    const html = renderToStaticMarkup(<TurnProgress todos={todos} />);
+    expect(html).toContain("2/3");
+    expect(html).toContain("方案自治");
+    expect(html).toContain("<details");
+    expect(html.match(/aria-label="已完成"/g)).toHaveLength(2);
+    expect(todoProjection([...events, todoEvents[0]!], "turn")).toBeNull();
+    expect(todoProjection([...events, todoEvents[0]!])).toEqual(todos);
+  });
+
   it("读最后一条 = 当前清单；done 计数对", () => {
     const t = todoProjection(todoEvents)!;
     expect(t.total).toBe(3);

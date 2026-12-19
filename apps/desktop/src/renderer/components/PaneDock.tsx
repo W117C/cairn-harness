@@ -9,7 +9,7 @@ import { isCompositionEnter } from "../ime";
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import "@xterm/xterm/css/xterm.css";
 import "./pane-tabs.css";
-import { ArrowLeft, ArrowRight, Check, Crosshair, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Maximize2, Minimize2, MoreHorizontal, Plus, Presentation, RotateCw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Crosshair, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Maximize2, Minimize2, MoreHorizontal, Plus, Presentation, RotateCw, X } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { AgentEvent } from "../../../../../src/events";
 
@@ -20,7 +20,7 @@ import { PluginSurface } from "./PluginSurface";
 import { BrowserHome } from "./BrowserHome";
 import { useMaximizedLeft } from "./use-maximized-left";
 import { pickedElementLabel } from "../picked-element";
-import { WORKBENCH_PANES } from "../pane-registry";
+import { PaneMenu, paneIcons } from "./PaneMenu";
 import { SessionPreviewPane,type PreviewSendOutcome } from "./SessionPreviewPane";
 import { SidechatPane } from "./SidechatPane";
 import { OrchestrationPane } from "./OrchestrationPane";
@@ -396,7 +396,7 @@ function BrowserPane(props: {
           ref={addrRef}
           className="bp-url"
           aria-label="地址"
-          placeholder="localhost:5173 或 https://…"
+          placeholder="输入网址"
           value={urlDraft}
           onChange={(e) => setUrlDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) go(activeKey, urlDraft); }}
@@ -541,13 +541,16 @@ function TerminalPane(): React.JSX.Element {
     let dataSub: { dispose: () => void } | null = null;
     let resizeSub: { dispose: () => void } | null = null;
     let resizeObserver: ResizeObserver | null = null;
-    void Promise.all([window.agent.protocolVersion(), import("@xterm/xterm"), import("@xterm/addon-fit")]).then(([version, { Terminal }, { FitAddon }]) => {
+    const fontFamily = getComputedStyle(host).fontFamily;
+    // xterm 首次 fit 就要拿到真实字宽。字体不可用时仍可用系统等宽字体打开终端。
+    const fontReady = document.fonts.load(`12px ${fontFamily}`).catch(() => undefined);
+    void Promise.all([window.agent.protocolVersion(), import("@xterm/xterm"), import("@xterm/addon-fit"), fontReady]).then(([version, { Terminal }, { FitAddon }]) => {
       if (!alive) return;
       if (version !== __IPC_PROTOCOL_VERSION__) { showError("桌面协议版本不一致，请关闭并重新打开应用", false); return; }
       const t = new Terminal({
         fontSize: 12,
         cursorBlink: true,
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+        fontFamily,
         scrollback: 4000,
       });
       const fit = new FitAddon();
@@ -784,7 +787,11 @@ export function PaneDock(props: {
   /** Esc 关闭/最小化回调。 */
   onEscapeClose?: () => void;
 }): React.JSX.Element {
-  const [focusedPane, setFocusedPane] = useState<PaneKind | null>(null);
+  const [focusedPane, setFocusedPane] = useState<PaneKind | null>(() => {
+    if (props.inPopout || typeof window === "undefined") return null;
+    try { return props.tabs.find(k => k === window.localStorage.getItem("cairn.panes.active")) ?? null; }
+    catch { return null; }
+  });
   // 浏览器放大（2026-11-03 业主）：只对 browser 生效，铺满工作区并盖住对话；切走自动还原。
   const [maximized, setMaximized] = useState(false);
   // 放大层的左边界 = 中间对话列的左缘（业主：只盖对话、保留左栏）；量法收在 hook 里。
@@ -799,8 +806,13 @@ export function PaneDock(props: {
     ? focusedPane
     : props.tabs[props.tabs.length - 1] ?? null;
   useEffect(() => {
-    if (active !== "browser" && maximized) setMaximized(false);
-  }, [active, maximized]);
+    if (active !== null && active !== "session" && !props.inPopout) {
+      try { window.localStorage.setItem("cairn.panes.active", active); } catch { /* 仅本窗口生效 */ }
+    }
+  }, [active, props.inPopout]);
+  useEffect(() => {
+    if ((active !== "browser" || props.browserVisible === false) && maximized) setMaximized(false);
+  }, [active, maximized, props.browserVisible]);
   // Esc 还原：放大后焦点在网页原生视图里，渲染层收不到按键 ⇒ 同时在 browser 工具栏留还原钮；
   // 这里兜住「焦点还在 DOM」的那一半（地址栏/工具栏）。
   useEffect(() => {
@@ -885,7 +897,15 @@ export function PaneDock(props: {
   }, [props.tabs, focusedPane]);
   // 命令面板快速打开：即使文件标签早已开着但不在前台，也要切过去（openPane 只保证标签存在）。
   useEffect(() => {
-    if (props.paneTarget !== undefined) setFocusedPane(props.paneTarget.kind);
+    if (props.paneTarget === undefined) return;
+    setFocusedPane(props.paneTarget.kind);
+    // 空面板中的启动按钮会随首个标签卸载。仅在它丢失焦点时接管，避免抢走终端输入。
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        activeTabRef.current?.querySelector<HTMLButtonElement>(".pane-nav-item")?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [props.paneTarget]);
   // 聊天链接直达（2026-11-05 业主）：链接点击 = 显式导航，浏览器标签必须切前台（同 paneTarget 语义；
   // 否则用户手动聚焦过别的窗格时，新链接会把页面加载到身后的浏览器标签里）。
@@ -932,8 +952,9 @@ export function PaneDock(props: {
     {props.inPopout !== true && (
     <nav className="pane-nav" aria-label="面板导航" ref={navRef}>
       <div className="pane-nav-items" ref={navItemsRef}>
-        {props.tabs.map((kind) => (
-          <span key={kind} ref={kind === active ? activeTabRef : undefined} className={"pane-tab" + (kind === active ? " on" : "")}>
+        {props.tabs.map((kind) => {
+          const Icon = paneIcons[kind];
+          return <span key={kind} ref={kind === active ? activeTabRef : undefined} className={"pane-tab" + (kind === active ? " on" : "")}>
             <button className="pane-nav-item" aria-label={`切换到${PANE_META[kind].label}窗格`}
               aria-pressed={kind === active}
               tabIndex={kind === active ? 0 : -1}
@@ -958,29 +979,28 @@ export function PaneDock(props: {
                 setFocusedPane(nextKind);
                 navItemsRef.current?.querySelectorAll<HTMLButtonElement>(".pane-nav-item")[next]?.focus();
               }}
-              onClick={() => setFocusedPane(kind)}>{PANE_META[kind].label}</button>
+              onClick={() => setFocusedPane(kind)}>
+              <Icon size={16} aria-hidden="true" /><span>{PANE_META[kind].label}</span>
+            </button>
             {/* 临时预览窗格（session）没有独立窗口路由：弹出后 PopoutApp 拿不到预览目标，
                 只会开一个空壳。可选窗格集合才是「能脱离主窗存在」的那一组。 */}
             {kind === active && props.onPopout !== undefined && PANE_OPENABLE.includes(kind) && (
               <button className="pane-tab-act" aria-label={`弹出${PANE_META[kind].label}窗格`} title="弹出为独立窗口"
-                onClick={() => { props.onPopout?.(kind); }}><ExternalLink size={11} /></button>
+                onClick={() => { props.onPopout?.(kind); }}><ExternalLink size={13} /></button>
             )}
             {kind === active && (
               <button className="pane-tab-act" aria-label={`关闭${PANE_META[kind].label}窗格`}
-                onClick={() => { closePane(kind); }}><X size={11} /></button>
+                onClick={() => { closePane(kind); }}><X size={13} /></button>
             )}
-          </span>
-        ))}
+          </span>;
+        })}
       </div>
-      {props.onOpen !== undefined && <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild><button className="iconbtn sm" aria-label="添加面板" title="添加面板"><Plus size={15} /></button></DropdownMenu.Trigger>
-        <DropdownMenu.Portal><DropdownMenu.Content className="pop-rd" sideOffset={5} align="end">
-          {WORKBENCH_PANES.map((kind) => <DropdownMenu.Item key={kind} className="menu-item"
-            onSelect={() => { if (!props.tabs.includes(kind)) props.onOpen?.(kind); setFocusedPane(kind); }}>
-            <span>{PANE_META[kind].label}</span>{props.tabs.includes(kind) && <Check size={12} />}
-          </DropdownMenu.Item>)}
-        </DropdownMenu.Content></DropdownMenu.Portal>
-      </DropdownMenu.Root>}
+      {props.onOpen !== undefined && <PaneMenu tabs={props.tabs} onOpen={kind => {
+        if (!props.tabs.includes(kind)) props.onOpen?.(kind);
+        setFocusedPane(kind);
+      }} />}
+      {props.onEscapeClose && <button className="iconbtn sm" aria-label="收起侧面板" title="收起侧面板（⌘⌥I）"
+        onClick={props.onEscapeClose}><X size={16} /></button>}
     </nav>
     )}
     {active !== null && (

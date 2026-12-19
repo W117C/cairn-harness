@@ -17,7 +17,7 @@ const GUARDED: readonly (readonly [string, string])[] = [
   // 会话改名（行内 F2）/ 项目显示名行内改名 / 会话搜索
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); props.onRenameCommit(); }'],
   ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                          e.preventDefault();\n                          const v = renamingProject.value.trim();'],
-  ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                const first = visibleActive[0]'],
+  ["../src/renderer/components/Sidebar.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) {\n                const first = flatOrder[0]'],
   // 设置数字框 / 更新源：回车 = blur（走既有校验）
   ["../src/renderer/components/settings-sections.tsx", 'if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); }'],
   // 设置导航搜索：组字期间回车与上下键均不跳转；实际键盘行为另由 settings-navigation-smoke 验证。

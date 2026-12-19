@@ -110,11 +110,10 @@ describe("Stream：DOM 键与来源标记", () => {
   });
 
   it("来源标记落在助手行的正文列，不许被 20px 标列折成竖排", () => {
-    // 助手行是「20px 标列 + 正文列」的网格；来源标记作为流内子元素会被自动排进第一列，
-    // 20px 宽只够一个汉字 ⇒ 2026-11-04 真机上「来自会话 …」一字一行。让选择器不存在即红。
+    expect(ruleOf(styles, ".row.assistant {")).toContain("grid-template-columns: minmax(0, 1fr)");
     const rule = ruleOf(styles, ".row.assistant > .row-source {");
     expect(rule).not.toBe("");
-    expect(rule).toContain("grid-column: 2");
+    expect(rule).toContain("grid-column: 1");
     // 长会话 id 必须收在一行里，不许把行高撑成多行。
     expect(ruleOf(styles, ".row-source {")).toContain("text-overflow: ellipsis");
     expect(ruleOf(styles, ".row-source {")).toContain("white-space: nowrap");

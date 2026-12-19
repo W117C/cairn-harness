@@ -331,18 +331,14 @@ async function main() {
   })()`);
   if (!effortPicked) throw new Error('思考强度列表里没有 medium 档');
   await shot("03-thinking.png", 400);
-  // 2026-12-18 设计打磨：思考档为 medium 时，chip 的「· 思考 medium」曾被 180px 上限截成
-  // 「思考 me…」。量 scrollWidth 对 clientWidth——标签截断要在画廊里当场有名字，不靠读图。
   const thinkingChip = await js(`(() => {
-    const n = document.querySelector('.mp-name');
-    return JSON.stringify({ text: n ? n.textContent : null, client: n ? n.clientWidth : 0, scroll: n ? n.scrollWidth : 0 });
+    const name = document.querySelector('.mp-name'), level = document.querySelector('.mp-level');
+    return { name: name.textContent, level: level.textContent, title: level.title,
+      visible: [name, level].every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1) };
   })()`);
-  console.log("[gallery] 思考档芯片自查:", thinkingChip);
-  {
-    const c = JSON.parse(thinkingChip);
-    if (!c.text || !c.text.includes("medium") || c.scroll > c.client + 1) {
-      throw new Error("模型芯片把思考档截断了：" + thinkingChip);
-    }
+  console.log("[gallery] 思考档自查", thinkingChip);
+  if (!thinkingChip.visible || !thinkingChip.name || thinkingChip.level !== "中" || thinkingChip.title !== "思考 medium") {
+    throw new Error("模型名或思考档显示不完整");
   }
 
   // 空态起手行（QuickStarts；2026-10-20 起由 `.pill` 改成 `.start`）填入 composer，不发送。
@@ -728,7 +724,9 @@ async function main() {
   })()`);
   await shot("19-inspector-changes.png", 500);
 
-  // Bot 独立页（2026-12-18）：Bot/Team 从侧栏搬到左轨第 2 个目的地。
+  // 智能体在「更多」菜单中。
+  await js(`document.querySelector('[data-more]').dispatchEvent(new PointerEvent("pointerdown", {button: 0, bubbles: true}))`);
+  await new Promise(r => setTimeout(r, 120));
   await js(`document.querySelector('.app-rail-item[data-destination="bots"]')?.click()`);
   await shot("21-bots.png", 800);
   await js(`document.querySelector('.app-rail-item[data-destination="chat"]')?.click()`);

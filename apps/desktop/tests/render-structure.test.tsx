@@ -267,7 +267,7 @@ function sidebarHtml(over: Partial<Parameters<typeof Sidebar>[0]> = {}): string 
 describe("⑤ 左栏顶栏：新任务 + 按需会话搜索", () => {
   it("新任务保留快捷键，会话筛选不冒称全局命令面板", () => {
     const html = sidebarHtml();
-    expect(html).toContain(">新任务<");
+    expect(html).toContain(">新建会话<");
     expect(html).toContain("新任务（⌘N）");
     expect(html).toContain('aria-label="搜索会话"');
     expect(html).toContain('title="搜索会话"');
@@ -288,7 +288,7 @@ describe("⑤ 左栏视觉层级：会话状态与服务入口", () => {
     const html = sidebarHtml();
     expect(html).not.toContain('class="side-brandline"');
     expect(html).toContain('class="side-actions"');
-    expect(html).toContain('class="side-new-label">新任务</span>');
+    expect(html).toContain('class="side-new-label">新建会话</span>');
     expect(html).toContain('class="side-new-keys">⌘N</kbd>');
   });
 
@@ -544,7 +544,7 @@ describe("自定义接口：本地端点（用户实测那条路的判据）", (
 });
 
 // 用户实测：「等待大模型输出时没有动态效果、没有时间显示」+「点不开思考行」。
-import { ThinkingLive } from "../src/renderer/components/Stream";
+import { Stream, ThinkingLive } from "../src/renderer/components/Stream";
 
 describe("C-31 思考行（live）：有计时、可点开", () => {
   it("渲染出来带走秒位（初始 0s）、逐格加载标（启动屏同款）、折叠体，并且行本身可点", () => {
@@ -569,9 +569,14 @@ describe("C-31 思考行（live）：有计时、可点开", () => {
     expect(html).toContain('aria-label="模型思考中，点击展开说明"');
   });
 
-  it("对话流里的加载动效在助手行标记上（流式 = CairnLoader，停转 = CairnMark），不在输入框", () => {
-    const streamSrc = readFileSync(new URL("../src/renderer/components/Stream.tsx", import.meta.url), "utf8");
-    expect(streamSrc).toContain("{caret ? <CairnLoader /> : <CairnMark />}");
+  it("流式助手行显示加载标，终稿直接排版在画布上", () => {
+    const row = { kind: "assistant" as const, text: "正文", seq: 1, eventId: 2, round: 1 };
+    const live = renderToStaticMarkup(<Stream rows={[{ ...row, live: true }]} streaming />);
+    expect(live).toContain('class="spark"');
+    expect(live).toContain('class="cairn-loader"');
+    const final = renderToStaticMarkup(<Stream rows={[row]} streaming={false} />);
+    expect(final).toContain('正文');
+    expect(final).not.toContain('class="spark"');
   });
 
   it("等待动效与启动屏同款：7 格顺时针逐格点亮、图形不转、reduced-motion 停格全色", () => {
@@ -634,13 +639,14 @@ describe("思考正文：投影与渲染", () => {
     if (finals[1]?.kind === "assistant") expect(finals[1].thinking).toBe("第二轮想的");
   });
 
-  it("渲染：有思考正文 ⇒ 默认展开且正文在里面；没有 ⇒ 折叠占位", () => {
+  it("渲染：默认折叠，保留正文或无内容提示", () => {
     const withThink = renderToStaticMarkup(<ThinkingLive seq={1} thinking="我在想…" />);
     expect(withThink).toContain("我在想…");
-    expect(withThink).toContain("row think open"); // 有内容默认展开
+    expect(withThink).not.toContain("row think open");
+    expect(withThink).toContain('aria-expanded="false"');
     const empty = renderToStaticMarkup(<ThinkingLive seq={2} />);
     expect(empty).not.toContain("row think open");
-    expect(empty).toContain("这家没吐思考正文时这里就是空的");
+    expect(empty).toContain("暂未收到模型的思考内容。");
   });
 });
 
@@ -656,19 +662,20 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
       <ModelMenu options={OPTIONS} value="deepseek-chat" onPick={() => undefined} onThinkingChange={() => undefined} {...over} />,
     );
 
-  it("触发条 = 「deepseek-chat · 思考 off」单芯片（英文标准档名；请求侧 off 字面量不变）", () => {
+  it("触发条 = 「deepseek-chat 思考 关闭」单芯片（英文标准档名；请求侧 off 字面量不变）", () => {
     const html = renderToStaticMarkup(
       <ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} thinking="off" thinkingSupported onThinkingChange={() => undefined} />,
     );
-    expect(html).toContain("deepseek-chat · 思考 off");
+    expect(html).toContain("deepseek-chat");
+    expect(html).toContain('class="mp-level" title="思考 off">思考 关闭<');
     // 不给 onThinkingChange（如旧消费者）就不显示思考段——触发条保持纯模型名
     const plain = renderToStaticMarkup(<ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} />);
-    expect(plain).not.toContain("· 思考");
+    expect(plain).not.toContain("mp-level");
     // 模型没提供思考能力（业主 2026-10-15 裁）：也不显示思考段——没有的能力不摆按键面
     const unsupported = renderToStaticMarkup(
       <ModelPicker infos={[info]} value="deepseek-chat" onChange={() => undefined} thinking="off" onThinkingChange={() => undefined} />,
     );
-    expect(unsupported).not.toContain("· 思考");
+    expect(unsupported).not.toContain("mp-level");
   });
 
   it("思考面：档位 radio 行（当前档恰一枚 aria-selected、逐行 title 说明）", () => {
@@ -728,7 +735,8 @@ describe("思考段合并单面（P2-2；触发条短档词族）", () => {
     );
     const trigger = /<button[^>]*aria-label="模型选择"[^>]*>/.exec(html)?.[0] ?? "";
     expect(trigger).not.toContain("disabled");
-    expect(html).toContain("deepseek-chat · 思考 low");
+    expect(html).toContain("deepseek-chat");
+    expect(html).toContain('class="mp-level" title="思考 low">低<');
   });
 });
 

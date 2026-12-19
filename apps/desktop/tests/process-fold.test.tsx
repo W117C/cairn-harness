@@ -77,6 +77,20 @@ describe("过程带折叠：最终答复落地 ⇒ 答复之前的一切收成�
     expect(out).not.toContain(STR.processFold.failureCount);
   });
 
+  it("单个思考段和连续工具组只需展开一次，工具失败直接可见", () => {
+    const last = ev({ type: "assistant_message", content: "完成" });
+    const render = (...steps: AgentEvent[]) => renderToStaticMarkup(
+      <Stream rows={projectStream([ROUND[0]!, ...steps, last], false)} view="normal" streaming={false} />,
+    );
+    const thought = render(ROUND[1]!);
+    expect(thought).not.toContain('class="process-fold"');
+    expect(thought).toContain('class="think-toggle think-line"');
+    const tools = render(ROUND[4]!, ev({ type: "tool_result", callId: "t1", ok: false, output: "无法读取" }));
+    expect(tools).not.toContain('class="process-fold"');
+    expect(tools).toContain('class="tool-group-toggle"');
+    expect(tools).toContain('aria-label="失败"');
+  });
+
   it("还在跑的那一轮不折（过程正在发生，不该被藏）", () => {
     const out = html({ streaming: true });
     expect(out).not.toContain('class="process-fold"');

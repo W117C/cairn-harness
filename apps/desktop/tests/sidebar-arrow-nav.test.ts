@@ -26,7 +26,8 @@ describe("侧栏会话列表 ARIA 结构", () => {
 
   it("位置读数由渲染序算出（与 ↑↓ 依据同源）", () => {
     expect(sidebar).toContain("const flatOrder: readonly WorkspaceSession[] = [");
-    expect(sidebar).toContain("posInSet={flatOrder.indexOf(s) + 1}");
+    expect(sidebar).toContain("new Map(flatOrder.map((s, i) => [s, i + 1]))");
+    expect(sidebar).toContain("posInSet={positions.get(s)}");
     expect(sidebar).toContain("setSize={flatOrder.length}");
     // 归档组在末尾（与渲染顺序一致，不能漏）
     expect(sidebar).toContain("...visibleArchived,");

@@ -50,29 +50,25 @@ function contrast(a: Rgb, b: Rgb): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe("暗色分层与文字（2026-10-20 真机还原更正 · 原 2026-10-17 #262624 系作废）", () => {
-  it("四件套：base / sidebar / surface / elevated（暗色越抬升越亮，与亮色同向）", () => {
-    // 2026-10-20 更正：Claude 真机主区底实测 rgb(21,21,21)=#151515（gray-850），
-    // 推翻原规范「越抬升越暗（#000→#262624→#30302E）」。方向改为与亮色一致。
-    expect(tokens).toMatch(/--bg-100:\s*0 0% 8\.2%;/);          // base #151515 ← 真机实测
-    expect(tokens).toMatch(/--bg-000:\s*60 3\.4% 11\.8%;/);     // 最底 #1F1E1D
-    expect(tokens).toMatch(/--bg-200:\s*60 2\.4% 16\.5%;/);     // sidebar/卡片 #2A2A28
-    expect(tokens).toMatch(/--bg-elevated:\s*60 2% 21\.6%;/);   // elevated #383836
-    for (const hex of ["#151515", "#1F1E1D", "#2A2A28", "#383836"]) expect(tokens).toContain(hex);
-    // 方向断言：越抬升越亮（base < 最底 < sidebar），取代原「越抬升越暗」的反向断言。
-    // 取 HSL 三元组第三个分量（L%）——不能用"第一个 %"，那是饱和度 S。
-    const lum = (hsl: string) => Number(/(\d+(?:\.\d+)?)%\s*$/.exec(hsl.trim())?.[1] ?? 0);
-    expect(lum("0 0% 8.2%")).toBeLessThan(lum("60 3.4% 11.8%"));
-    expect(lum("60 3.4% 11.8%")).toBeLessThan(lum("60 2.4% 16.5%"));
-    expect(lum("60 2.4% 16.5%")).toBeLessThan(lum("60 2% 21.6%"));
-  });
+describe("阶段 P 桌面色板", () => {
+  const roles = ["bg-100", "bg-200", "bg-000", "bg-300", "bg-elevated", "text-000", "text-200", "text-400", "text-500"];
+  const palettes = {
+    light: ["ffffff", "f7f7f6", "ffffff", "f2f1ef", "ffffff", "232320", "666660", "65635b", "65635b"],
+    dark: ["191919", "1f1f1f", "242424", "262626", "292929", "eeeeee", "c0bfbd", "aaa9a6", "aaa9a6"],
+  };
+  for (const theme of ["light", "dark"] as const) {
+    it(theme + " 画布、侧栏、卡片、气泡、浮层、文字与描边", () => {
+      const block = themeBlock(theme);
+      const colors = roles.map(name => tokenRgb(block, name).map(v => Math.round(v).toString(16).padStart(2, "0")).join(""));
+      expect(colors).toEqual(palettes[theme]);
+      expect(block).toMatch(/--hairline:\s*hsl\(var\(--text-000\) \/ 8%\);/);
+      expect(block).toMatch(/--hairline-strong:\s*hsl\(var\(--text-000\) \/ 13%\);/);
+    });
+  }
 
-  it("文字三档 + 描边两档（描边跟文字主色走，暖白 8% / 13%）", () => {
-    expect(tokens).toMatch(/--text-000:\s*48 33\.3% 97\.1%;/);   // #FAF9F5
-    expect(tokens).toMatch(/--text-200:\s*50 9% 73\.7%;/);       // #C2C0B6
-    expect(tokens).toMatch(/--text-400:\s*48 5\.4% 63\.9%;/);    // #A8A69E
-    expect(tokens).toMatch(/--hairline:\s*hsl\(var\(--text-000\) \/ 8%\);/);
-    expect(tokens).toMatch(/--hairline-strong:\s*hsl\(var\(--text-000\) \/ 13%\);/);
+  it("暗色从画布到浮层逐级提亮", () => {
+    const surfaces = roles.slice(0, 5).map(role => tokenRgb(themeBlock("dark"), role)[0]);
+    for (let i = 1; i < surfaces.length; i++) expect(surfaces[i]).toBeGreaterThan(surfaces[i - 1]);
   });
 
   it("用户气泡底按主题取方向（两个主题都是「比画布亮/深一档」，同向）", () => {
@@ -84,11 +80,16 @@ describe("暗色分层与文字（2026-10-20 真机还原更正 · 原 2026-10-1
     expect(dark).toMatch(/--user-bubble-bg:\s*hsl\(var\(--bg-300\)\);/);
   });
 
-  it("主按钮语义：暗色 = 抬升暖面 + 亮字（不是「text-000 当底」翻成白底黑字）", () => {
-    const dark = tokens.slice(tokens.search(/\[data-theme="dark"\]\s*\{/));
-    expect(dark).toMatch(/--btn-primary-bg:\s*hsl\(var\(--bg-elevated\)\);/);
-    expect(dark).toMatch(/--btn-primary-fg:\s*hsl\(var\(--text-000\)\);/);
-    expect(dark).not.toMatch(/--btn-primary-bg:\s*hsl\(var\(--text-000\)\);/);
+  it("两种主题的陶土色主操作都配高对比度文字", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const block = themeBlock(theme);
+      const bg = theme === "light" ? "ae5130" : "e48b6d";
+      expect(block).toContain("--btn-primary-bg: hsl(var(--action-fill));");
+      expect(block).toContain("--btn-primary-fg: hsl(var(--bg-100));");
+      const rgb = tokenRgb(block, "action-fill");
+      expect(rgb.map(Math.round)).toEqual([0, 2, 4].map(i => parseInt(bg.slice(i, i + 2), 16)));
+      expect(contrast(rgb, tokenRgb(block, "bg-100"))).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("语义三色挂官方 purpose 令牌（本地 role 名与官方撞名，整色不能进 hsl()）", () => {
@@ -139,21 +140,10 @@ describe("暗色分层与文字（2026-10-20 真机还原更正 · 原 2026-10-1
   });
 });
 
-describe("亮色同构一套（Claude 暖米白画布）", () => {
-  it("分层 / 文字 / 描边成对出现", () => {
-    expect(tokens).toMatch(/--bg-100:\s*48 33\.3% 97\.1%;/);   // base #FAF9F5
-    expect(tokens).toMatch(/--bg-200:\s*52\.5 28\.6% 94\.5%;/); // sidebar #F5F4ED
-    expect(tokens).toMatch(/--bg-000:\s*0 0% 100%;/);        // surface #FFFFFF
-    expect(tokens).toMatch(/--bg-elevated:\s*0 0% 100%;/);
-    expect(tokens).toMatch(/--text-000:\s*60 2\.6% 7\.6%;/); // #141413
-    expect(tokens).toMatch(/--text-200:\s*60 2\.5% 23\.3%;/); // #3D3D3A
-    expect(tokens).toMatch(/--text-400:\s*48 5\.2% 37\.8%;/); // #66655C（正常字号 ≥4.5:1）
-    expect(tokens).toMatch(/--hairline:\s*hsl\(var\(--text-000\) \/ 8%\);/);
-  });
-
+describe("浅色中性色", () => {
   it("暖色盘同族：中性色相落在暖侧（40–70°），不回落冷灰蓝（200–250°）", () => {
     const light = tokens.slice(0, tokens.search(/\[data-theme="dark"\]\s*\{/));
-    for (const token of ["--bg-100", "--bg-200", "--bg-300", "--text-000", "--text-200", "--text-400"]) {
+    for (const token of ["--bg-200", "--bg-300", "--text-000", "--text-200", "--text-400"]) {
       const m = light.match(new RegExp(`${token}:\\s*([\\d.]+)\\s`));
       expect(m, token).not.toBeNull();
       const h = Number(m![1]);
@@ -284,8 +274,8 @@ describe("刻度重钉：4px 栅格 / 圆角三档 / 正文字号 / 阅读列 / 
     expect(styles).toContain("left: calc(100% - var(--d-switch-knob) - var(--sw-knob-inset))");
   });
 
-  it("阅读列 832px（2026-10-21 设计重做：1440 下 760 留白过大）；过渡 140ms ease-out（120–160ms 区间内）", () => {
-    expect(tokens).toMatch(/--reading:\s*52rem;/);
+  it("阅读列与会话输入框同宽 768px；过渡 140ms ease-out（120–160ms 区间内）", () => {
+    expect(tokens).toMatch(/--reading:\s*768px;/);
     // 2026-10-20：缓动改走 --ease-out 令牌（Claude --cds-ease-out 实测值），
     // 断言「时长 140ms」这个真正的行为契约，不再钉 ease-out 的拼写。
     expect(tokens).toMatch(/--t-fast:\s*140ms var\(--ease-out\);/);

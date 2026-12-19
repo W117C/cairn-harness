@@ -37,6 +37,10 @@ async function main() {
     await pause();
   };
   const click = async selector => {
+    if (/data-destination="(memory|automation|bots)"/.test(selector)) {
+      if (await js("document.querySelector('.app').dataset.sidebar === 'collapsed'")) await click('[aria-label="展开侧栏"]');
+      await click('[data-more]');
+    }
     const p = await js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('Missing '+${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r=el.getBoundingClientRect(); return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}; })()`);
     win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...p });
     win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...p });
@@ -69,9 +73,19 @@ async function main() {
   await win.setContentSize(880, 560); await pause();
   await click('[data-destination="memory"]');
   const secondCard = '.memory-card[aria-label="查看记忆主题 memory-02"]';
+  for (let i = 0; i < 50; i++) {
+    if (await js(`!!document.querySelector(${JSON.stringify(secondCard)})`)) break;
+    await pause(100);
+  }
   await js(`document.querySelector(${JSON.stringify(secondCard)}).focus()`);
+  const fromCard = await js(`document.activeElement?.getAttribute('aria-label')`);
   await key("Tab");
-  check("含链接预览的卡片仍只有一个键盘停点", await js(`document.activeElement?.getAttribute('aria-label') === '查看记忆主题 memory-03' && document.querySelector(${JSON.stringify(secondCard)}).textContent.includes('核对记录')`));
+  const cardTab = await js(`({
+    focused: document.activeElement?.getAttribute('aria-label'),
+    preview: document.querySelector(${JSON.stringify(secondCard)}).textContent,
+    next: document.querySelector(${JSON.stringify(secondCard)}).nextElementSibling?.getAttribute('aria-label')
+  })`);
+  check("含链接预览的卡片仍只有一个键盘停点", fromCard === "查看记忆主题 memory-02" && cardTab.focused === "查看记忆主题 memory-03" && cardTab.preview.includes("核对记录"), {fromCard, ...cardTab});
   await js(`document.querySelector(${JSON.stringify(secondCard)}).focus()`);
   await key("Return");
   check("打开卡片后正文保留可操作链接", await js(`document.querySelector('.ap-drawer-head .nm')?.textContent === 'memory-02' && !!document.querySelector('.ap-drawer a[href="http://localhost:5147/notes"]')`));

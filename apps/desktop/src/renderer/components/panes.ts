@@ -285,3 +285,11 @@ export function sitePermissionFor(url: string, allowed: ReadonlySet<string>): "l
   if (host.endsWith(".local")) return "local";
   return allowed.has(host) ? "granted" : "ask";
 }
+
+export const workerStatusWord = (s: WorkerPaneItem["status"]): string =>
+    s === "running" ? "运行中"
+    : s === "waiting_approval" ? "等待审批"
+    : s === "waiting_input" ? "等待输入"
+    : s === "done" ? "执行完成"
+    : s === "failed" ? "执行失败"
+    : "已取消";

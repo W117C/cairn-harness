@@ -68,13 +68,18 @@ async function main() {
   const paneState = await read(`const p = document.querySelector('[data-pane="terminal"]'); const h = document.querySelector('.term-host'); return { pane: !!p, host: !!h, w: h?.getBoundingClientRect().width ?? 0, h: h?.getBoundingClientRect().height ?? 0, xterm: !!document.querySelector('.term-host .xterm') };`);
   check("终端窗格与 xterm 都真的挂上了", paneState.pane && paneState.host && paneState.xterm && paneState.w > 50, paneState);
 
+  const font = await read(`const rows = document.querySelector('.term-host .xterm-rows');
+    return { family: rows && getComputedStyle(rows).fontFamily,
+      loaded: [...document.fonts].some(f => f.family.includes("JetBrains Mono") && f.status === "loaded") };`);
+  check("终端首屏使用已加载的 JetBrains Mono", font.loaded && font.family?.includes("JetBrains Mono"), font);
+
   const first = await resizeCalls();
   check("渲染层启动后就把行列发给了主进程（不是等用户拖窗格才发）", first.length > 0 && first[0].cols > 0 && first[0].rows > 0, { calls: first });
 
   const before = first.length > 0 ? first[first.length - 1] : null;
   const hostBefore = await read(`const h = document.querySelector('.term-host'); const r = h.getBoundingClientRect(); return { w: r.width, h: r.height };`);
 
-  // 保持检查器可见时量网格；过窄会按产品规则主动收起整列，隐藏态不能当作 fit 失败。
+  // 保持检查器可见时量网格。
   await win.setContentSize(1200, 900);
   await pause(1200);
   const narrow = await resizeCalls();
@@ -104,13 +109,22 @@ async function main() {
     afterWide !== null && afterShort !== null && afterWide.cols > afterShort.cols && afterWide.rows > afterShort.rows,
     { afterShort, afterWide });
 
-  // 真实产品最小窗宽为 880：检查器自动收起；用户重新展开时侧栏让位，终端重新拟合。
+  // 最小窗口保留侧栏和终端，覆盖层关闭后释放对话焦点。
+  // 隐藏窗口会暂停侧栏宽度过渡，无法测到用户实际看到的布局。
+  win.showInactive();
   await win.setContentSize(880, 900);
   await pause(1200);
+  check("窄窗终端覆盖聊天底部，输入框不会挡住终端", await read(`
+    const h = document.querySelector('.term-host'), box = h.getBoundingClientRect();
+    return document.querySelector('.main').inert && h.contains(document.elementFromPoint(box.left + 20, box.bottom - 45));
+  `));
+  await js(`window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyI", key: "i", bubbles: true, metaKey: true, altKey: true }))`);
+  await pause();
   const collapsed = await read(`const col = document.querySelector('.inspector-col'); return { inert: col.hasAttribute('inert'), width: col.getBoundingClientRect().width };`);
-  check("窄窗口主动收起检查器并移出键盘焦点", collapsed.inert && collapsed.width < 10, collapsed);
+  check("窄窗口收起检查器并移出键盘焦点", collapsed.inert && collapsed.width < 10 && await read(`return !document.querySelector(".main").inert;`), collapsed);
   await js(`window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyI", key: "i", bubbles: true, metaKey: true, altKey: true }))`);
   await pause(1200);
+  check("重新展开终端时侧栏和输入区宽度不变", await read(`return document.querySelector('.side-wrap').offsetWidth === 288 && !document.querySelector('.workbench-sidebar').inert && document.querySelector('.main').offsetWidth === 592;`));
   const reopened = await read(`const col = document.querySelector('.inspector-col'); const h = document.querySelector('.term-host'); return { inert: col.hasAttribute('inert'), width: h.getBoundingClientRect().width, cols: document.querySelector('.xterm-screen')?.getBoundingClientRect().width ?? 0 };`);
   check("窄窗口可重新展开终端并恢复有效网格", !reopened.inert && reopened.width > 250 && reopened.cols > 100, reopened);
   await shot("02-narrow-reopened");

@@ -1,72 +1,67 @@
-import { Bot, Brain, Clock3, MessageSquare, Puzzle, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect } from "react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Archive, Bot, Brain, Clock3, Ellipsis, MessageCircle, Puzzle } from "lucide-react";
 import type { AppDestination } from "../app-controls";
-import { APP_DESTINATIONS, APP_DESTINATION_LABEL } from "../navigation";
-import { AccountMenu, type AccountMenuProps } from "./AccountMenu";
+import type { DesktopMode } from "../state/desktop-navigation";
+import { APP_DESTINATION_LABEL } from "../navigation";
 
 export interface AppRailProps {
   destination: AppDestination;
   onOpen: (destination: AppDestination) => void;
-  /** 2026-11-03 业主：账户/设置入口固定在本轨**底部**，图标是用户头像，不再是滑杆；
-   *  侧栏页脚不再有第二份（同一语义只留一个入口）。缺省 = 不渲染（纯导航轨的测试面）。 */
-  account?: AccountMenuProps;
-  badges?: Partial<Record<AppDestination, number>>;
-  /** Chat 上下文动作（收起侧栏时的快捷入口）。
-   *  2026-10-31 去重：此前它是**第二条 48px 图标栏**，与全局轨并排 ⇒ 同屏两列图标、
-   *  底部两枚同款「设置」。现在并进本轨，用一条分隔线与全局目的地分开——全窗口只有一条左轨。 */
-  actions?: ReactNode;
+  mode: DesktopMode;
+  badges?: Partial<Record<AppDestination, number>> | undefined;
+  onArchive?: () => void;
 }
 
-const ICON: Record<AppDestination, LucideIcon> = {
-  chat: MessageSquare,
-  bots: Bot,
-  plugins: Puzzle,
-  memory: Brain,
-  automation: Clock3,
-};
+const icons = { chat: MessageCircle, bots: Bot, plugins: Puzzle, memory: Brain, automation: Clock3 };
 
-export function AppRail(props: AppRailProps): React.JSX.Element {
-  const activeItem = useRef<HTMLButtonElement | null>(null);
-  const previousDestination = useRef(props.destination);
+export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRailProps) {
   useEffect(() => {
-    if (previousDestination.current === props.destination) return;
-    previousDestination.current = props.destination;
-    activeItem.current?.focus({ preventScroll: true });
-  }, [props.destination]);
-
+    if (destination === "chat") return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement?.closest(".destination-page")) return;
+      document.querySelector<HTMLButtonElement>('.app-rail-item[aria-current="page"]')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [destination]);
+  const primary: AppDestination[] = [];
+  if (destination !== "chat") primary.push("chat");
+  if (mode === "cairn") primary.push("automation");
+  primary.push("plugins");
+  const more: AppDestination[] = mode === "code" ? ["memory", "automation", "bots"] : ["memory", "bots"];
+  function item(page: AppDestination, menu = false) {
+    const Icon = icons[page];
+    const label = page === "bots" ? "智能体" : page === "automation" && !menu ? "定时任务" : APP_DESTINATION_LABEL[page];
+    const count = badges?.[page] ?? 0;
+    const button = (
+      <button key={page} type="button" className="app-rail-item" data-destination={page}
+        title={label} aria-label={count > 0 ? label + "，" + String(count) + " 项" : label}
+        aria-current={destination === page ? (menu ? "true" : "page") : undefined}
+        onClick={() => onOpen(page)}>
+        <Icon size={19} aria-hidden="true" />{label}
+        {count > 0 && <span className="app-rail-badge" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
+      </button>
+    );
+    return menu ? <DropdownMenu.Item key={page} asChild>{button}</DropdownMenu.Item> : button;
+  }
+  const inMore = more.includes(destination);
   return (
-    <nav className="app-rail" aria-label="全局功能">
-      <div className="app-rail-main">
-        {APP_DESTINATIONS.map((destination) => {
-          const Icon = ICON[destination];
-          const label = APP_DESTINATION_LABEL[destination];
-          const badge = props.badges?.[destination];
-          const hasBadge = badge !== undefined && Number.isInteger(badge) && badge > 0;
-          return (
-            <button
-              key={destination}
-              type="button"
-              className="app-rail-item"
-              ref={props.destination === destination ? activeItem : undefined}
-              data-destination={destination}
-              aria-label={hasBadge ? `${label}，${String(badge)} 项` : label}
-              aria-current={props.destination === destination ? "page" : undefined}
-              title={label}
-              onClick={() => { props.onOpen(destination); }}
-            >
-              <Icon size={17} aria-hidden="true" />
-              {hasBadge && <span className="app-rail-badge" aria-hidden="true">{badge > 99 ? "99+" : String(badge)}</span>}
-            </button>
-          );
-        })}
-        {props.actions !== undefined && (
-          <div className="rail-context">
-            <div className="app-rail-divider" aria-hidden="true" />
-            {props.actions}
-          </div>
-        )}
-      </div>
-      {props.account !== undefined && <AccountMenu {...props.account} />}
+    <nav className="app-rail-main" aria-label="全局功能">
+      {primary.map(page => item(page))}
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button className="app-rail-item" title="更多" aria-label={inMore ? "更多 · " + APP_DESTINATION_LABEL[destination] : "更多"} data-more=""
+            data-current-page={inMore ? destination : undefined} aria-current={inMore ? "page" : undefined}>
+            <Ellipsis size={19} />更多
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className="pop-rd desktop-more" align="start" sideOffset={4} collisionPadding={8}>
+            {more.map(page => item(page, true))}
+            {onArchive && <DropdownMenu.Item className="menu-item" onSelect={onArchive}><Archive size={16} />已归档</DropdownMenu.Item>}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     </nav>
   );
 }

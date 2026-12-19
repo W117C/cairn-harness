@@ -55,9 +55,9 @@ describe("焦点环（裁 B：强调色域 · 2026-10-20 三层结构）", () =>
   });
 
   it("焦点不改变控件轮廓：pill 仍是 pill、发送键仍是圆（2026-10-28 第 741 页）", () => {
-    expect(CSS).toMatch(/\.side-new:focus-visible[^{]*{[^}]*border-radius:\s*var\(--radius-pill\)/s);
-    expect(CSS).toMatch(/\.empty-chip:focus-visible[^{]*{[^}]*border-radius:\s*var\(--radius-pill\)/s);
-    expect(CSS).toMatch(/\.mp-trigger:focus-visible[^{]*{[^}]*border-radius:\s*var\(--radius-pill\)/s);
-    expect(CSS).toMatch(/\.send-btn:focus-visible\s*{[^}]*border-radius:\s*50%/s);
+    expect(CSS).toMatch(/\.side-new:focus-visible[^{]*{[^}]*border-radius:\s*var\(--radius-sm\)/s);
+    expect(CSS).toMatch(/\.empty-chip:focus-visible[^{]*{[^}]*border-radius:\s*var\(--radius-sm\)/s);
+    expect(CSS).toMatch(/\.mp-trigger:focus-visible[^{]*{[^}]*border-radius:\s*var\(--radius-sm\)/s);
+    expect(CSS).toMatch(/\.send-btn:focus-visible\s*{[^}]*border-radius:\s*var\(--radius-sm\)/s);
   });
 });

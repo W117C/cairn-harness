@@ -2,7 +2,7 @@
 //   ① 选中态唯一：仅 .session.active 配淡底 + 字重（2026-10-28 第 735 页撤掉 2px 橙条，
 //      暗色下它像红色警示轨；文件夹行仍不参与选中态着色）；
 //   ② hover = 更淡底色，且过渡只写在 :hover 规则里 ⇒ 鼠标离开瞬时清除（无离开动画）；
-//   ③ 设置页顶栏：.sp-page 不再覆盖 38px 标题栏（顶部让位，去 padding-top 空白带）。
+//   ③ 设置页顶栏：.sp-page 不再覆盖 var(--titlebar-height) 标题栏（顶部让位，去 padding-top 空白带）。
 // 真机复现（2026-10-16 隔离实例）：active 行 rgba(29,29,31,.1) 与 hover 行 rgba(29,29,31,.05) 同时在场。
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -35,12 +35,12 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(block(".session.active")).toContain("var(--alpha-selected)");
   });
 
-  it("新任务使用轻量描边，保留 pill 轮廓与 hover 反馈", () => {
+  it("新建按钮与导航共用无描边圆角和悬停反馈", () => {
     const rule = block(".side-new");
     expect(rule).toContain("background: transparent");
     expect(rule).toContain("hsl(var(--text-100))");
-    expect(rule).toContain("1px solid var(--hairline)");
-    expect(rule).toContain("var(--radius-pill)");
+    expect(rule).toContain("border: none");
+    expect(rule).toContain("var(--radius-sm)");
     expect(block(".side-new:hover")).toContain("var(--alpha-hover)");
   });
 
@@ -82,9 +82,9 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(styles).not.toMatch(/\.foot-settings\s*\{/);
   });
 
-  it("设置页顶栏与主界面一致：不覆盖 38px 标题栏、无 padding-top 空白带", () => {
+  it("设置页顶栏与主界面一致：不覆盖 var(--titlebar-height) 标题栏、无 padding-top 空白带", () => {
     const page = block(".sp-page");
-    expect(page).toContain("inset: 38px 0 0");
+    expect(page).toContain("inset: var(--titlebar-height) 0 0");
     expect(page).not.toContain("padding-top");
   });
 });

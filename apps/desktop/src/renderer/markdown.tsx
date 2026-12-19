@@ -320,7 +320,7 @@ const CodeBlock = memo(function CodeBlock(props: { lang: string | null; content:
           aria-label={copied ? "已复制代码" : "复制代码"}
           onClick={copy}
         >
-          {copied ? <Check size={12} /> : <Copy size={12} />}
+          {copied ? <Check size={15} /> : <Copy size={15} />}
           <span>{copied ? "已复制" : "复制"}</span>
         </button>
       </div>

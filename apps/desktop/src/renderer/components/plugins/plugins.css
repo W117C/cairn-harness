@@ -513,9 +513,7 @@
 
 .plugin-sheet {
   position: fixed;
-  /* 应用标题栏是 38px（styles.css .app grid-template-rows）；48px 会在抽屉上方
-     留一条 10px 的底层页面缝，既像被裁掉的头也能点到后面。 */
-  top: 38px;
+  top: var(--titlebar-height);
   right: 0;
   bottom: 0;
   z-index: 90;

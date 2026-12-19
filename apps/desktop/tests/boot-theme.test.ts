@@ -21,8 +21,8 @@ describe("首帧主题", () => {
     expect(normalizeThemePreference("dark")).toBe("dark");
   });
 
-  it("背景色取 v3 surface-1：亮 #fcfcfb / 暗 #151515", () => {
-    expect(bootBackgroundFor("light")).toBe("#fcfcfb");
-    expect(bootBackgroundFor("dark")).toBe("#151515");
+  it("背景色取桌面画布 bg-100：亮 #ffffff / 暗 #191919", () => {
+    expect(bootBackgroundFor("light")).toBe("#ffffff");
+    expect(bootBackgroundFor("dark")).toBe("#191919");
   });
 });

@@ -84,13 +84,11 @@ function pxIn(rule: string, prop: string): number {
 }
 
 describe("对话轨道（第 754 页）", () => {
-  it("① 过程带与助手正文挂在同一条左轨（左轨宽 = 标列 + 间隙）", () => {
-    const assistant = ruleOf(styles, ".row.assistant {");
-    expect(assistant).not.toBe("");
-    // 标列与间隙是**字面量**（stream-nav 判卷逐字钉着 20px），左轨走令牌。
-    const mark = pxIn(assistant, "grid-template-columns");
-    const gap = pxIn(assistant, "gap");
-    expect(tokenPx("rail-gutter")).toBe(mark + gap);
+  it("① 过程带和助手正文共享 CDS 的 4px 缩进，完成态没有标志占位", () => {
+    expect(ruleOf(styles, ".row.assistant {")).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(tokenPx("rail-gutter")).toBe(4);
+    expect(tokenPx("reading")).toBe(768);
+    expect(ruleOf(styles, ".reading {")).toContain("min(var(--reading), 100cqw - 32px)");
     // 过程带与思考带：左边距用同一条轨的令牌。
     expect(ruleOf(processCss, ".toolcluster[data-tool-group] {")).toContain("var(--rail-gutter)");
     expect(ruleOf(processCss, ".row.think[data-running] {")).toContain("var(--rail-gutter)");
@@ -112,10 +110,13 @@ describe("对话轨道（第 754 页）", () => {
     expect(ruleOf(styles, ".row.assistant {")).toContain("margin: 24px var(--cds-assistant-message-text-stop) 0 0");
   });
 
-  it("③ 署名条是浮层：不占流内高度（回到流里就白吃 30px，节奏重新散掉）", () => {
+  it("③ 用户操作在气泡下方留白内，助手操作在行内以免被 content-visibility 裁掉", () => {
     expect(ruleOf(styles, ".row.user > .meta {")).toContain("position: absolute");
-    expect(ruleOf(processCss, ".row.assistant > .assistant-footer {")).toContain("position: absolute");
-    // 两条都不许再带 padding-bottom 那一档：档归行去，浮层只是挂上去。
+    expect(pxIn(ruleOf(processCss, ".row.user .row-action {"), "height")).toBeLessThanOrEqual(tokenPx("turn-gap"));
+    const footer = ruleOf(processCss, ".row.assistant > .assistant-footer {");
+    expect(footer).not.toContain("position: absolute");
+    expect(footer).toContain("display: flex");
+    expect(footer).toContain("flex-wrap: wrap");
     expect(ruleOf(styles, ".row.user {")).not.toContain("padding-bottom");
     expect(ruleOf(styles, ".row.assistant {")).not.toContain("padding-bottom");
   });
@@ -170,12 +171,8 @@ describe("对话轨道（第 754 页）", () => {
     expect(face).not.toMatch(/\.row\.think[^{]*\{[^}]*margin:\s*[^;]*\b22px/);
   });
 
-  it("⑧ 一轮 = 一条列（右缘，第 862 页）：四段共用同一条 fluid stop，且只有一处公式", () => {
-    // ① 把左轨对齐了，右缘漏了：真机 1440 读数（第 862 页取证）
-    //   正文 .md-body 519..1185、交付卡 519..1185，而思考带 / 工具簇 519..1241
-    //   ⇒ 同一轮里两种右缘，56px 的锯齿。现在四段（助手行 / 思考带 / 工具簇 / 交付卡）
-    //   作为 .reading 的直接子元素共用 `.reading` 上声明的那一条变量。
-    expect(ruleOf(styles, ".reading {")).toContain("--cds-assistant-message-text-stop: clamp(0px, (100% - 384px) * 0.175, 56px)");
+  it("⑧ 各段共用阅读列右缘，不再从 768px 内二次扣除留白", () => {
+    expect(ruleOf(styles, ".reading {")).toContain("--cds-assistant-message-text-stop: 0px");
     for (const [src, sel] of [
       [styles, ".row.assistant {"],
       [styles, ".row.think {"],
@@ -193,20 +190,15 @@ describe("对话轨道（第 754 页）", () => {
     //    先去注释再查声明面——注释里复述官方公式是文档，不是第二处实现。
     const face = readCssFace().replace(/\/\*[\s\S]*?\*\//g, "");
     const formulas = face.match(/clamp\(0px,\s*\(100% - 384px\)/g) ?? [];
-    expect(formulas.length, `fluid stop 公式只许一处，实际 ${formulas.length} 处`).toBe(1);
+    expect(formulas).toHaveLength(0);
     // ③ 反向自证：正文自己不再吃 padding-right（否则行 + 正文两份留白，列会再窄 56px）。
     expect(ruleOf(styles, ".row.assistant .t {")).not.toContain("padding-right");
   });
 
-  it("⑨ 交付卡让开署名条浮层：操作条探进卡片不许超过 6px（2026-11-02 业主截图）", () => {
-    // 署名条是浮层（裁决 3），挂在助手行下边缘之外，盒高 = `.row .row-action` 的 height。
-    // 交付卡原本只留 --space-sm(8px)：悬停这一行就看见整排操作图标骑在卡片表头里
-    // （实测进 22px），图标读起来像卡片自己的工具条。顶距回到**一档**后图标全部落在卡片之上，
-    // 浮层的盒子最多压到卡边 6px——与它压在别的段上时同一口径。
-    // 判据钉数值关系，不钉某一次写的字面量：卡片回到 --space-sm、或操作条再长高，都会红。
+  it("⑨ 交付卡在操作条下方，至少留 10px 间距", () => {
     const card = ruleOf(styles, ".changes-card {");
     expect(card).toContain("margin: var(--turn-gap) var(--cds-assistant-message-text-stop)");
-    const barH = pxIn(ruleOf(processCss, ".row .row-action {"), "height");
-    expect(barH - tokenPx("turn-gap")).toBeLessThanOrEqual(6);
+    expect(pxIn(ruleOf(styles, ".reading > .assistant + :is(.changes-card, .toolcluster, .think, .row.assistant) {"), "margin-top")).toBeGreaterThanOrEqual(10);
+    expect(pxIn(ruleOf(processCss, ".row .row-action {"), "height")).toBe(30);
   });
 });

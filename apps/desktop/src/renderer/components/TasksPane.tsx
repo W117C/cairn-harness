@@ -8,7 +8,7 @@ import { toast } from "../toast";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DiffView } from "./DiffView";
 import { ModalSurface } from "./ModalSurface";
-import { projectWorkers, workerCardAction, type WorkerPaneItem } from "./panes";
+import { workerStatusWord, projectWorkers, workerCardAction, type WorkerPaneItem } from "./panes";
 
 /** 任务窗格：多 agent 状态（worker 簇）。 */
 export function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.Element {
@@ -18,13 +18,6 @@ export function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.E
   if (workers.length === 0) {
     return <div className="pane-empty">本会话还没有派过子任务。<br />agent 派出 worker 后会在这里列出。</div>;
   }
-  const statusWord = (s: WorkerPaneItem["status"]): string =>
-    s === "running" ? "运行中"
-    : s === "waiting_approval" ? "等待审批"
-    : s === "waiting_input" ? "等待输入"
-    : s === "done" ? "执行完成"
-    : s === "failed" ? "执行失败"
-    : "已取消";
   const verifiedWord = (v: NonNullable<WorkerPaneItem["verified"]>): string =>
     v === "verified" ? "验证通过" : v === "failed" ? "验证失败" : v === "stale" ? "证据过期" : "无验证";
   const acceptanceCls = (acceptance: DeliveryAcceptance, status: WorkerPaneItem["status"]): string => {
@@ -63,7 +56,7 @@ export function TasksPane(props: { events: readonly AgentEvent[] }): React.JSX.E
           <div className="wk-meta">
             {w.role !== undefined && <span className="vchip">{w.role}</span>}
             <span className="vchip">{w.mode}</span>
-            <span className="vchip">{statusWord(w.status)}</span>
+            <span className="vchip">{workerStatusWord(w.status)}</span>
             {/* 运行面三格：模型档 / 真拨模型 / 权限档。只显示日志里真有的，旧日志缺席就不摆。 */}
             {w.model !== undefined && <span className="vchip" title="派工时选中或申报的模型档">{w.model}</span>}
             {w.usageModel !== undefined && w.usageModel !== w.model && (

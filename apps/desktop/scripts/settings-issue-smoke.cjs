@@ -101,7 +101,7 @@ async function main() {
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   await waitFor(() => js(`!document.querySelector('.sp-nav')`), 'settings closed');
-  const chip = await js(`document.querySelector('.composer-card .mode-dot')?.closest('button')?.innerText?.trim() ?? null`);
+  const chip = await js(`document.querySelector('.permission-slot .ctl')?.getAttribute('aria-label') ?? null`);
   check('live state 同步：输入框旁的权限 chip 也变成「只读」', chip === '只读', chip);
   await shot('02-after-reload');
   check('全程无渲染层控制台错误', errors.length === 0, errors);

@@ -73,7 +73,7 @@ async function main() {
     win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
     await pause(140);
   };
-  const chipText = () => js(`document.querySelector('.composer-card .mode-dot')?.closest('button')?.innerText?.trim() ?? null`);
+  const chipText = () => js(`document.querySelector('.permission-slot .ctl')?.getAttribute('aria-label') ?? null`);
   const noticeText = () => js(`document.querySelector('.notice-strip .msg')?.textContent ?? null`);
   const modeCalls = () => js(`window.__cairnSettingsCalls().filter((p) => typeof p.mode === 'string')`);
 
@@ -111,7 +111,7 @@ async function main() {
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause(1400);
 
-  check("首屏是空态（提示条与权限 chip 都在这一屏）", await js(`!!document.querySelector('.composer-card .mode-dot')`), null);
+  check("首屏是空态（提示条与权限 chip 都在这一屏）", await js(`!!document.querySelector('.permission-slot .ctl')`), null);
   const initial = await chipText();
   check("初始档来自设置（default ⇒「需要审批」）", initial === "需要审批", initial);
 
@@ -204,7 +204,7 @@ async function main() {
   check("点选后恰该档选中（不再出现「全不选中」）", afterClick.checked.length === 1 && afterClick.checked[0] === "完全允许", afterClick.checked);
   check("最松档在设置页带 danger 样式与「最松档」警示", afterClick.danger === true && afterClick.warn.includes("最松档"), afterClick);
   // 设置页 → 活状态：保存后 chip 必须跟着换档，并给出与档位菜单同口径的回执（「下一轮派活生效」）。
-  const live = await js(`({ chip: document.querySelector('.composer-card .mode-dot')?.closest('button')?.innerText?.trim() ?? null, notice: document.querySelector('.notice-strip .msg')?.textContent ?? null })`);
+  const live = await js(`({ chip: document.querySelector('.permission-slot .ctl')?.getAttribute('aria-label') ?? null, notice: document.querySelector('.notice-strip .msg')?.textContent ?? null })`);
   check("设置页保存后 composer chip 同步到「完全允许」", live.chip === "完全允许", live);
   check("设置页保存也给出权限档回执（—— 句式，与面板路径同口径）", typeof live.notice === "string" && live.notice.includes("权限档已切到「完全允许」——"), live.notice);
   writeFileSync(join(out, "02-settings-full-access.png"), (await win.webContents.capturePage()).toPNG());

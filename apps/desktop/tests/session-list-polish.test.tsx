@@ -8,7 +8,7 @@
 //      只露串中段碎片（业主截图：「件HTML，使用内联SV…」）。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Sidebar } from "../src/renderer/components/Sidebar";
 import type { ProjectRecord } from "../../../src/main/ipc-protocol";
@@ -83,10 +83,13 @@ describe("② 右侧相对时间常驻（brief §2.1 行三件套）", () => {
 describe("③ 时间桶分组标签（今天/昨天/过去7天/更早）", () => {
   it("跨桶 SSR：两个桶标签都在场（顺序 = 今天在前、更早在后）", () => {
     const now = Date.now();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "cairn.sidebar.sort" ? "date" : null });
     const html = sidebarHtml([
       { id: "t1", title: "今天的活", mtimeMs: now - 60_000, lines: 1, workspace: "/tmp/ws" },
       { id: "t2", title: "很久的活", mtimeMs: now - 40 * 86_400_000, lines: 1, workspace: "/tmp/ws" },
     ] as Parameters<typeof Sidebar>[0]["sessions"]);
+    vi.unstubAllGlobals();
+    expect(html).toContain('data-sort="date"');
     const iToday = html.indexOf("今天");
     const iEarlier = html.indexOf("更早");
     expect(iToday).toBeGreaterThan(-1);

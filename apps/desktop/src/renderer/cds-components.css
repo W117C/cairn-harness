@@ -32,16 +32,6 @@ body[data-dsh-claude-style] .row.user[data-cds="UserMessage"] .t {
   padding: var(--cds-message-bubble-pad-y) var(--cds-message-bubble-pad-x);
 }
 
-/* 用户气泡的底色（2026-10-28 第 739 页）：皮肤的 `--bg-300` 被桥到官方 `surface-3`
- * （亮色 = gray-0 白），`--user-bubble-bg` 因此变成「白 10%」——落在 #fcfcfb 画布上等于隐形。
- * 直接用官方灰阶把气泡放回可见的暖灰（亮色 gray-50 / 暗色 gray-750），不走 `--bg-300`。 */
-body[data-dsh-claude-style]:not([data-ds-dark-theme]) .row.user[data-cds="UserMessage"] .t {
-  background: var(--gray-50);
-}
-body[data-dsh-claude-style][data-ds-dark-theme] .row.user[data-cds="UserMessage"] .t {
-  background: var(--gray-750);
-}
-
 /* 对话正文用官方 prose 档（2026-10-28 第 737 页）：官方 comfortable = 16px / 24px；
  * Cairn 皮肤此前把 .md-body 钉在 --fs-body-lg（15px）+ 1.7 行高，和官方差一档。
  * 只作用于对话正文与用户气泡，不动输入框、表格、代码（它们各有自己的字号轴）。
@@ -52,17 +42,9 @@ body[data-dsh-claude-style] .row.assistant[data-cds="AssistantMessage"] .md-body
   line-height: var(--leading-prose);
 }
 
-/* ── AssistantMessage：正文缩进与右侧流体留白 ─────────────────────────
- * 官方在 `[data-cds=AssistantMessage]` 上定义：
- *   --cds-assistant-message-text-inset: 4px
- *   --cds-assistant-message-text-stop: clamp(0px, (100% - 384px) * .175, 56px)
- * 官方消费点：`.prose-scroll` 的 border-inline-start 宽度 + 右侧留白（CSS 未下发）。
- * Cairn 之前把 stop 公式写死在 `.row.assistant .t`；现在改为读官方变量（单源）。
- * 2026-11-01 第 862 页：消费点从 `.t` 的 padding-right 搬到**助手行自身**的 margin-right——
- * 与思考带 / 工具簇 / 交付卡（同为 `.reading` 直接子元素）同一条基准，一轮一条列。
- * 标记：Stream.tsx 的 `.row.assistant` 写 data-cds="AssistantMessage"。
- */
+/* 保留官方正文缩进，行宽跟随阅读列。 */
 body[data-dsh-claude-style] .row.assistant[data-cds="AssistantMessage"] {
+  --cds-assistant-message-text-stop: inherit;
   margin-right: var(--cds-assistant-message-text-stop);
 }
 body[data-dsh-claude-style] .row.assistant[data-cds="AssistantMessage"] .md-body {
@@ -194,20 +176,4 @@ body[data-dsh-claude-style] .titlebar[data-cds="Toolbar"]::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-}
-
-/* ── 首页问候的字号：本地有意偏离上游转录（2026-11-01 第 870 页）────────
- * 上游皮肤把 hero 标题钉在 44.2px（vendor/dsh-claude-style/hero.css，固定 revision
- * 484ece0，不手改）。那是 Claude 首页**整屏只有这一行 + 输入框**时的编辑字号。
- * Cairn 首页不是那块屏：真机 1440 实测问候 44.2px、输入框正文 14px ⇒ 屏幕上最大的
- * 一档字属于一句既不能点也不能输入的装饰语（3.2:1 倒挂），而真正的主角（输入卡）
- * 只有 14px。业主本轮口径「让布局说话」直接命中这一条。
- * ⇒ 皮肤层改用本地 hero 令牌 --fs-hero（32px，2026-12-18 复核：hero 已居中、chip 已挪到输入卡下，
- * 首页重新对齐 Claude 的「一句话 + 输入框」构图），星标按 em 跟着缩。
- * 上游其余 hero 形制（衬线、星标先行、升起动效、预览徽标隐藏）原样保留。
- */
-body[data-dsh-claude-style] .empty h1.empty-greet[data-dsh-claude-part~="hero-headline"] {
-  font-size: var(--fs-hero);
-  line-height: 1.3;
-  font-weight: var(--fw-medium);
 }

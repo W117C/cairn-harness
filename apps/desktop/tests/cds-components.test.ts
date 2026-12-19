@@ -162,7 +162,7 @@ describe("消费规则的关键声明（文本层：防止有人删掉变量改�
     // 消费点从 `.t` 的 padding-right 搬到 `.row.assistant` 的 margin-right：
     // 思考带 / 工具簇 / 交付卡同为 `.reading` 直接子元素，`100%` 基准才一致。
     // 原意不变——仍不许把官方公式写成字面量（反向哨兵保留并加一条）。
-    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\]\s*{\s*margin-right:\s*var\(--cds-assistant-message-text-stop\)/);
+    expect(layer).toMatch(/\.row\.assistant\[data-cds="AssistantMessage"\]\s*{\s*--cds-assistant-message-text-stop: inherit;\s*margin-right:\s*var\(--cds-assistant-message-text-stop\)/);
     expect(layer).not.toContain("padding-right: var(--cds-assistant-message-text-stop)");
     expect(layer).not.toContain("padding-right: clamp(0px, (100% - 384px)");
     expect(layer).not.toContain("margin-right: clamp(0px, (100% - 384px)");
@@ -198,6 +198,7 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
   const hasMeasured = existsSync(measuredPath);
   const measured = (hasMeasured ? JSON.parse(readFileSync(measuredPath, "utf8")) : {}) as {
     appRendered?: boolean;
+    dark?: { geometry?: Record<string, Record<string, string | null> | null> };
     light?: { geometry?: Record<string, Record<string, string | null> | null> };
   };
   const geom = (name: string): Record<string, string | null> =>
@@ -216,11 +217,9 @@ describe("真机几何：官方契约变量在 renderer 里解析成官方值", 
     expect(geom("userBubble").fontSize).toBe("16px");
     expect(geom("userBubble").lineHeight).toBe("24px");
     expect(geom("userBubble").maxWidth).toBe("85%");
-    // 2026-10-28 第 739 页：皮肤把 --bg-300 桥成白色后气泡在亮色画布上隐形；
-    // 现在直接吃官方灰阶 gray-50（亮）/ gray-750（暗），实色有对比。
-    expect(geom("userBubble").backgroundColor).toBe("rgb(240, 239, 236)");
-    expect(layer).toContain("var(--gray-50)");
-    expect(layer).toContain("var(--gray-750)");
+    expect(geom("userBubble").backgroundColor).toBe("rgb(242, 241, 239)");
+    expect(measured.dark?.geometry?.userBubble?.backgroundColor).toBe("rgb(38, 38, 38)");
+    expect(readRenderer("dsh-claude-style.css")).toContain("--dsw-specific-bubble: var(--user-bubble-bg)");
     expect(geom("realUserBubble").borderRadius).toBe("12px");
     expect(geom("realUserBubble").paddingLeft).toBe("16px");
   });

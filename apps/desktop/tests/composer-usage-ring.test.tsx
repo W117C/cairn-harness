@@ -59,18 +59,25 @@ describe("用量环（v3-lite .ring：环心数字 + 贴发送侧）", () => {
     expect(html).not.toContain("暂无数据");
   });
 
-  it("环钉在发送/中断钮左侧：DOM 序 = .spacer → 用量环 → 发送钮（原型 .bar 列序）", () => {
+  it("会话的用量环在模型右边，发送与中断按钮留在输入卡里", () => {
     const html = renderToStaticMarkup(<Composer {...base} running={false} stopped={false} />);
     const spacerAt = html.indexOf('class="spacer"');
     const ringAt = html.indexOf('class="usage-ring"');
     const sendAt = html.indexOf('aria-label="发送"');
     expect(spacerAt).toBeGreaterThan(-1);
     expect(ringAt).toBeGreaterThan(spacerAt);
-    expect(sendAt).toBeGreaterThan(ringAt);
-    // 运行中也一样贴住打断钮（环不随运行状态挪位）
+    expect(sendAt).toBeGreaterThan(-1);
+    expect(sendAt).toBeLessThan(spacerAt);
+    expect(html.indexOf('class="mp-trigger"')).toBeGreaterThan(spacerAt);
+    expect(html.indexOf('class="mp-trigger"')).toBeLessThan(ringAt);
+    const home = renderToStaticMarkup(<Composer {...base} activeId={null} running={false} stopped={false} home />);
+    expect(home).not.toContain('class="usage-ring"');
+    expect(html).toContain('class="row3"');
     const running = renderToStaticMarkup(<Composer {...base} running stopped={false} />);
     expect(running.indexOf('class="usage-ring"')).toBeGreaterThan(running.indexOf('class="spacer"'));
-    expect(running.indexOf(`aria-label="${STR.composer.stopAria}"`)).toBeGreaterThan(running.indexOf('class="usage-ring"'));
+    const stop = running.indexOf(`aria-label="${STR.composer.stopAria}"`);
+    expect(stop).toBeGreaterThan(-1);
+    expect(stop).toBeLessThan(running.indexOf('class="spacer"'));
   });
 });
 
@@ -117,8 +124,8 @@ describe("批 4 输入区：状态条拆入环 / 强调发送 / 运行中红底�
     expect(src).toMatch(/aria-label=\{STR\.composer\.stopAria\}[\s\S]{0,240}Square/);
   });
 
-  it("聚焦：输入卡描边强调 40%（brief「聚焦描边强调 40%」）", () => {
-    expect(css).toMatch(/\.composer-card:focus-within\s*{[^}]*border-color:\s*hsl\(var\(--accent-control\)\s*\/\s*40%\)/s);
+  it("聚焦时使用中性描边", () => {
+    expect(css).toMatch(/\.composer-card:focus-within\s*{[^}]*border-color:\s*hsl\(var\(--text-000\)\s*\/\s*\.24\)/s);
   });
 });
 

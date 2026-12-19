@@ -40,6 +40,8 @@ async function main() {
   const shot = async name => writeFileSync(join(out, name + '.png'), (await win.webContents.capturePage()).toPNG());
   await win.loadFile(process.env.CAIRN_RENDERER_ENTRY ?? join(__dirname, '../dist/index.html'));
   for (let i = 0; i < 60; i++) { if (await js(`!!document.querySelector('.session')`)) break; await pause(100); }
+  await click('.side-filter-btn');
+  await click('[data-sort-choice="date"]');
   await click('.session');
   for (let i = 0; i < 60; i++) { if (await js(`!!document.querySelector('.row.assistant .md-code code')`)) break; await pause(100); }
   await js('document.fonts.ready');

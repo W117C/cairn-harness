@@ -9,29 +9,16 @@
   height: 30px;
   border-radius: var(--radius-sm);
 }
+.row.user .row-action { height: 24px; }
 .row.assistant > .assistant-footer {
-  /* 署名条落在**下一段之前的那一档**里（第 754 页）：此前它在流里占着 30px，
-     每轮白吃一格高度；现在绝对定位到行的下边缘（bottom:0），不占流内高度。
-     行的顶距是 brief §二.1 的 24px ⇒ 这一档恒为 24px，操作条 30px 会探进 6px，
-     但它默认不可见（opacity:0），只有悬停这一行时才现身。 */
-  position: absolute;
-  top: 100%; left: var(--rail-gutter); right: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0 0 0 -6px;
-  z-index: 1;
-  /* 2026-11-02（业主截图续）：**盒子自己**也得遵守裁决 4 的「隐藏态不吃指针」。
-     此前只给里面的 .row-actions 与 .meta 写了 pointer-events，容器一直 auto ⇒
-     这条 672×30 的隐形横带压在下一段最上面 6px 上：实测点在交付卡表头上（head.top+5）
-     被它吃掉（aria-expanded false→false，什么都没发生），点工具簇顶边同理。
-     默认 none、悬停/聚焦这一行才 auto——与内层同一条口径；悬停态下指针从行体移到条上
-     仍然是同一个 hover 链（绝对定位的子元素属于祖先的 :hover），所以条本身照样点得到。 */
+  /* 行内留位，长会话启用 content-visibility 时按钮和焦点框仍可见。 */
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+  margin-top: 10px; min-width: 0;
   pointer-events: none;
 }
 .row.assistant:hover > .assistant-footer,
 .row.assistant:focus-within > .assistant-footer { pointer-events: auto; }
+.assistant-footer .row-actions { flex: 0 1 auto; min-width: 0; }
 .row.assistant .assistant-footer > .meta { margin-left: auto; opacity: 0; }
 .row.assistant:hover .assistant-footer > .meta,
 .row.assistant:focus-within .assistant-footer > .meta { opacity: 1; }
@@ -57,14 +44,13 @@
 .toolcluster .tool-group-toggle {
   column-gap: 8px;
   row-gap: 5px;
-  min-height: 36px;
+  min-height: 28px;
   /* 左内距归零：过程带与正文挂在同一条左轨上，带里的图标要落在**轨**上，
      不许因为按钮自己的 8px 内距而缩进去一格（此前差 8px ⇒ 带与正文看着不是一条线）。
      文字跟在图标后面（像列表的 marker 那样挂在左缘），与正文里的项目符号同一读法。 */
-  padding: 5px 8px 5px 0;
+  padding: 3px 8px 3px 0;
   border-radius: var(--radius-sm);
-  /* 过程轨是 16px 正文旁边的次级阅读面：12 → 13px，避免和 caption 标签混成一团。 */
-  font-size: var(--fs-caption-md);
+  font-size: var(--fs-body-md);
 }
 .toolcluster .tool-group-label { font-weight: var(--fw-medium); }
 .toolcluster .tool-group-detail { color: hsl(var(--text-300)); }
@@ -207,14 +193,15 @@
   align-items: center;
   width: 100%;
   max-width: 100%;
-  min-height: 36px;
-  padding: 5px 34px 5px 0; /* 右侧给复制钮留位；同上：思考带也挂在轨上，图标不缩进 */
+  min-height: 28px;
+  font-size: var(--fs-body-md);
+  padding: 3px 64px 3px 0; /* 右侧给复制钮留位；同上：思考带也挂在轨上，图标不缩进 */
   gap: 8px;
   border-radius: var(--radius-sm);
   text-align: left;
 }
 .row.think .think-toggle:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
-.row.think.open .think-toggle > .chev { transform: rotate(90deg); }
+.row.think.open .think-main > .chev { transform: rotate(90deg); }
 .row.think .think-icon {
   display: inline-flex; flex: none;
   width: 18px; height: 18px; padding: 2px;
@@ -223,18 +210,6 @@
 .row.think .think-main { flex: none; }
 .row.think .think-label { flex: none; color: hsl(var(--text-000) / 72%); white-space: nowrap; }
 .row.think[data-running="true"] .think-label { color: hsl(var(--text-000) / 88%); }
-/* 收起态：标题之后接一段单行摘要（此前整段隐藏，只剩「思考记录」三个字，像没加载完）。 */
-.row.think .think-preview {
-  display: block;
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-left: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: hsl(var(--text-400));
-}
-.row.think.open .think-preview { display: none; }
 .row.think .think-elapsed { flex: none; margin-left: 0; padding-left: 0; font-variant-numeric: tabular-nums; }
 .row.think .think-elapsed::before { content: "·"; margin-right: 5px; color: hsl(var(--text-400)); }
 .row.think .think-body {
@@ -269,10 +244,9 @@
   .toolcluster .tool-body { margin-left: 10px; }
   .toolcluster .tool-group-detail { flex-basis: auto; padding-left: 0; }
   .toolcluster .tool-row-notice { margin-left: 30px; }
-  .row.think .think-preview { display: block; }
 }
 @media (hover: none) {
-  .row .row-actions { opacity: 1; transform: none; }
+  .row .row-actions, .row.assistant > .assistant-footer, .row.user > .meta { opacity: 1; pointer-events: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .row .row-actions,
@@ -307,8 +281,8 @@
 .process-fold-toggle {
   display: flex; align-items: center; gap: 8px; width: 100%;
   /* 左内距归零：带里的图标落在**轨**上（同工具簇的口径），不许缩进去一格。 */
-  padding: 5px 8px 5px 0; border-radius: var(--radius-sm);
-  color: hsl(var(--text-300)); font-size: var(--fs-caption-md); text-align: left;
+  padding: 3px 8px 3px 0; border-radius: var(--radius-sm);
+  min-height: 28px; line-height: 20px; flex-wrap: wrap; color: hsl(var(--text-300)); font-size: var(--fs-body-md); text-align: left;
 }
 .process-fold-toggle:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
 .process-fold-toggle .chev { flex: none; color: hsl(var(--text-400)); transition: transform var(--t-fast); }
@@ -316,7 +290,7 @@
 .process-fold-icon { flex: none; color: hsl(var(--text-400)); }
 .process-fold-label { flex: none; color: hsl(var(--text-300)); font-weight: var(--fw-medium); }
 .process-fold-detail { min-width: 0; overflow: hidden; color: hsl(var(--text-400)); text-overflow: ellipsis; white-space: nowrap; }
-.process-fold-failure { flex: none; color: hsl(var(--color-risk)); }
+.process-fold-failure { flex: none; color: hsl(var(--color-danger-ink)); font-weight: var(--fw-medium); }
 .process-fold-body { display: flex; flex-direction: column; gap: 4px; }
 .process-fold-body[hidden] { display: none; }
 .process-fold-toggle + .process-fold-body { margin: 4px 0 6px 14px; }

@@ -95,8 +95,6 @@ async function main() {
   await pause(600);
 
   // 造一条排队：先发一条（起跑），运行中再点「加入队列」钮排第二条。
-  // ⚠️ 运行中按回车是**插话到本轮**（规格 §3.2），不是入队——想入队得点那颗钮
-  // （按钮写着「加入队列」却把话插进当前轮 = 按钮说谎）。
   await setComposer("第一条：起跑");
   await pressEnter();
   await pause(700);
@@ -164,6 +162,30 @@ async function main() {
     { promoted, before: two, after: afterPromote, runs: runsNow },
   );
 
+  const calls = () => js(`({ cancel: window.__cairnCancels().length, steer: window.__cairnSteers().length, runs: window.__cairnRuns().map(r => r.message) })`);
+  const before = await calls();
+  await setComposer("仅排队");
+  await js(`document.querySelector('textarea[data-composer-input]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', metaKey: true, bubbles: true, cancelable: true }));`);
+  await pause();
+  const enqueued = await calls();
+  const pending = (await queueState()).items;
+  check("⌘ Enter 追加到队尾，当前任务没有收到插话或取消", pending.length === 2 && pending[1] === "仅排队" &&
+    enqueued.cancel === before.cancel && enqueued.steer === before.steer && enqueued.runs.length === before.runs.length, enqueued);
+  await setComposer("本轮补充");
+  await pressEnter();
+  await pause();
+  const continued = await calls();
+  check("Enter 只补充到当前轮", continued.steer === before.steer + 1 && continued.cancel === before.cancel &&
+    (await queueState()).items.length === 2, continued);
+  await setComposer("紧急调整");
+  await pause();
+  writeFileSync(join(out, "running.png"), (await win.webContents.capturePage()).toPNG());
+  await js(`document.querySelector('.interrupt-btn').click()`);
+  await pause(650);
+  const urgent = await calls();
+  check("独立打断按钮优先发送当前草稿并保留原队列顺序", urgent.runs.at(-1) === "紧急调整" &&
+    urgent.cancel === before.cancel + 1 && urgent.steer === continued.steer &&
+    JSON.stringify((await queueState()).items) === JSON.stringify(pending), urgent);
   check("渲染过程无控制台错误", errors.length === 0, errors);
 
   writeFileSync(join(out, "checks.json"), JSON.stringify(checks, null, 2));

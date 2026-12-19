@@ -100,7 +100,7 @@ async function main() {
   check('在思考档位按Enter不会误选模型', await js(`document.querySelector('.mp-trigger').textContent.includes('deepseek-chat')`));
   await click('.mp-effort button[data-e="medium"]');
   const afterEffort = await js(`({ pop: !!document.querySelector('.mp-pop'), trigger: document.querySelector('.mp-trigger').textContent, prefs: window.__cairnSessionPrefs() })`);
-  check('点思考档位即生效并关闭菜单', afterEffort.pop === false && afterEffort.trigger.includes('deepseek-chat') && afterEffort.trigger.includes('思考 medium'), afterEffort);
+  check('点思考档位即生效并关闭菜单', afterEffort.pop === false && afterEffort.trigger.includes('deepseek-chat') && afterEffort.trigger.includes('中') && await js(`document.querySelector('.mp-level').title === '思考 medium'`), afterEffort);
   for (const [width, height] of [[1440,900],[880,640],[880,420]]) {
     win.setContentSize(width,height);
     // 窗口改尺寸后菜单要等一帧 resize 回调重算 max-height/落点：等它真正收进窗口再量。
@@ -130,8 +130,8 @@ async function main() {
   await key('Escape'); await key('Escape');
   check('Esc关闭并归还模型入口焦点', await js(`!document.querySelector('.mp-pop') && document.activeElement?.classList.contains('mp-trigger')`));
   await click('.side-filter-btn');
-  const filter = await js(`(() => { const el=document.querySelector('.side-filter-menu');return {text:el.innerText,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,items:el.querySelectorAll('[role="menuitemradio"]').length}; })()`);
-  check('筛选菜单只有五个选项，无重复标题和脚注', filter.items === 5 && !filter.text.includes('筛选对话') && !filter.text.includes('本进程'), filter);
+  const filter = await js(`(() => { const el=document.querySelector('.side-filter-menu');return {text:el.innerText,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,items:el.querySelectorAll('[role="menuitemradio"][data-filter]').length,sorts:el.querySelectorAll('[role="menuitemradio"][data-sort-choice]').length}; })()`);
+  check('排序三项与筛选五项，无重复标题和脚注', filter.items === 5 && filter.sorts === 3 && !filter.text.includes('筛选对话') && !filter.text.includes('本进程'), filter);
   await shot('03-filter-light');
   await click('[data-filter="pinned"]');
   check('筛选生效后入口明确标记，列表有恢复入口', await js(`document.querySelector('.side-filter-btn').dataset.active === 'true' && !!document.querySelector('.side-filter-empty button')`));
@@ -143,13 +143,21 @@ async function main() {
   // 一轮结束后，答复之前的过程整体收成一行「思考与工具」；展开它才见思考行与工具簇。
   await click('.process-fold-toggle');
   await waitFor(() => js(`document.querySelector('.process-fold-toggle')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('.think-toggle') && !!document.querySelector('.tool-group-toggle')`), 'process fold body');
-  const collapsed = await js(`({ think: document.querySelector('.think-toggle')?.getAttribute('aria-expanded'), tool: document.querySelector('.tool-group-toggle')?.getAttribute('aria-expanded'), body: document.querySelector('.tool-group-body')?.hidden, preview: document.querySelector('.think-preview') ? getComputedStyle(document.querySelector('.think-preview')).display : 'absent', previewText: document.querySelector('.think-preview')?.textContent?.slice(0, 40) })`);
-  // 收起态：思考带一行摘要（不是整段藏起来显得没加载完），工具组明细隐藏。
-  check('思考与工具默认收起，思考只留一行摘要', collapsed.think === 'false' && collapsed.tool === 'false' && collapsed.body === true && collapsed.preview === 'block' && (collapsed.previewText ?? '').length > 0, collapsed);
+  const collapsed = await js(`(() => {
+    const think = document.querySelector('.think-toggle'), body = document.querySelector('.think-body');
+    return { think: think.getAttribute('aria-expanded'), tool: document.querySelector('.tool-group-toggle').getAttribute('aria-expanded'),
+      toolsHidden: document.querySelector('.tool-group-body').hidden, inert: body.inert, hidden: body.getAttribute('aria-hidden'),
+      leaked: think.innerText.includes('RunOverrides'), height: body.getBoundingClientRect().height };
+  })()`);
+  check('思考与工具默认收起，正文不泄露到按钮也不可聚焦', collapsed.think === 'false' && collapsed.tool === 'false' && collapsed.toolsHidden && collapsed.inert && collapsed.hidden === 'true' && !collapsed.leaked && collapsed.height === 0, collapsed);
   await shot('04-process-light');
   await click('.think-toggle');
-  const expandedThink = await js(`({ open: document.querySelector('.think-toggle')?.getAttribute('aria-expanded'), body: document.querySelector('.think-body')?.hidden, preview: document.querySelector('.think-preview') ? getComputedStyle(document.querySelector('.think-preview')).display : 'absent', text: document.querySelector('.think-body')?.innerText?.includes('RunOverrides') })`);
-  check('展开思考后正文可读且摘要让位', expandedThink.open === 'true' && expandedThink.body === false && (expandedThink.preview === 'none' || expandedThink.preview === 'absent') && expandedThink.text === true, expandedThink);
+  const expandedThink = await js(`(() => {
+    const body = document.querySelector('.think-body');
+    return { open: document.querySelector('.think-toggle').getAttribute('aria-expanded'), inert: body.inert,
+      hidden: body.getAttribute('aria-hidden'), text: body.innerText.includes('RunOverrides'), height: body.getBoundingClientRect().height };
+  })()`);
+  check('展开思考后正文可读', expandedThink.open === 'true' && !expandedThink.inert && expandedThink.hidden === 'false' && expandedThink.text && expandedThink.height > 0, expandedThink);
   await click('.tool-group-toggle');
   const expandedTools = await js(`({ open: document.querySelector('.tool-group-toggle')?.getAttribute('aria-expanded'), bodies: [...document.querySelectorAll('.tool-group-body')].map(b => b.hidden), rows: document.querySelectorAll('.tool-group-body .tool-row').length })`);
   check('工具组支持展开明细', expandedTools.open === 'true' && expandedTools.bodies[0] === false, expandedTools);

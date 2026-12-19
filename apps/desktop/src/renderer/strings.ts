@@ -46,6 +46,12 @@ export const STR = {
     details: "错误详情",
   },
   sidebar: {
+    newChat: "新建对话",
+    newSession: "新建会话",
+    searchLabel: "搜索",
+    pinnedGroup: "置顶",
+    recentGroup: "最近使用",
+    backToAll: "返回全部会话",
     newTask: "新任务",
     newTaskTip: "新任务",
     search: "搜索会话",
@@ -278,6 +284,7 @@ export const STR = {
     hintAddProject: "松手把这个文件夹添加为项目",
   },
   quickStarts: {
+    everyday: ["整理工作周报", "提炼会议纪要", "梳理项目资料"],
     continueLast: "继续上次：{title}",
     dirty: "帮我看看这 {n} 个没提交的改动",
     runTests: "跑一遍测试，把失败修到绿",
@@ -296,6 +303,8 @@ export const STR = {
     greetingMorning: ["准备开始", "从这里开始", "开始新任务"],
     greetingAfternoon: ["准备开始", "从这里开始", "开始新任务"],
     greetingEvening: ["准备开始", "从这里开始", "开始新任务"],
+    greetingCode: "今天想构建什么？",
+    local: "本地",
     greetingAsk: "今天想做点什么？",
     pickProject: "选择项目",
     searchProjects: "搜索项目",
@@ -328,7 +337,13 @@ export const STR = {
   },
   composer: {
     inputAria: "任务输入",
-    placeholder: "描述任务，/ 调用技能，@ 引用文件",
+    placeholder: "描述任务或提出问题，输入 / 使用技能",
+    placeholderCairn: "有问题，尽管问…",
+    placeholderChat: "继续对话…",
+    interrupt: "打断并发送",
+    steer: "补充到当前任务",
+    reference: "引用项目文件",
+    skills: "使用技能",
     placeholderSuggesting: "正在想下一条…",
     placeholderGate: "等待你的决定…",
     placeholderQueue: "正在载入排队消息…",
@@ -409,9 +424,9 @@ export const STR = {
     stopAria: "停止",
     stopTitle: "停止（⌘.）",
     queueAria: "加入队列",
-    queueTitle: "加入队列：本轮结束后自动发送（⌘↩ 打断并立即发送）",
+    queueTitle: "加入队列（⌘↩），本轮结束后自动发送",
     // 排队占位（2026-11-04 业主截图：运行中输入框明说排队语义——撤销 2026-11-0x「不摆常驻提示」旧裁）。
-    queuePlaceholder: "继续输入以排队后续修改",
+    queuePlaceholder: "回车补充，⌘ ↵ 排队",
     queueSendNow: "立即",
     // 第 9 点·轮中插话：运行中按 ⏎ 的那句话**当场就送达了**（不是排队）。回执必须说清是哪一种，
     // 否则用户分不清「我这句话现在生效」与「它排在下一轮」——两种后果差一整轮的工作。
@@ -470,7 +485,8 @@ export const STR = {
     visionTip: "支持识图（可发图片）",
     visionBadge: "图片",
     tierMeta: "{tier} · 窗口 {ctx}",
-    thinkingChip: " · 思考 {level}",
+    thinkingChip: "思考 {level}",
+    maxEffort: "最高",
     // 2026-11-05 业主裁：档位短词直接用英文标准名（low/medium/high/xhigh/max；off 同）。
     thinkOff: "off",
     thinkOffHint: "off = 不发思考参数——最省、最快。",
@@ -684,7 +700,7 @@ export const STR = {
   },
   design: {
     settingsSearchHint: "只搜索分区名与同义词；当前显示「{query}」的匹配分区",
-    inspectorNoChanges: "当前会话还没有改动",
+    inspectorNoChanges: "开始会话后，任务进度和执行记录会显示在这里。",
     inspectorNoPlans: "当前会话还没有计划",
     inspectorNoTimeline: "当前会话还没有时间线",
     lowSample: "样本不足，不绘制趋势图",

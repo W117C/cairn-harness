@@ -13,9 +13,7 @@ import "./dsh-claude-style.css";
 import "./components/conversation-rail.css";
 // 减弱动效：启动时按偏好 + 系统事实落根属性（对标 Claude 的 data-reduce-motion 根属性）。
 import { bootMotionPref } from "./state/motion-pref";
-// CDS 适配层必须**最后**载入：它要把 Cairn 语义令牌和第三方皮肤的 --dsw-* 调色板
-// 一起钉到官方 CDS 值上；只要它先载入，`dsh-claude-style.css` 的近似色就会盖住官方值
-// （2026-10-28 实测：暗色整屏被覆盖成 #141413，而官方 surface-1 是 #151515）。
+// CDS 组件与交互变量在皮肤之后载入。宿主画布、文字与字体统一从 tokens.css 读取。
 import "./cds-adapter.css";
 // 组件层：官方 data-cds 规则 + Cairn 对契约变量的消费点（消息气泡/正文缩进/骨架/工具栏）。
 import "./cds-components.css";

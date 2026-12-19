@@ -105,7 +105,7 @@ describe("对话左右分（业主 18.41.11 裁，照搬原型 v3-lite .u/.u-wra
   });
 
   it("模型侧仍左对齐独立面（✦ 行不带 justify-items:end——左右才构成对照）", () => {
-    expect(css).toMatch(/\.row\.assistant\s*{[^}]*grid-template-columns:\s*20px/s);
+    expect(css).toMatch(/\.row\.assistant\s*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/s);
     expect(css).not.toMatch(/\.row\.assistant\s*{[^}]*justify-items:\s*end/s);
   });
 });

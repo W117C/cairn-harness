@@ -19,6 +19,30 @@ export interface WorkStatusProps {
   todos: TodoProjection | null;
 }
 
+function TaskItems({ todos, itemsRef }: { todos: TodoProjection; itemsRef?: React.Ref<HTMLUListElement> }) {
+  return (
+    <ul className="ws-items" ref={itemsRef} tabIndex={0} aria-label="任务清单">
+      {todos.items.map((item, i) => (
+        <li key={`${String(i)}:${item.text}`} className={"ws-item" + (item.state === "done" ? " done" : "")}>
+          {item.state === "done"
+            ? <CircleCheck size={14} role="img" aria-label="已完成" />
+            : <Circle size={14} role="img" aria-label="待完成" />}
+          <span className="ws-item-text" title={item.text}>{item.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function TurnProgress({ todos }: { todos: TodoProjection }) {
+  return (
+    <details className="turn-progress" open>
+      <summary>任务进度 <span className="ws-count">{todos.done}/{todos.total}</span></summary>
+      <TaskItems todos={todos} />
+    </details>
+  );
+}
+
 export function WorkStatusPill(props: WorkStatusProps): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -95,16 +119,7 @@ export function WorkStatusPill(props: WorkStatusProps): React.JSX.Element | null
           )}
         </div>
         {props.todos !== null && props.todos.items.length > 0 && (
-          <ul className="ws-items" ref={itemsRef} tabIndex={0} aria-label="任务清单">
-            {props.todos.items.map((item, i) => (
-              <li key={`${String(i)}:${item.text}`} className={"ws-item" + (item.state === "done" ? " done" : "")}>
-                {item.state === "done"
-                  ? <CircleCheck size={13} aria-hidden="true" />
-                  : <Circle size={13} aria-hidden="true" />}
-                <span className="ws-item-text" title={item.text}>{item.text}</span>
-              </li>
-            ))}
-          </ul>
+          <TaskItems todos={props.todos} itemsRef={itemsRef} />
         )}
         {props.todos === null && (
           <div className="ws-empty">{props.running ? "这轮还没有任务清单。" : "最近一轮没有留任务清单。"}</div>

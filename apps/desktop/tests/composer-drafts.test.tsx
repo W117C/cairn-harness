@@ -65,6 +65,6 @@ describe("Composer 每会话草稿", () => {
 
   it("发送后删键，切回不会把已发送的草稿捞回来", () => {
     expect(src).toContain("draftsRef.current.delete(draftKeyRef.current);");
-    expect(src).toContain("useEffect(() => { autoResize(); }, [draftKey]);");
+    expect(readAppSurface()).toContain("useEffect(() => { autoResize(); }, [draftKey, text, props.home]);");
   });
 });

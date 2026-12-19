@@ -1,5 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, FileDiff } from "lucide-react";
+import { Ellipsis, FileDiff, List, PanelRight } from "lucide-react";
 import { PANE_META, type PaneKind } from "../pane-registry";
 import { paneShortcutKeys } from "../pane-shortcuts";
 
@@ -8,6 +8,8 @@ export interface WorkbenchToolsProps {
   paneTabs: readonly PaneKind[];
   fileCount: number;
   inspectorOpen: boolean;
+  activity: boolean;
+  togglePanel: (activity: boolean) => void;
   pluginSidebarOpen: boolean;
   focusMode: boolean;
   onOpenPane: (kind: PaneKind) => void;
@@ -30,20 +32,19 @@ const TOOL_PANES: readonly PaneKind[] = ["file", "terminal", "browser"];
 export function WorkbenchTools(props: WorkbenchToolsProps) {
   return <>
     {props.hasSession && <button
-      className="tb-btn tb-action"
+      className="tb-btn tb-changes"
       data-workbench-changes="true"
       aria-label={`查看本会话改动（${String(props.fileCount)} 个文件）`}
       title={`查看本会话改动（${paneShortcutKeys("changes")}）`}
       onClick={() => props.onOpenPane("changes")}
     >
       <FileDiff size={14} aria-hidden="true" />
-      <span>改动</span>
       {props.fileCount > 0 && <span className="tb-action-count num" aria-hidden="true">{String(props.fileCount)}</span>}
     </button>}
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="tb-btn tb-action" aria-label="工作台工具" title="工作台工具">
-          <span>工具</span><ChevronDown size={12} aria-hidden="true" />
+        <button className="tb-btn" aria-label="工作台工具" title="工作台工具">
+          <Ellipsis size={18} aria-hidden="true" />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -69,5 +70,13 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    <button className="tb-btn" aria-label="活动面板" title="活动面板"
+      aria-pressed={props.inspectorOpen && props.activity} onClick={() => props.togglePanel(true)}>
+      <List size={18} />
+    </button>
+    <button className="tb-btn" aria-label="侧面板" title="侧面板（⌘⌥I）"
+      aria-pressed={props.inspectorOpen && !props.activity} onClick={() => props.togglePanel(false)}>
+      <PanelRight size={18} />
+    </button>
   </>;
 }

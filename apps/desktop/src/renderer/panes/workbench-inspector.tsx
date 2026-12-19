@@ -1,11 +1,13 @@
-import { lazy, Suspense } from "react";
+import { ChevronRight, X } from "lucide-react";
+import { lazy, Suspense, useEffect } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import type { AgentEvent, RunAttachmentReference } from "../../../../../src/main/ipc-protocol";
 import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
 import type { AppDestination } from "../app-controls";
 import type { ChangesFocus } from "../components/ChangesPane";
-import { Inspector } from "../components/Inspector";
+import { PaneMenu, paneIcons } from "../components/PaneMenu";
+import { Inspector, type ActivityContext } from "../components/Inspector";
 import { movePane, type PaneKind } from "../components/panes";
 import type { SendOutcome } from "../state/run-queue";
 
@@ -14,9 +16,11 @@ const PaneDock = lazy(() => import("../components/PaneDock").then((m) => ({ defa
 export interface WorkbenchInspectorProps {
   inspectorRef: MutableRefObject<PanelImperativeHandle | null>;
   inspectorDefault: number;
+  activity: boolean;
   inspectorCollapsed: boolean;
   setInspectorCollapsed: Dispatch<SetStateAction<boolean>>;
-  inspectorSaveTimer: MutableRefObject<number | null>;
+  overlay: boolean;
+  context: ActivityContext;
   inspectorColRef: MutableRefObject<HTMLDivElement | null>;
   inspectorTriggerRef?: MutableRefObject<HTMLElement | null>;
   closeInspectorAndRestoreFocus?: () => void;
@@ -25,7 +29,6 @@ export interface WorkbenchInspectorProps {
   events: AgentEvent[];
   jumpToEvent: (eventId: number) => void;
   openPane: (kind: PaneKind) => void;
-  togglePane: (kind: PaneKind) => void;
   handleRestoreSnapshot: (path: string, snapshotId: string) => void;
   toggleInspector: () => void;
   paneTarget: { kind: PaneKind; seq: number } | null;
@@ -54,9 +57,9 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
   const {
     inspectorRef,
     inspectorDefault,
-    inspectorCollapsed,
+    activity, inspectorCollapsed,
     setInspectorCollapsed,
-    inspectorSaveTimer,
+    overlay, context,
     inspectorColRef,
     inspectorTriggerRef,
     closeInspectorAndRestoreFocus,
@@ -65,7 +68,6 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
     events,
     jumpToEvent,
     openPane,
-    togglePane,
     handleRestoreSnapshot,
     toggleInspector,
     paneTarget,
@@ -90,41 +92,69 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
     setPaneTabs,
   } = props;
 
+  // 覆盖层出现后焦点不能停在被挡住的输入区，切标签时保留工具内部焦点。
+  useEffect(() => {
+    if (!overlay || inspectorCollapsed || destination !== "chat" || settingsOpen) return;
+    const frame = requestAnimationFrame(() => {
+      const col = inspectorColRef.current;
+      if (!col || col.contains(document.activeElement) || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      col.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [overlay, inspectorCollapsed, activity, inspectorColRef, destination, settingsOpen]);
+
   return (
     <>
       <Separator className="pane-handle" aria-label="调整检查器宽度" />
       <Panel
+        id="inspector"
         panelRef={inspectorRef}
         collapsible
         collapsedSize={0}
         defaultSize={inspectorDefault}
         minSize={320}
-        maxSize={420}
+        maxSize={650}
+        groupResizeBehavior="preserve-pixel-size"
         className="pane-panel"
         onResize={(panelSize) => {
           setInspectorCollapsed(panelSize.inPixels <= 0);
-          const px = Math.round(panelSize.inPixels);
-          if (px < 320 || px > 420) return;
-          if (inspectorSaveTimer.current !== null) window.clearTimeout(inspectorSaveTimer.current);
-          inspectorSaveTimer.current = window.setTimeout(() => {
-            try { window.localStorage.setItem("cairn.inspector.width", String(px)); } catch { /* 存不下则忽略 */ }
-          }, 300);
         }}
       >
-        <div className="inspector-col" ref={inspectorColRef} {...(paneTabs.length > 0 ? { "data-panes-open": "true" } : {})}>
+        {overlay && !inspectorCollapsed && (
+          <button className="panel-shade" tabIndex={-1} aria-label="收起工作面板" onClick={closeInspectorAndRestoreFocus} />
+        )}
+        <div className="inspector-col" ref={inspectorColRef} tabIndex={-1} role="region" aria-label={activity ? "活动" : "工作面板"} data-panes-open={!activity ? "true" : undefined}>
           <Inspector
+            preferActivity
+            context={context}
             key={activeId ?? "home"}
             events={events}
             workspace={activeWorkspace}
             onJump={jumpToEvent}
             onOpenPane={openPane}
-            onTogglePane={togglePane}
             onRestore={handleRestoreSnapshot}
             onClose={toggleInspector}
             {...(inspectorTriggerRef !== undefined ? { triggerRef: inspectorTriggerRef } : {})}
           />
+          {!activity && paneTabs.length === 0 && (
+            <section className="panel-launcher" aria-label="侧面板工具">
+              <header className="workspace-header">
+                <strong>侧面板</strong>
+                <PaneMenu tabs={paneTabs} onOpen={openPane} />
+                <button className="iconbtn" aria-label="关闭侧面板" onClick={toggleInspector}><X size={16} /></button>
+              </header>
+              <div className="panel-choices">
+                <h3>在侧面板中打开</h3>
+                {(["changes", "browser", "file", "terminal"] as const).map(kind => {
+                  const Icon = paneIcons[kind];
+                  const label = { changes: "改动", browser: "浏览器", file: "文件", terminal: "终端" }[kind];
+                  return <button key={kind} onClick={() => openPane(kind)}><Icon size={17} />{label}<ChevronRight size={14} /></button>;
+                })}
+              </div>
+            </section>
+          )}
           {paneTabs.length > 0 && (
-            <div className="pane-dock-zone">
+            <div className="pane-dock-zone" hidden={activity}>
               <Suspense fallback={null}>
                 <PaneDock
                   tabs={paneTabs}
@@ -157,7 +187,7 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
                   onPickResult={handlePickResult}
                   {...(preview !== null && preview.status === "ready" && preview.url !== undefined ? { browserUrl: preview.url } : {})}
                   {...(browserLinkTarget !== null ? { browserLinkTarget } : {})}
-                  browserVisible={destination === "chat" && !settingsOpen && !inspectorCollapsed}
+                  browserVisible={destination === "chat" && !settingsOpen && !inspectorCollapsed && !activity}
                   onClose={closePane}
                   onOpen={openPane}
                   onReview={(text) => void send(text)}

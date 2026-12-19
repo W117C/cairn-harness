@@ -1,35 +1,22 @@
-/** 运行中那颗「加入队列」钮必须**真的排队**（第 9 点，2026-10-23）。
- *
- *  动因：运行中回车改成「插话到本轮」之后，同一个 onSend 路径被两种意图共用。
- *  若队列钮也走默认语义，点「加入队列」的人会看到话被插进当前轮——**按钮在说谎**，
- *  而这类谎在界面上完全看不出来（两种结局都显示「发出去了」）。
- *  本判据钉的就是这一个分岔：队列钮传 `forceQueue`，回车不传。
- *
- *  本仓无 jsdom（见 render-structure.test.tsx 头注），所以走 SSR 结构 + 源码断言两面。
- */
+import { readAppSurface } from "./helpers/app-surface";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { Composer } from "../src/renderer/components/Composer";
 import { STR } from "../src/renderer/strings";
 import { showQueueButton } from "../src/renderer/components/Composer";
 
-const composerSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/Composer.tsx", import.meta.url)), "utf8");
+const composerSrc = readAppSurface();
 
-describe("运行中：插话与排队的两个入口不混", () => {
-  it("队列钮的点击传 forceQueue（否则「加入队列」实际会插话）", () => {
-    // 源码面：队列钮那一行的 onClick 必须带 forceQueue: true
-    expect(composerSrc).toMatch(/showQueueButton[\s\S]{0,400}submit\(\{\s*forceQueue:\s*true\s*\}\)/);
+describe("运行中补充、排队和打断", () => {
+  it("队列钮只排队", () => {
+    expect(composerSrc).toMatch(/className="send-btn queue"[\s\S]{0,220}submit\("queue"\)/);
   });
 
-  it("普通 Enter 不传 forceQueue（默认=先试插话）；⌘↩ 必须传（先排队再打断）", () => {
-    // submit 的缺省调用点（Enter / 发送钮）不带这个参数 <<<
-    expect(composerSrc).toMatch(/const submit = \(opts\?: \{ interrupt\?: boolean; forceQueue\?: boolean \}\)/);
-    // 两处显式 forceQueue：队列钮 + ⌘↩（打断并发送必须先排队，否则 onSend 会插话、onCancel 再把这轮杀掉）
-    const occurrences = composerSrc.match(/forceQueue:\s*true/g) ?? [];
-    expect(occurrences).toHaveLength(2);
-    expect(composerSrc).toContain("e.metaKey || e.ctrlKey ? { interrupt: true, forceQueue: true }");
+  it("Enter 默认插话，⌘↩ 和 Ctrl+Enter 只排队，打断仅由显式按钮触发", () => {
+    expect(composerSrc).toContain('submit(e.metaKey || e.ctrlKey ? "queue" : undefined)');
+    expect(composerSrc.match(/submit\("interrupt"\)/g)).toHaveLength(1);
+    expect(composerSrc).toContain('className="interrupt-btn" onClick={() => submit("interrupt")}');
+    expect(composerSrc).toContain("props.onSend(outgoing, stripRenderFields(attachments), action)");
   });
 
   it("运行中且有草稿 ⇒ 队列钮出现（与插入话路径同一判据）", () => {

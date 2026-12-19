@@ -87,10 +87,11 @@ async function main() {
       const px = fs(el);
       if (px > loudest.px) { loudest = { t: (el.className || el.tagName).toString().slice(0, 24), px }; loudestEl = el; }
     }
-    return { greetPx: fs(greet), taPx: fs(ta), loudest,
+    const icon = getComputedStyle(document.querySelector('.app-rail-item .lucide'));
+    return { iconSize: icon.width, iconStroke: icon.strokeWidth, greetPx: fs(greet), taPx: fs(ta), loudest,
       loudestInGreet: !!(loudestEl && greet.contains(loudestEl)),
       headingCenter: h.left + h.width / 2, composerCenter: c.left + c.width / 2,
-      headingLeft: h.left, composerLeft: c.left,
+      cardHeight: Math.round(c.height), cardWidth: Math.round(c.width), headingLeft: h.left, composerLeft: c.left,
       // 2026-12-18：设置入口早已从侧栏页脚搬到全局左轨底部（AccountMenu 头像）。旧断言找
       // .app-rail-settings（源码里不存在）⇒ 恒红。现在钉的是「唯一入口 + 不复制」。
       railAvatars: document.querySelectorAll('.app-rail .avatar').length,
@@ -109,17 +110,27 @@ async function main() {
     home.railAvatars === 1 && home.railSettings === "设置、外观与用量" && home.sideAvatars === 0,
     home,
   );
-  // 2026-12-18：旧读数「问候 ≤ 24px」属于上一版；改版后 --fs-hero 是 32px 固定档（不随窗宽流体放大）。
-  // 现在钉的是：大字只归 hero（页面上没有任何别的字比它大）、字号就是 32px 档、输入正文不缩到 14 以下。
   check(
-    "首页 32px 大字只归 hero（≤ 输入正文 2.4 倍），输入正文 ≥ 14px",
-    home.greetPx === 32 && home.loudestInGreet && home.taPx >= 14 && home.greetPx / home.taPx <= 2.4,
+    "首页 36px 大字只归 hero（≤ 输入正文 2.4 倍），输入正文 16px",
+    home.greetPx === 36 && home.loudestInGreet && home.taPx === 16 && home.greetPx / home.taPx <= 2.4,
     home,
   );
-  // 2026-10-25：输入卡圆角按设计规范 §4.5 回到 12px（上游 18px 被 adapter 覆盖层压回 v3 档）；
-  // 这条读数原先钉 18px，是改版后没跟上，不是产品回归。
-  check("已加载上游 Claude 主题与输入卡样式", home.upstream && home.canvas === "rgb(252, 252, 251)" && home.radius === "12px", home);
+  check("导航图标使用 18px 与 1.75px 描边", home.iconSize === "18px" && home.iconStroke === "1.75px", home);
+  check("已加载上游 Claude 主题与输入卡样式", home.upstream && home.canvas === "rgb(255, 255, 255)" && home.radius === "18px" && home.cardHeight === 144 && home.cardWidth === 672, home);
+  win.setContentSize(880, 700);
+  await shot("01c-narrow-home");
+  const narrowHero = await js(`(() => {
+    const el = document.querySelector(".empty-greet");
+    const style = getComputedStyle(el);
+    return { width: innerWidth, font: style.fontSize, height: el.offsetHeight, line: parseFloat(style.lineHeight) };
+  })()`);
+  check("880px 默认首页问候使用紧凑档且没有孤行", narrowHero.width === 880 &&
+    narrowHero.font === "32px" && narrowHero.height <= Math.ceil(narrowHero.line), narrowHero);
+  win.setContentSize(1440, 900);
+  await pause();
   await js("document.querySelector('.session').click()");
+  for (let i = 0; i < 30 && !await js("!!document.querySelector('.row.assistant .md-body')"); i++) await pause();
+  check("会话正文完成挂载", await js("!!document.querySelector('.row.assistant .md-body')"));
   await shot("02-session");
   const defaultShell = await js(`(() => {
     const inspector = document.querySelector('.inspector-col');
@@ -128,12 +139,12 @@ async function main() {
       inspectorWidth: inspector?.getBoundingClientRect().width ?? -1,
       inspectorInert: inspector?.hasAttribute('inert') ?? false,
       pluginStrip: document.querySelectorAll('.plugin-strip').length,
-      composerWidth: Math.round(composer.width),
+      composerWidth: Math.round(composer.width), composerHeight: Math.round(composer.height),
     };
   })()`);
   check(
     "1440 首次进会话保持专注两栏，插件命令不常驻",
-    defaultShell.inspectorWidth < 1 && defaultShell.inspectorInert && defaultShell.pluginStrip === 0,
+    defaultShell.inspectorWidth < 1 && defaultShell.inspectorInert && defaultShell.pluginStrip === 0 && defaultShell.composerWidth === 768 && defaultShell.composerHeight === 44,
     defaultShell,
   );
   await js(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "i", code: "KeyI", metaKey: true, altKey: true, bubbles: true }))`);
@@ -224,23 +235,20 @@ async function main() {
   })()`);
   check("侧栏任务名获得至少六成行宽", row.titleWidth >= row.rowWidth * .6, row);
 
-  // 一轮 = 一条列（2026-11-01 第 862 页）：助手行 / 思考带 / 工具簇 / 交付卡 / 署名条同为
-  // `.reading` 的直接子元素，右缘必须落在同一条 fluid stop 上。
-  // 改前真机读数：正文右缘 1185，而思考带与工具簇 1241 ⇒ 同一轮里 56px 的右沿锯齿。
-  // 用户行仍贴阅读列右缘（上游 Claude 同样只给助手正文右侧留白）。
+  // 用户气泡、工具组、正文和交付卡共享阅读列右缘。
   const turnEdges = await js(`(() => {
     const right = (sel) => { const el = document.querySelector(sel); return el ? Math.round(el.getBoundingClientRect().right) : -1; };
     return {
       assistant: right('.row.assistant'), prose: right('.row.assistant .md-body'),
       think: right('.row.think'), tools: right('.toolcluster'),
       card: right('.changes-card'), footer: right('.assistant-footer'),
-      user: right('.row.user'), reading: right('.reading'),
+      user: right('.row.user .t'), reading: right('.reading'), composer: right('.composer-card'),
     };
   })()`);
   const bandRights = [turnEdges.assistant, turnEdges.prose, turnEdges.think, turnEdges.tools, turnEdges.card, turnEdges.footer].filter((v) => v > 0);
   check(
     "一轮 = 一条列：助手行/正文/过程带/交付卡/署名条共用同一右缘，用户行仍贴列右",
-    bandRights.length >= 4 && bandRights.every((v) => Math.abs(v - bandRights[0]) <= 1) && turnEdges.user > bandRights[0] && turnEdges.reading > turnEdges.user,
+    bandRights.length >= 4 && bandRights.every((v) => Math.abs(v - bandRights[0]) <= 1) && Math.abs(turnEdges.user - bandRights[0]) <= 1 && turnEdges.reading - turnEdges.user === 16 && Math.abs(turnEdges.composer - turnEdges.reading) <= 1,
     { ...turnEdges, bands: bandRights },
   );
   await win.setContentSize(880, 700);
@@ -253,9 +261,7 @@ async function main() {
   nativeTheme.themeSource = "dark";
   await shot("04-dark");
   const dark = await js(`({ canvas: getComputedStyle(document.body).backgroundColor, link: getComputedStyle(document.querySelector('.md-body a')).color })`);
-  // 2026-10-28：画布从皮肤近似色 #141413 改为官方 CDS surface-1 = gray-850 #151515
-  // （真机实测 Claude 主窗暗色页面就是 #151515，见 PROGRESS 第 733 页）。链接色不变。
-  check("暗色主题与 Markdown 链接使用上游配色", dark.canvas === "rgb(21, 21, 21)" && dark.link === "rgb(138, 180, 248)", dark);
+  check("暗色桌面画布与 Markdown 链接配色", dark.canvas === "rgb(25, 25, 25)" && dark.link === "rgb(138, 180, 248)", dark);
   await win.setContentSize(1440, 900);
   nativeTheme.themeSource = "light";
   await js('window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true }))');

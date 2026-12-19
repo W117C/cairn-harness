@@ -179,11 +179,11 @@ export function useWorkbenchModel() {
     themePref, setThemePref, changeTheme, setTextSize, setUiSize,
     viewMode, setViewMode, viewToast, setViewToast, viewRef, viewToastTimer,
     focusMode, toggleFocusMode,
-    inspectorCollapsed, setInspectorCollapsed, inspectorDefault, inspectorRef, inspectorColRef,
-    mainGroupRef, inspectorSaveTimer, toggleInspector: rawToggleInspector,
+    activity, setActivity, inspectorCollapsed, setInspectorCollapsed, inspectorRef, inspectorColRef,
+    mainGroupRef, toggleInspector: rawToggleInspector,
     paneTabs, setPaneTabs, togglePane: rawTogglePane, closePane, closeLastPane, openPane: rawOpenPane, requestPickElement,
     preview, openPreview, exportActiveProject,
-  } = useChrome({ setLastError, setLastNotice, setPickSignal, activeId, activeWorkspace, activeWorkspaceRef });
+  } = useChrome({ setLastError, setLastNotice, setPickSignal, activeWorkspace, activeWorkspaceRef });
 
   const inspectorTriggerRef = useRef<HTMLElement | null>(null);
   const captureInspectorTrigger = useCallback((): void => {
@@ -568,7 +568,8 @@ export function useWorkbenchModel() {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const active = document.activeElement;
-      if (!(active instanceof HTMLElement) || active.closest(".inspector-col") === null) return;
+      if (!(active instanceof HTMLElement) || active.closest(".inspector-col, [aria-label='活动面板'], [aria-label='侧面板']") === null) return;
+      if (active.closest('.pane-workbench[data-maximized="true"]') !== null) return;
       if (document.querySelector('.bp-permit[role="alertdialog"], .pop-rd, [role="menu"][data-state="open"], [role="dialog"], [role="alertdialog"]') !== null) return;
       if (inspectorRef.current?.isCollapsed() ?? inspectorCollapsed) return;
       e.preventDefault();
@@ -765,11 +766,9 @@ export function useWorkbenchModel() {
     injectedAttachment,
     injectedElement,
     injectText,
-    inspectorCollapsed,
+    activity, setActivity, inspectorCollapsed,
     inspectorRef,
-    inspectorDefault,
     setInspectorCollapsed,
-    inspectorSaveTimer,
     inspectorColRef,
     inspectorTriggerRef,
     closeInspectorAndRestoreFocus,

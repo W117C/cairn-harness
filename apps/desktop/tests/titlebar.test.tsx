@@ -1,15 +1,3 @@
-// 统一工具栏判卷（2026-10-20 批 129）。
-//
-// 本批把「38px 窗口 chrome + 26px 会话条」两条顶栏并成一条 38px 工具栏。
-// 这次合并的真正不变量有三条，全部在这里钉住：
-//   ① **一条栏**：会话名只有一处落点（工具栏中栏），旧的 .chat-bar 不复存在；
-//   ② **标题恒对中栏**：中栏带 = 左翼 1fr + 标题槽 auto + 右翼 1fr（两翼等宽 ⇒ 标题在正中），
-//      且带的几何由 TitleBar 按「中栏中心 ± 左右可用空间」算（长名收窄，不滑到右组按钮下）；
-//   ③ **拖拽区不被吃掉**：带本体 pointer-events:none（工具栏拖拽区照旧覆盖中栏），
-//      但带内可交互件各自接管指针，且工具栏里的 input/button 一律 no-drag
-//      （Electron 拖拽区里的输入框打不了字 —— 这是功能级硬要求，不是样式偏好）。
-//
-// 判据写在结构上（SSR 真 HTML + 样式层文本），不是靠源码字符串的位置猜。
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,8 +7,9 @@ import { readAppSurface } from "./helpers/app-surface";
 
 const CSS = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
 
+const navigation = { mode: "code" as const, back: undefined, forward: undefined, switchMode: () => undefined };
 const html = renderToStaticMarkup(
-  <TitleBar
+  <TitleBar navigation={navigation}
     sidebarCollapsed={false}
     onToggleSidebar={() => undefined}
     center={<button className="tb-title" aria-keyshortcuts="F2">你好</button>}
@@ -31,29 +20,25 @@ const html = renderToStaticMarkup(
 );
 
 describe("统一工具栏 · 结构", () => {
-  it("左组：红绿灯避让 + 侧栏开关 + 工作区上下文（窗口 chrome 在最左）", () => {
+  it("系统窗口按钮、折叠、历史和双模式在标题前，工作区不与展开的项目列表重复", () => {
     expect(html).toContain('class="tb-left"');
     expect(html).toContain('class="traffic"');
-    expect(html).toContain('aria-label="折叠侧栏"');
-    // 2026-10-21 设计重做：工作区上下文从输入区搬来，住在左组、侧栏开关之后。
-    const toggle = html.indexOf("折叠侧栏");
-    const ws = html.indexOf('class="tb-workspace"');
-    const center = html.indexOf('class="tb-center"');
-    expect(ws).toBeGreaterThan(toggle);
-    expect(center).toBeGreaterThan(ws);
-    // 窄窗收起（侧栏分组名仍在，不丢信息）
-    expect(CSS).toMatch(/@media \(max-width: 1080px\) \{ \.tb-workspace \{ display: none; \} \}/);
+    expect(html).not.toContain('class="tb-workspace"');
+    const labels = ["折叠侧栏", "后退", "前进", "Cairn", "Code", "tb-center"];
+    const indices = labels.map(label => html.indexOf(label));
+    expect(indices[0]).toBeGreaterThan(-1);
+    expect(indices).toEqual([...indices].sort((a,b) => a-b));
+    expect(html.match(/disabled=""/g)).toHaveLength(2);
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
   });
 
-  it("中栏三段齐：lead / title-slot / trail（两翼等宽 ⇒ 标题恒在正中）", () => {
+  it("标题紧接侧栏，伸缩时保留省略号和面板操作", () => {
     expect(html).toContain('class="tb-center"');
-    expect(html).toContain('class="tb-lead"');
-    expect(html).toContain('class="tb-title-slot"');
-    expect(html).toContain('class="tb-trail"');
-    // 样式层：两翼必须都是 1fr auto 1fr 的等宽翼（任何一翼改成 auto，标题就被挤偏）
-    expect(CSS).toMatch(/\.tb-lead\s*\{[^}]*flex:\s*1 1 0;/s);
-    expect(CSS).toMatch(/\.tb-trail\s*\{[^}]*flex:\s*1 1 0;/s);
-    expect(CSS).toMatch(/\.tb-title-slot\s*\{[^}]*flex:\s*0 1 auto;/s);
+    expect(html).not.toContain('class="tb-lead"');
+    expect(html).not.toContain('class="tb-trail"');
+    expect(CSS).toMatch(/\.tb-center\s*\{[^}]*flex: 1 1 auto;[^}]*min-width: 0;/);
+    expect(CSS).toMatch(/\.tb-title-slot\s*\{[^}]*flex: 0 1 auto;[^}]*overflow: hidden;/);
+    expect(CSS).toMatch(/\.tb-title\s*\{[^}]*text-overflow: ellipsis;/);
   });
 
   it("会话名在中栏主体槽里，目标芯片住右翼（芯片不挤偏标题）", () => {
@@ -84,8 +69,12 @@ describe("统一工具栏 · 拖拽区与可交互件", () => {
     expect(CSS).toMatch(/\.tb-center \.tb-title,\s*\.tb-center \.tb-rename,\s*\.tb-center \.goal-chip\s*\{\s*pointer-events:\s*auto;/s);
   });
 
-  it("几何：中栏带是绝对定位（left/width 由 JS 算，写死像素就是错）", () => {
-    expect(CSS).toMatch(/\.tb-center\s*\{[^}]*position:\s*absolute;/s);
+  it("标题栏与侧栏共用宽度，设置页和工作区共用顶栏高度", () => {
+    const tokens = readFileSync(new URL("../src/renderer/tokens.css", import.meta.url), "utf8");
+    expect(tokens).toContain("--titlebar-height: 44px;");
+    expect(CSS).toContain("grid-template-rows: var(--titlebar-height) minmax(0, 1fr)");
+    expect(CSS).toMatch(/\.tb-left:has\(\.desktop-mode\)\s*\{[^}]*width: var\(--sidebar-width\)/);
+    expect(CSS).toMatch(/\.side-wrap\s*\{[^}]*width: var\(--sidebar-width\)/);
   });
 });
 
@@ -95,7 +84,7 @@ describe("设置页返回（2026-10-21，评审后修正）", () => {
 
   it("设置打开时工具栏只留 chrome：不摆侧栏开关、也不摆工具栏返回", () => {
     const hidden = renderToStaticMarkup(
-      <TitleBar
+      <TitleBar navigation={navigation}
         sidebarCollapsed={false}
         onToggleSidebar={() => undefined}
         showToggle={false}

@@ -9,6 +9,8 @@
 // 纯函数判卷 + 组件走 SSR 结构判卷两面。
 import type { RunAttachmentReference, SessionQueueEntry } from "../../../../src/main/ipc-protocol";
 
+export type SendAction = "queue" | "interrupt";
+
 export interface QueuedSend {
   /** 渲染键（进程内自增；只有消息内容落盘，渲染键不落盘）。 */
   id: number;
@@ -149,7 +151,7 @@ export function shouldHealStaleRun(args: {
 /** Composer 锁因（2026-10-18 收口）：同一个 disabled 布尔此前被 Composer 拿去猜占位文案，
  *  于是「澄清/方案门未决」被写成「正在创建会话…」——禁用是真的，原因说错了。
  *  会话读取失败先要求恢复；其余优先级 = 门（要你做决定）> 队列读回 > 创建会话。
- *  **运行中不在这里**——运行中输入可用（回车排队、⌘↩ 打断并发送）。
+ *  **运行中不在这里**——运行中输入可用（回车优先插话，⌘↩ 仅排队）。
  *  ask（审批）门不进 gateActive：卡在场时输入保持可用（v2.17 口径，v2.18 沿用）。 */
 export type ComposerLockReason = "gate" | "queue" | "creating" | "session";
 

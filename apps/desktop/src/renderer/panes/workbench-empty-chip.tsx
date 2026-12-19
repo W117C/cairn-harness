@@ -2,13 +2,12 @@
 // 位置从「问候语下方」挪到「输入卡下方」——对照 Claude 桌面端：Project or folder 在输入框下，
 // 不和 hero 争视觉重心。弹层逻辑、命名一致性、键盘导航原样保留。
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import { Check, ChevronDown, Folder, GitBranch } from "lucide-react";
+import { Check, ChevronDown, Folder } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import { AddProjectMenu } from "../components/AddProjectMenu";
 import { Popover } from "../components/Popover";
 import { menuNavIndex } from "../components/popover-keys";
 import { STR } from "../strings";
-import type { EmptySurface } from "./workbench-types";
 
 export interface WorkbenchEmptyChipProps {
   chipRef: MutableRefObject<HTMLDivElement | null>;
@@ -16,7 +15,6 @@ export interface WorkbenchEmptyChipProps {
   openChipPopover: () => void;
   projects: ProjectRecord[];
   activeWorkspace: string | null;
-  emptyData: EmptySurface | null;
   chipQuery: string;
   setChipQuery: Dispatch<SetStateAction<string>>;
   chipRecent: ProjectRecord[] | null;
@@ -38,7 +36,6 @@ export function WorkbenchEmptyChip(props: WorkbenchEmptyChipProps): React.JSX.El
     openChipPopover,
     projects,
     activeWorkspace,
-    emptyData,
     chipQuery,
     setChipQuery,
     chipRecent,
@@ -66,13 +63,6 @@ export function WorkbenchEmptyChip(props: WorkbenchEmptyChipProps): React.JSX.El
           <span>{activeWorkspace !== null
             ? (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1))
             : STR.empty.pickProject}</span>
-          {emptyData !== null && emptyData.branch !== null && emptyData.branch !== "" && (
-            <>
-              <span className="chip-sep" aria-hidden="true">·</span>
-              <GitBranch size={11} aria-hidden="true" />
-              <span>{emptyData.branch}</span>
-            </>
-          )}
           <ChevronDown size={11} aria-hidden="true" className="chip-caret" />
         </button>
         <Popover

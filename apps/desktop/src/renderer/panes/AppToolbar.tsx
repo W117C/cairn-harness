@@ -1,10 +1,9 @@
 import { isCompositionEnter } from "../ime";
 import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
 // renderAppToolbar: extracted without changing event or callback behavior.
-import { Folder,List } from "lucide-react";
+import { Folder,ListTree } from "lucide-react";
 import type { GoalTrace } from "../../../../../src/agent/goal-trace";
 import { GoalChip } from "../components/GoalChip";
-import { CairnMark } from "../components/CairnMark";
 import { WorkbenchTools } from "../components/WorkbenchTools";
 import { type PaneKind } from "../components/panes";
 import { writeDismissedGoals } from "../goal-dismiss";
@@ -35,6 +34,8 @@ interface AppToolbarProps {
   paneTabs: PaneKind[];
   onOpenPane: (kind: PaneKind) => void;
   inspectorOpen: boolean;
+  activity: boolean;
+  togglePanel: (activity: boolean) => void;
   onToggleInspector: () => void;
   fileCount: number;
   pluginSidebarOpen: boolean;
@@ -57,12 +58,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
     </span>
   ) : null;
 
-  // 统一工具栏 · 中栏主体（2026-10-20 批 129）：上下文锚点。
-  // 首页无会话 ⇒ 品牌名；会话内 ⇒ 可重命名的会话名。
-  // **任何时刻只有一个标题**——批 120/121 的「标题出现两次」争点随两栏合并自然消解。
-  const toolbarCenter = activeId === null ? (
-    <span className="tb-brand"><CairnMark />Cairn</span>
-  ) : (
+  const toolbarCenter = activeId === null ? null : (
     <>
       {/* 会话名可点重命名（蓝本 §2.1「点工具栏会话名可重命名」）：Enter/失焦提交，Esc 取消。 */}
       {barRenaming !== null ? (
@@ -152,7 +148,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
               data-on={outlineOpen}
               onClick={() => setOutlineOpen((v) => !v)}
             >
-              <List size={13} />
+              <ListTree size={16} />
             </button>
           )}
         </div>
@@ -162,6 +158,8 @@ export function renderAppToolbar(deps: AppToolbarProps) {
         paneTabs={paneTabs}
         fileCount={fileCount}
         inspectorOpen={inspectorOpen}
+        activity={deps.activity}
+        togglePanel={deps.togglePanel}
         pluginSidebarOpen={pluginSidebarOpen}
         focusMode={focusMode}
         onOpenPane={onOpenPane}

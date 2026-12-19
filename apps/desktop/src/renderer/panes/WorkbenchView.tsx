@@ -1,3 +1,4 @@
+import { useInspectorLayout } from "../state/inspector-layout";
 import { runKey } from "../state/session-identity";
 import { composerThinking, thinkingChangeTarget } from "../state/thinking-selection";
 import { applySessionModelPick, saveSessionPrefs } from "../state/session-prefs";
@@ -8,7 +9,7 @@ import { useUpdateNotice } from "../state/update-notice";
 import { registerBrowserLinkHandler } from "../browser-link";
 import { Group, Panel } from "react-resizable-panels";
 import { BackgroundCommands } from "../components/BackgroundCommands";
-import { CairnMark } from "../components/CairnMark";
+import { useDesktopNavigation } from "../state/desktop-navigation";
 import { WaitingForModel } from "../components/CairnLoader";
 import { ChangeSummaryCard } from "../components/ChangeSummaryCard";
 import type { ChangesFocus } from "../components/ChangesPane";
@@ -25,9 +26,9 @@ import { ShareDialog } from "../components/ShareDialog";
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
 import { TitleBar } from "../components/TitleBar";
 import { type PaneKind } from "../components/panes";
+import { TurnProgress } from "../components/WorkStatusPanel";
 import { todoProjection } from "../derived/todo";
-import { PAGE_CONTEXT_ITEMS, pageForDestination } from "../navigation";
-import { greetingFor } from "../quick-starts";
+import { APP_DESTINATION_LABEL, PAGE_CONTEXT_ITEMS, pageForDestination } from "../navigation";
 import { STR } from "../strings";
 import { toast } from "../toast";
 import { DestinationWorkspace } from "./DestinationWorkspace";
@@ -45,7 +46,6 @@ const BotsPage = lazy(() => import("../components/bots/BotsPage").then((m) => ({
 const Stream = lazy(() => import("../components/Stream").then((m) => ({ default: m.Stream })));
 
 export function WorkbenchView(deps: WorkbenchViewDeps) {
-  const [greeting] = useState(() => greetingFor(new Date().getHours()));
   const [pluginUpdateCount, setPluginUpdateCount] = useState(0);
   const [shareOpen, setShareOpen] = useState(false);
   const [fileTarget, setFileTarget] = useState<{ path: string; seq: number } | null>(null);
@@ -59,7 +59,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter,
     openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById,
     sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns,
-    outlineOpen, setOutlineOpen, paneTabs, togglePane, fileCount, pluginSidebarOpen, togglePluginSidebar,
+    outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar,
     focusMode, toggleFocusMode, sidebarCollapsed, toggleSidebar, newSession, handleOpenPalette, openPane,
     setSettingsSection, setSettingsOpen, sidebarWidth, runningSet, waitingIdSet, draftIds, outcomes,
     registryNotice, retryProjects, sessionsLoaded, sessionsLoadError, sessionsLoadErrorDetail, retrySessions,
@@ -80,7 +80,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     injectedTextSeq, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession,
     pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow,
     composerMenuSignal, onSuggestNext, injectedAttachment, injectedElement, injectText, inspectorRef,
-    inspectorDefault, setInspectorCollapsed, inspectorSaveTimer, inspectorColRef, inspectorTriggerRef,
+    setInspectorCollapsed, inspectorColRef, inspectorTriggerRef,
     closeInspectorAndRestoreFocus, jumpToEvent,
     handleRestoreSnapshot, toggleInspector, attachFromPane, pickSignal, handlePickResult, preview,
     closePane, send, setPaneTabs, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar,
@@ -93,6 +93,13 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   } = deps;
 
   useUpdateNotice(setLastNotice);
+  const navigation = useDesktopNavigation(destination, activeId, activeWorkspace, sessions, target => {
+    if (target.page !== "chat") { openDestination(target.page); return; }
+    if (target.id !== null) { openSession(target.id, target.workspace ?? undefined); return; }
+    setActiveWorkspace(target.workspace);
+    activeWorkspaceRef.current = target.workspace;
+    newSession();
+  });
 
   useEffect(() => {
     registerBrowserLinkHandler((url) => {
@@ -108,7 +115,16 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     if (!paneTabs.includes("browser") && browserLinkTarget !== null) setBrowserLinkTarget(null);
   }, [paneTabs, browserLinkTarget]);
 
-  const { inspectorCollapsed } = deps;
+  const { inspectorCollapsed, activity, setActivity } = deps;
+  const { inspectorDefault, overlay, rememberWidth } = useInspectorLayout(mainGroupRef, inspectorRef, inspectorCollapsed);
+  const covering = overlay && !inspectorCollapsed && destination === "chat" && !settingsOpen;
+  const togglePanel = (showActivity: boolean) => {
+    if (inspectorCollapsed || activity === showActivity) toggleInspector();
+    if (!inspectorCollapsed && activity !== showActivity && inspectorTriggerRef && document.activeElement instanceof HTMLElement) {
+      inspectorTriggerRef.current = document.activeElement;
+    }
+    setActivity(showActivity);
+  };
   const pendingSession = pendingSend && activeId === null;
   const page = pageForDestination(destination);
   const pageItems = page === null ? [] : PAGE_CONTEXT_ITEMS[page];
@@ -147,13 +163,15 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
 
   const activeProjectLabel = activeWorkspace === null ? null
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1));
-  const workTodos = useMemo(() => todoProjection(events), [events]);
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, runSteps, todos: workTodos });
+  const workTodos = useMemo(() => todoProjection(events, runningActive ? "turn" : "session"), [events, runningActive]);
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, activity, togglePanel, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, runSteps, todos: workTodos });
 
   return (
-    <div className="app" data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
+    <div className="app" data-desktop-mode={navigation.mode}
+      style={{ "--sidebar-width": sidebarWidth + "px" } as React.CSSProperties} data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}>
       <TitleBar
-        center={settingsOpen ? <span className="tb-brand">设置</span> : destination === "chat" ? toolbarCenter : <span className="tb-brand"><CairnMark />Cairn</span>}
+        navigation={navigation}
+        center={settingsOpen ? <span className="tb-brand">设置</span> : destination !== "chat" ? <span className="tb-brand">{APP_DESTINATION_LABEL[destination]}</span> : activeId === null ? <span className="tb-brand">{navigation.mode === "code" ? "新会话" : "新对话"}</span> : toolbarCenter}
         aside={settingsOpen || destination !== "chat" ? undefined : toolbarAside}
         context={settingsOpen || destination !== "chat" ? undefined : toolbarContext ?? undefined}
         sidebarCollapsed={sidebarCollapsed}
@@ -163,6 +181,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
       />
       <div className="shell">
         <WorkbenchSidebar
+          mode={navigation.mode}
           destination={destination}
           sidebarCollapsed={sidebarCollapsed}
           focusMode={focusMode}
@@ -238,10 +257,6 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             theme: themePref,
             onThemeChange: changeTheme,
           }}
-          onNewTask={newSession}
-          onSearch={handleOpenPalette}
-          onFiles={() => openPane("file")}
-          onTerminal={() => openPane("terminal")}
           onStartResize={startSidebarDrag}
           onPersistWidth={persistSidebarWidth}
           onKeyResize={(e) => {
@@ -275,9 +290,12 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             </Suspense>
           )}
         >
-        <Group orientation="horizontal" id="cairn-main" className="main-group" elementRef={mainGroupRef}>
-          <Panel minSize={420}>
-            <main className="main" data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"}>
+        <Group orientation="horizontal" id="cairn-main" className="main-group" elementRef={mainGroupRef}
+          data-overlay={overlay || undefined}
+          onLayoutChanged={(layout, meta) => { if (meta.isUserInteraction) rememberWidth(layout.inspector); }}
+        >
+          <Panel minSize={overlay ? 0 : 420}>
+            <main className="main" inert={covering} data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"}>
               <FindBar
                 ref={findRef}
                 open={findOpen && !showEmpty}
@@ -289,7 +307,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               />
               {showEmpty ? (
                 <WorkbenchEmptySurface
-                  greeting={greeting}
+                  greeting={navigation.mode === "code" ? STR.empty.greetingCode : STR.empty.greetingAsk}
                   lastError={lastError}
                   clearLastError={clearLastError}
                   activeId={activeId}
@@ -330,6 +348,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                           actions={streamActions}
                         />
                       </Suspense>
+                      {runningActive && workTodos !== null && workTodos.total > 0 && (
+                        <TurnProgress key={activeId} todos={workTodos} />
+                      )}
                       {(() => {
                         const lastIdx = deliveryTrailItems.length - 1;
                         const tailItems = lastIdx >= 0 ? deliveryTrailItems.slice(lastIdx) : [];
@@ -431,6 +452,31 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                 )}
                 {activeId !== null && <SessionLoadNotice loading={queueLoading} error={deps.sessionLoadError} onRetry={deps.retrySessionOpen} />}
                 <Composer
+                  home={showEmpty}
+                  desktopMode={navigation.mode}
+                  project={showEmpty ? (
+                    <WorkbenchEmptyChip
+                      chipRef={chipRef}
+                      chipOpen={chipOpen}
+                      openChipPopover={openChipPopover}
+                      projects={projects}
+                      activeWorkspace={activeWorkspace}
+                      chipQuery={chipQuery}
+                      setChipQuery={setChipQuery}
+                      chipRecent={chipRecent}
+                      chipList={chipList}
+                      closeChip={closeChip}
+                      setActiveWorkspace={setActiveWorkspace}
+                      activeWorkspaceRef={activeWorkspaceRef}
+                      touchWorkspace={touchWorkspace}
+                      handleAddProject={handleAddProject}
+                      setLastError={setLastError}
+                      setNewProjectOpen={setNewProjectOpen}
+                      handleCloneProject={handleCloneProject}
+                    />
+                  ) : undefined}
+                  projectLabel={activeProjectLabel}
+                  branch={emptyData?.branch ?? null}
                   skills={skills}
                   disabled={composerLock !== null}
                   {...(composerLock !== null ? { disabledReason: composerLock } : {})}
@@ -456,7 +502,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                   injectedTextSeq={injectedTextSeq}
                   draftRemap={draftRemap}
                   {...(draftRestore !== undefined ? { restoreDraft: draftRestore } : {})}
-                  onSend={(t, attachments, forceQueue) => { sendWithGoal(t, attachments, forceQueue ?? false); }}
+                  onSend={sendWithGoal}
                   onCancel={() => { if (activeId !== null) cancelRunHeal(activeId); }}
                   onPickDirectory={() => window.agent.pickDirectory()}
                   onPickFiles={() => window.agent.pickFiles()}
@@ -499,29 +545,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               </div>
               {showEmpty && (
                 <>
-                  <WorkbenchEmptyChip
-                    chipRef={chipRef}
-                    chipOpen={chipOpen}
-                    openChipPopover={openChipPopover}
-                    projects={projects}
-                    activeWorkspace={activeWorkspace}
-                    emptyData={emptyData}
-                    chipQuery={chipQuery}
-                    setChipQuery={setChipQuery}
-                    chipRecent={chipRecent}
-                    chipList={chipList}
-                    closeChip={closeChip}
-                    setActiveWorkspace={setActiveWorkspace}
-                    activeWorkspaceRef={activeWorkspaceRef}
-                    touchWorkspace={touchWorkspace}
-                    handleAddProject={handleAddProject}
-                    setLastError={setLastError}
-                    setNewProjectOpen={setNewProjectOpen}
-                    handleCloneProject={handleCloneProject}
-                  />
                   <QuickStarts
-                    items={emptyData?.quickStarts ?? []}
-                    firstRunSub={STR.empty.firstRunSub}
+                    items={navigation.mode === "code" ? emptyData?.quickStarts ?? [] : STR.quickStarts.everyday}
+                    firstRunSub={null}
                     onPick={(t) => { injectText(t); }}
                   />
                   <div className="empty-tail" aria-hidden="true" />
@@ -530,11 +556,17 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             </main>
           </Panel>
           <WorkbenchInspector
+            activity={activity}
             inspectorRef={inspectorRef}
             inspectorDefault={inspectorDefault}
             inspectorCollapsed={inspectorCollapsed}
             setInspectorCollapsed={setInspectorCollapsed}
-            inspectorSaveTimer={inspectorSaveTimer}
+            overlay={overlay}
+            context={{
+              project: activeProjectLabel, branch: emptyData?.branch ?? null,
+              phase: runningActive ? phaseLabel : null,
+              queued: activeId === null || queueLoading ? [] : sendQueue.current.get(runKey(activeWorkspace, activeId)) ?? [],
+            }}
             inspectorColRef={inspectorColRef}
             {...(inspectorTriggerRef !== undefined ? { inspectorTriggerRef } : {})}
             {...(closeInspectorAndRestoreFocus !== undefined ? { closeInspectorAndRestoreFocus } : {})}
@@ -542,8 +574,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             activeId={activeId}
             events={events}
             jumpToEvent={jumpToEvent}
-            openPane={openPane}
-            togglePane={togglePane}
+            openPane={openToolbarPane}
             handleRestoreSnapshot={handleRestoreSnapshot}
             toggleInspector={toggleInspector}
             paneTarget={paneTarget}

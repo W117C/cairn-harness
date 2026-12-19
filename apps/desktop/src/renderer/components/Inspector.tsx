@@ -5,13 +5,13 @@
 // Esc 关闭/收起并恢复触发按钮焦点。
 import { useId, useMemo, useState, type MutableRefObject } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronRight, ExternalLink, FileSpreadsheet, FileText, FolderOpen, GitCompare, Plus, Presentation, Terminal, X } from "lucide-react";
+import { Folder, GitBranch, Monitor, ChevronRight, ExternalLink, FileSpreadsheet, FileText, FolderOpen, GitCompare, Plus, Presentation, Terminal, X } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/events";
 import { acceptanceLabelFor, type DeliveryAcceptance } from "../../../../../src/agent/delivery-acceptance";
 import { runtimeFaceViewOf, timelineItems, turnDelivery, type TurnDelivery } from "../projections";
 import { diffCount, useLazyChangeDiff } from "../change-diff-state";
 import { todoProjection, type TodoProjection } from "../derived/todo";
-import { changedFilesOf, PANE_META, PANE_OPENABLE, projectPlans, projectWorkers, type PaneKind, type WorkerPaneItem } from "./panes";
+import { workerStatusWord, changedFilesOf, PANE_META, PANE_OPENABLE, projectPlans, projectWorkers, type PaneKind, type WorkerPaneItem } from "./panes";
 import { changeLabel } from "../derived/change-labels";
 import { DiffView } from "./DiffView";
 import { TimelinePane } from "./TimelinePane";
@@ -284,7 +284,7 @@ function TasksTab(props: {
 }): React.JSX.Element {
   return (
     <div className="isp-tasks">
-      {props.onOpenTasksPane !== undefined && (
+      {props.workers.length > 0 && props.onOpenTasksPane !== undefined && (
         <div className="isp-quick-bar">
           <button type="button" className="mini-btn ghost" onClick={props.onOpenTasksPane}>
             打开任务窗格
@@ -314,7 +314,7 @@ function TasksTab(props: {
               <li key={w.agentId} className="isp-plan-item">
                 <div className="isp-plan-goal">{w.task}</div>
                 <div className="isp-plan-meta">
-                  <span className="isp-badge">{w.status}</span>
+                  <span className="isp-badge" data-status={w.status}>{workerStatusWord(w.status)}</span>
                   {w.acceptance !== undefined && (
                     <span className="isp-badge">{acceptanceLabelFor(w.acceptance)}</span>
                   )}
@@ -527,7 +527,36 @@ function KernelTab(props: { view: ReturnType<typeof runtimeFaceViewOf> }): React
   );
 }
 
+export interface ActivityContext {
+  project: string | null;
+  branch: string | null;
+  phase: string | null;
+  queued: readonly { text: string }[];
+}
+
+function ActivityDetails({ context }: { context: ActivityContext }) {
+  return (
+    <>
+      {context.queued.length > 0 && (
+        <section className="isp-section">
+          <h3 className="isp-section-title">排队中 · {context.queued.length}</h3>
+          <ol className="activity-queue">
+            {context.queued.map((item, i) => <li key={i}>{item.text || "附件"}</li>)}
+          </ol>
+        </section>
+      )}
+      <section className="isp-section activity-environment">
+        <h3 className="isp-section-title">环境</h3>
+        <div><Folder size={16} />{context.project ?? "未选择项目"}</div>
+        <div><Monitor size={16} />本地</div>
+        {context.project && context.branch && <div><GitBranch size={16} />{context.branch}</div>}
+      </section>
+    </>
+  );
+}
+
 export interface InspectorProps {
+  context?: ActivityContext;
   events: readonly AgentEvent[];
   workspace?: string | null;
   /** 时间线/改动跳转：跳到对话中的对应事件位置（App 经 data-event-id 锚）。 */
@@ -540,6 +569,7 @@ export interface InspectorProps {
   onRestore?: (path: string, snapshotId: string) => void;
   /** 判卷/深链预留：强制初始 Tab（缺省 = 第一个可用的）。 */
   initialTab?: InspectorTabId;
+  preferActivity?: boolean;
   /** 关闭检查器（App 的 toggleInspector：开合 + 跨重启记忆同一出口）。
    *  缺省不摆按钮——判卷/嵌用面没有右 Panel 可关，摆一枚点了没反应的 × 更糟。 */
   onClose?: () => void;
@@ -551,13 +581,13 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
   const tabsId = useId();
   const changes = useMemo(() => changedFilesOf(props.events), [props.events]);
   const workers = useMemo(() => projectWorkers(props.events), [props.events]);
-  const todos = useMemo(() => todoProjection(props.events), [props.events]);
+  const todos = useMemo(() => todoProjection(props.events, props.context?.phase ? "turn" : "session"), [props.events, props.context?.phase]);
   const evidence = useMemo(() => evidenceSummaryOf(props.events), [props.events]);
   const plans = useMemo(() => projectPlans(props.events), [props.events]);
   const items = useMemo(() => timelineItems(props.events), [props.events]);
   const runtimeFace = useMemo(() => runtimeFaceViewOf(props.events), [props.events]);
 
-  const hasTasks = workers.length > 0 || (todos !== null && todos.items.length > 0);
+  const hasTasks = props.context !== undefined || workers.length > 0 || (todos !== null && todos.items.length > 0);
   const hasEvidence = evidence.artifacts.length > 0 || evidence.verifications.length > 0 || evidence.workerAcceptances.length > 0;
 
   // 没有数据的 Tab 一律不出现（不放假占位）；全空会话给一句诚实的引导。默认选中 = 第一个可用的。
@@ -574,7 +604,8 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
     props.initialTab !== undefined && available.some((t) => t.id === props.initialTab) ? props.initialTab : null,
   );
   // 渲染期回落：数据面变化（切会话/数据消失）致选中项失效时，自动回到第一个可用——不留死选中。
-  const selected = tab !== null && available.some((t) => t.id === tab) ? tab : (available[0]?.id ?? null);
+  const selected = tab !== null && available.some((t) => t.id === tab) ? tab
+    : props.preferActivity && hasTasks ? "tasks" : props.preferActivity && items.length ? "timeline" : (available[0]?.id ?? null);
   const dockToggle = props.onTogglePane ?? props.onOpenPane;
 
   return (
@@ -591,7 +622,48 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
         if (target && target.isConnected !== false) target.focus();
       }}
     >
-      <div className="isp-head">
+      <div className="isp-head workspace-header">
+        <strong>活动</strong>
+        {dockToggle !== undefined && (
+          <>
+            <button
+              type="button"
+              className="isp-add isp-dock-btn"
+              aria-label="停靠打开 Diff 窗格"
+              title="查看改动"
+              onClick={() => dockToggle("changes")}
+            >
+              <GitCompare size={16} />
+            </button>
+            <button
+              type="button"
+              className="isp-add isp-dock-btn"
+              aria-label="停靠打开终端窗格"
+              title="打开终端"
+              onClick={() => dockToggle("terminal")}
+            >
+              <Terminal size={16} />
+            </button>
+          </>
+        )}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button className="isp-add" aria-label="打开窗格" title="打开窗格（文件 / 终端 / 浏览器 / 旁路…）"><Plus size={16} /></button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal><DropdownMenu.Content className="pop-rd" side="bottom" align="end" sideOffset={4}>
+            {PANE_OPENABLE.map((k) => (
+              <DropdownMenu.Item key={k} className="menu-item" onSelect={() => props.onOpenPane?.(k)}>
+                {PANE_META[k].label}
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content></DropdownMenu.Portal>
+        </DropdownMenu.Root>
+        {props.onClose !== undefined && (
+          <button className="isp-add isp-close" aria-label="关闭检查器" title="关闭检查器（⌘⌥I）" onClick={() => { props.onClose?.(); }}>
+            <X size={16} />
+          </button>
+        )}
+      </div>
         <div className="isp-tabs" role="tablist" aria-label="检查器" aria-orientation="horizontal">
           {available.map((t, index) => (
             <button
@@ -614,46 +686,6 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
             >{t.label}</button>
           ))}
         </div>
-        {dockToggle !== undefined && (
-          <>
-            <button
-              type="button"
-              className="isp-add isp-dock-btn"
-              aria-label="停靠打开 Diff 窗格"
-              title="切换停靠 Diff 窗格"
-              onClick={() => dockToggle("changes")}
-            >
-              <GitCompare size={13} />
-            </button>
-            <button
-              type="button"
-              className="isp-add isp-dock-btn"
-              aria-label="停靠打开终端窗格"
-              title="切换停靠终端窗格"
-              onClick={() => dockToggle("terminal")}
-            >
-              <Terminal size={13} />
-            </button>
-          </>
-        )}
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <button className="isp-add" aria-label="打开窗格" title="打开窗格（文件 / 终端 / 浏览器 / 旁路…）"><Plus size={13} /></button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content className="pop-rd" side="bottom" align="end" sideOffset={4}>
-            {PANE_OPENABLE.map((k) => (
-              <DropdownMenu.Item key={k} className="menu-item" onSelect={() => props.onOpenPane?.(k)}>
-                {PANE_META[k].label}
-              </DropdownMenu.Item>
-            ))}
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-        {props.onClose !== undefined && (
-          <button className="isp-add isp-close" aria-label="关闭检查器" title="关闭检查器（⌘⌥I）" onClick={() => { props.onClose?.(); }}>
-            <X size={13} />
-          </button>
-        )}
-      </div>
       <div
         className="isp-body"
         id={`${tabsId}-panel`}
@@ -668,6 +700,15 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
             {...(props.onOpenPane !== undefined ? { onOpenDiffPane: () => props.onOpenPane?.("changes") } : {})}
           />
         )}
+        {selected === "tasks" && props.context && (
+          <div className="activity-phase">
+            <h3 className="isp-section-title">任务进度</h3>
+            {props.context.phase && <div role="status">{props.context.phase}</div>}
+            {!props.context.phase && !workers.length && !todos?.items.length && (
+              <div className="activity-note">{props.events.length ? "当前没有进行中的任务。" : STR.design.inspectorNoChanges}</div>
+            )}
+          </div>
+        )}
         {selected === "tasks" && (
           <TasksTab
             todos={todos}
@@ -675,6 +716,7 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
             {...(props.onOpenPane !== undefined ? { onOpenTasksPane: () => props.onOpenPane?.("tasks") } : {})}
           />
         )}
+        {selected === "tasks" && props.context && <ActivityDetails context={props.context} />}
         {selected === "evidence" && (
           <EvidenceTab
             artifacts={evidence.artifacts}

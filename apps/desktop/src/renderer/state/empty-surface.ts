@@ -33,14 +33,23 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
   // 失败项按 null 处理（纯函数回退自动补齐）；结果按项目路径缓存（同项目来回切不重打 IPC）。
   // 等会话清单读过一轮再装配：「继续上次」的原料是最近会话标题，抢跑会把它漏掉。
   useEffect(() => {
-    if (!showEmpty) return;
     const ws = activeWorkspace;
+    if (!showEmpty) {
+      setEmptyData(null);
+      if (!ws) return;
+      let current = true;
+      void window.agent.gitStatus(ws).then(result => {
+        if (current && result.ok) setEmptyData({ branch: result.branch, quickStarts: [] });
+      }).catch(() => undefined);
+      return () => { current = false; };
+    }
     if (ws === null) {
       setEmptyData({ quickStarts: buildQuickStarts(NULL_QUICK_INPUT), branch: null });
       return;
     }
     const cached = emptyCache.current.get(ws);
     if (cached !== undefined) { setEmptyData(cached); return; }
+    setEmptyData(null);
     if (!sessionsLoaded) return;
     let alive = true;
     void (async () => {

@@ -129,6 +129,10 @@ async function main() {
     await pause(350);
   };
   const goto = async (name, destination) => {
+    if (["memory", "automation", "bots"].includes(destination)) {
+      await js(pointer('document.querySelector("[data-more]")'));
+      await pause(200);
+    }
     await clickSel(name, `[data-destination="${destination}"]`);
     await pause(450);
   };

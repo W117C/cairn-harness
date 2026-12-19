@@ -7,7 +7,7 @@
 //
 // 装的是哪几样：侧栏（宽度/折叠）、插件侧栏、主题与字号/尺寸档、视图三档、
 // 专注模式、右侧检查器、窗格集（含打开顺序）、v6 项目预览。
-// 为什么它们住一起：它们**互相咬合**——专注模式要收起检查器、检查器展开要收起窄窗侧栏、
+// 为什么它们住一起：它们**互相咬合**——专注模式要收起检查器、
 // 开窗格要露出检查器、检查器初始态要看窗格数。一拆开就得靠 ref 互指，越拆越绕。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PanelImperativeHandle } from "react-resizable-panels";
@@ -23,22 +23,10 @@ import { applyTheme, browserThemeEnv, type ThemePref } from "../theme";
 import { toast } from "../toast";
 import type { ViewMode } from "../view-mode";
 
-/** 侧栏宽度域（2026-10-20 真机还原更正）。
- * 依据：Claude 桌面端 2.42304.2 真机实测——1100×700 原生窗、2× 截图（2200×1400，
- * 倍率严格 2.0，已用 CGWindowList 独立验证 bounds），侧栏/主区接缝在 y=200/400/900/1300
- * 四个高度**完全一致**落在 x=399–400 ⇒ 侧栏宽 **(399−2)/2 = 198.5pt**。
- * 规范 §3.11 写的 242px 与实测差 −19%，据此改域：缺省取 200（198.5 的整数近似）。
- * 上限保留 280（规范既有上限，不因本轮实测收窄）。 */
-export const SIDEBAR_MIN = 200;
-export const SIDEBAR_MAX = 320;
-export const SIDEBAR_DEFAULT = 256;
-
-/** 主区最小 420 + 检查器最小 320 + 分隔条 3 + 余量 1：不足时先收起侧栏再展开检查器。 */
-export const INSPECTOR_SIDEBAR_COLLAPSE_BELOW = 744;
-/** 超宽屏首次进入会话时自动展开检查器（2026-10-27 专注优先）。
- *  1440 逻辑像素仍常见于笔记本内屏：此时默认保持侧栏 + 对话两栏，右栏只在用户
- *  打开窗格或显式触发检查器时出现；外部宽屏才让概览自动进入视野。 */
-export const INSPECTOR_AUTO_OPEN_MIN = 1600;
+/** 与确认的桌面原型一致，最小宽度为系统窗口按钮与双模式开关留出空间。 */
+export const SIDEBAR_MIN = 264;
+export const SIDEBAR_MAX = 360;
+export const SIDEBAR_DEFAULT = 288;
 
 export interface ChromeDeps {
   /** 错误条（预览启动失败等）。载荷：一句话，或结构化的 SurfaceError（2026-11-02 真机订正）。 */
@@ -47,8 +35,6 @@ export interface ChromeDeps {
   setLastNotice: (message: string, sessionId?: string) => void;
   /** 元素选择信号（⌘⇧S）——草稿簇持有，这里只推它。 */
   setPickSignal: React.Dispatch<React.SetStateAction<number>>;
-  /** 当前会话（宽屏首进自动展开检查器的判据）。 */
-  activeId: string | null;
   /** 当前工作区（预览快照按工作区缓存/推送）。 */
   activeWorkspace: string | null;
   /** 当前工作区的镜像 ref（推送回调闭包只建一次 ⇒ 读 ref 避免过期值）。 */
@@ -92,13 +78,13 @@ export interface ChromeState {
   exitFocusRef: React.MutableRefObject<() => void>;
   toggleFocusMode: () => void;
   // ── 右侧检查器 ──
+  activity: boolean;
+  setActivity: (value: boolean) => void;
   inspectorCollapsed: boolean;
   setInspectorCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
-  inspectorDefault: number;
   inspectorRef: React.MutableRefObject<PanelImperativeHandle | null>;
   inspectorColRef: React.MutableRefObject<HTMLDivElement | null>;
   mainGroupRef: React.MutableRefObject<HTMLDivElement | null>;
-  inspectorSaveTimer: React.MutableRefObject<number | null>;
   revealInspector: () => void;
   revealInspectorRef: React.MutableRefObject<(() => void) | null>;
   toggleInspector: () => void;
@@ -118,10 +104,11 @@ export interface ChromeState {
 }
 
 export function useChrome(deps: ChromeDeps): ChromeState {
-  const { setLastError, setLastNotice, setPickSignal, activeId, activeWorkspace, activeWorkspaceRef } = deps;
+  const { setLastError, setLastNotice, setPickSignal, activeWorkspace, activeWorkspaceRef } = deps;
 
-  // 侧栏折叠（渲染态，V1 不落 settings）。
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem("cairn.sidebar.collapsed") === "1"; } catch { return false; }
+  });
   const [pluginSidebarOpen, setPluginSidebarOpen] = useState<boolean>(() => {
     try {
       if (window.localStorage.getItem("cairn.pluginSidebar") === "1") return true;
@@ -139,9 +126,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     } catch { return 340; }
   });
   // 侧栏宽度：可拖拽，持久在 localStorage。
-  // 2026-10-20 真机还原更正：Claude 真机实测侧栏 **198.5pt**（1100×700 原生窗 2× 截图，
-  // y=200/400/900/1300 四个高度接缝一致）。旧域 240–280（brief 第九节）据此改为
-  // 200–280、缺省 200；旧值读回时就地收进新域。
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const raw = Number(window.localStorage.getItem("cairn.sidebar.width"));
@@ -223,30 +207,17 @@ export function useChrome(deps: ChromeDeps): ChromeState {
 
   // ── P3-2 右侧检查器（Inspector）：右 Panel 常驻但默认收起；⌘⌥I 开合；打开窗格时自动露出。──
   const [inspectorCollapsed, setInspectorCollapsed] = useState(true);
-  const sidebarAutoCollapsedRef = useRef(false);
   const mainGroupRef = useRef<HTMLDivElement | null>(null);
   const inspectorRef = useRef<PanelImperativeHandle | null>(null);
   const inspectorColRef = useRef<HTMLDivElement | null>(null);
-  // 检查器宽度跨重启（2026-10-18）：320–420 内才记（0 = 收起不记）；拖动防抖 300ms 再落盘。
-  const [inspectorDefault] = useState<number>(() => {
-    try {
-      const n = Number(window.localStorage.getItem("cairn.inspector.width"));
-      return Number.isFinite(n) && n >= 320 && n <= 420 ? Math.round(n) : 360;
-    } catch { return 360; }
-  });
-  const inspectorSaveTimer = useRef<number | null>(null);
   // 检查器开合状态（2026-10-18）：只记用户显式 ⌘⌥I 的结果；有恢复窗格时窗格优先可见。
   // 用 lazy state，而不是 useRef(IIFE)：useRef 的实参每次渲染都会求值，等于每帧读一次 localStorage。
   const [inspectorPrefSet] = useState<boolean>(() => {
     try { return window.localStorage.getItem("cairn.inspector.open.v1") !== null; } catch { return true; }
   });
-  /** 自动展开判据必须读**实时**偏好：用户在第一个会话之前按 ⌘⌥I 关掉，写进了 storage，
-   *  但启动快照还是 false；仍读快照会在第一个会话到来时把它强行掰开。 */
-  const inspectorPrefSetRef = useRef(inspectorPrefSet);
   const [inspectorDefaultOpen] = useState<boolean>(() => {
     try { return window.localStorage.getItem("cairn.inspector.open.v1") === "1"; } catch { return false; }
   });
-  const inspectorAutoOpened = useRef(false);
   // 专注模式（批 101）：只留中栏与输入区。进入时记下侧栏/检查器的开合，退出原样放回；
   // 专注中用户改开侧栏/检查器/窗格 ⇒ 视为放弃专注（不还原旧布局），状态与画面不打架。
   const [focusMode, setFocusMode] = useState(false);
@@ -258,38 +229,14 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     exitFocusRef.current();
     const ref = inspectorRef.current;
     if (ref === null || !ref.isCollapsed()) return;
-    const groupWidth = mainGroupRef.current === null ? window.innerWidth : mainGroupRef.current.getBoundingClientRect().width;
-    if (groupWidth < INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
-      if (!sidebarCollapsed) sidebarAutoCollapsedRef.current = true;
-      setSidebarCollapsed(true);
-      // 2026-10-20 真机：窄窗（主组 < 744）且侧栏开着时，⌘⌥I 第一次只把 storage 写成 "1"、
-      // 宽度仍是 0；再按一次才开。两个 rAF 时侧栏 240ms 收起动画还没走完，expand() 被布局
-      // 夹回 0。等过渡落定再 expand（与专注模式退出恢复宽度的 240ms 同口径）。
-      const expandDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
-      window.setTimeout(() => { inspectorRef.current?.expand(); setInspectorCollapsed(false); }, expandDelay);
-      return;
-    }
     // 与下面 collapse() 那一支同一条理由：imperative expand() 不保证触发 Panel onResize。
     // 只等回调落状态的话，面板已经展开到 420px、React 仍以为收起 ⇒ inert 挂在可见面板上，
     // 整列看得见点不动（⌘⌥I 从「显式关闭」重开后必现）。
     ref.expand();
     setInspectorCollapsed(false);
-  }, [sidebarCollapsed]);
+  }, []);
   const revealInspectorRef = useRef<(() => void) | null>(null);
   revealInspectorRef.current = revealInspector; // 供上方 openPreview 绕开 TDZ 调用
-  // 超宽屏首次进入会话：用户从未显式开合过检查器 ⇒ 自动展开右栏；
-  // 1440 级内屏保持专注两栏，避免检查器在默认视野里抢走 360px。
-  // 用户关过一次（storage="0"）就不再抢——默认值只在「没有偏好」时生效。
-  useEffect(() => {
-    if (activeId === null || inspectorAutoOpened.current) return;
-    inspectorAutoOpened.current = true;
-    if (inspectorPrefSetRef.current) return;
-    // 专注模式的承诺是「只留对话与输入」：自动展开会经 revealInspector 顺手退出专注，
-    // 用户没按任何键却丢了专注。专注期间不抢，退出后用户自己开。
-    if (focusModeRef.current) return;
-    if (window.innerWidth < INSPECTOR_AUTO_OPEN_MIN) return;
-    if (inspectorRef.current?.isCollapsed() ?? true) revealInspector();
-  }, [activeId, revealInspector]);
   const setPluginSidebarWidthPersist = useCallback((width: number): void => {
     const next = Math.max(280, Math.min(420, width));
     setPluginSidebarWidth(next);
@@ -307,19 +254,10 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   }, []);
   const toggleSidebar = useCallback((): void => {
     exitFocusRef.current();
-    const opening = sidebarCollapsed;
-    const groupWidth = mainGroupRef.current === null ? window.innerWidth : mainGroupRef.current.getBoundingClientRect().width;
-    sidebarAutoCollapsedRef.current = false;
-    if (opening && inspectorRef.current?.isCollapsed() === false && groupWidth - sidebarWidthRef.current < INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
-      inspectorRef.current.collapse();
-      // 2026-10-20：imperative collapse() 不保证触发 Panel onResize ⇒ React 仍以为展开、inert 不上、
-      // 窄窗自动收起的侧栏也不回开。显式落状态，别只信 resize 回调。
-      setInspectorCollapsed(true);
-    }
     setSidebarCollapsed(!sidebarCollapsed);
+    try { window.localStorage.setItem("cairn.sidebar.collapsed", sidebarCollapsed ? "0" : "1"); } catch { /* 本窗口仍然生效 */ }
   }, [sidebarCollapsed]);
   const toggleInspector = useCallback((): void => {
-    inspectorPrefSetRef.current = true; // 用户已表态：首屏自动展开从此不再抢
     exitFocusRef.current();
     const ref = inspectorRef.current;
     if (ref === null) return;
@@ -332,32 +270,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* 同上 */ }
     }
   }, [revealInspector]);
-  // 窄窗自动收检查器（2026-10-21 设计重做）：744px 门原先只在「打开检查器」时判，
-  // 窗口从 1440 缩到 880 时检查器仍占 320px，正文会被压到 ~350px（真机实证）。
-  // 只在窗口 resize 时收；侧栏已收起（rail 模式）时跳过——那时检查器仍有空间。
-  const sidebarCollapsedRef = useRef(sidebarCollapsed);
-  sidebarCollapsedRef.current = sidebarCollapsed;
-  useEffect(() => {
-    let timer = 0;
-    const onResize = (): void => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const ref = inspectorRef.current;
-        const group = mainGroupRef.current;
-        if (ref === null || group === null || ref.isCollapsed()) return;
-        // rail 模式检查器仍有空间；用 ref 读当前值，effect 只随窗口 resize 重跑，
-        // 不被侧栏/专注模式的状态变化连带触发（评审：否则会把刚恢复的检查器再收掉）。
-        if (sidebarCollapsedRef.current) return;
-        if (group.getBoundingClientRect().width < INSPECTOR_SIDEBAR_COLLAPSE_BELOW) {
-          ref.collapse();
-          setInspectorCollapsed(true);
-        }
-      }, 180);
-    };
-    onResize(); // 冷启动时也要判一次（上次退出时检查器开着、这次从小窗启动）
-    window.addEventListener("resize", onResize);
-    return () => { window.clearTimeout(timer); window.removeEventListener("resize", onResize); };
-  }, []);
   // 专注模式开合（⌘⌥F / 顶栏按钮）：进入 = 收起侧栏与检查器；退出 = 回到进入前的开合。
   // 退出路径只认这一处（⌘⌥F / 按钮）；专注中改开其它 chrome 走 exitFocusRef（不还原）。
   const toggleFocusMode = useCallback((): void => {
@@ -422,11 +334,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     inspectorRef.current?.collapse();
     setInspectorCollapsed(true);
   }, []);
-  useEffect(() => {
-    if (!inspectorCollapsed || !sidebarAutoCollapsedRef.current) return;
-    sidebarAutoCollapsedRef.current = false;
-    setSidebarCollapsed(false);
-  }, [inspectorCollapsed]);
   // 检查器收起 ⇒ 整列 inert（2026-10-18）：屏外控件不许进 Tab 序与无障碍树。
   // 为什么不用 hidden/display:none：那会把 react-resizable-panels 正在做的宽度收起动画
   // 一刀砍掉（⌘⌥I 退化成硬切）。inert 同样移出 Tab 序/无障碍树，但保留布局、过渡照常播完。
@@ -465,6 +372,16 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   // 窗格打开顺序（2026-10-18）：只增不减（关掉的不删，lastOpenedPane 会跳过已不在场的）。
   // 为什么单记一份：paneTabs 的数组顺序是**渲染顺序**，会被拖拽/⌥↑⌥↓ 重排；
   // 而 ⌘\ 的文档承诺是「关闭最近打开的窗格」——那是打开顺序，两件事不能共用一个数组。
+  const [activity, setActivity] = useState(() => {
+    try {
+      const saved = localStorage.getItem("cairn.inspector.view");
+      if (saved) return saved === "activity";
+    } catch { /* 停靠窗格优先 */ }
+    return paneTabs.length === 0;
+  });
+  useEffect(() => {
+    try { localStorage.setItem("cairn.inspector.view", activity ? "activity" : "tools"); } catch { /* 本窗口仍然生效 */ }
+  }, [activity]);
   const paneOpenOrder = useRef<PaneKind[]>(paneTabs);
   // 当前窗格集的镜像 ref：closeLastPane 要读「此刻开着哪些」，但不能为此把 paneTabs 塞进依赖
   // （那会让回调每次开合窗格都变，快捷键表跟着重建）。镜像 ref 是既有模式（activeIdRef 同用法）。
@@ -475,18 +392,20 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   // 「关闭最近窗格」同理），而不是落回检查器内容。检查器原本就开着的，关窗格仍回检查器。
   const inspectorRevealedForPanes = useRef(false);
   const collapseInspectorIfForPanes = useCallback((): void => {
-    if (!inspectorRevealedForPanes.current) return;
+    if (!inspectorRevealedForPanes.current) { setActivity(true); return; }
     inspectorRevealedForPanes.current = false;
     inspectorRef.current?.collapse();
     setInspectorCollapsed(true);
     try { window.localStorage.setItem("cairn.inspector.open.v1", "0"); } catch { /* 存不下则忽略 */ }
   }, []);
   const notePaneOpened = useCallback((kind: PaneKind): void => {
+    setActivity(false);
     const cur = paneOpenOrder.current;
     if (!cur.includes(kind)) paneOpenOrder.current = [...cur, kind];
   }, []);
   const togglePane = useCallback((kind: PaneKind) => {
     if (kind === "plugins") { togglePluginSidebar(); return; }
+    if (activity && paneTabs.includes(kind)) { notePaneOpened(kind); revealInspector(); return; }
     const opening = !paneTabs.includes(kind);
     if (opening) {
       // 记下右栏是「本来开着」还是「为窗格才露出」：关窗格时据此决定收回整栏还是回检查器。
@@ -497,7 +416,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       collapseInspectorIfForPanes(); // 最后一个窗格关掉：右栏是借来的 ⇒ 归还 = 收回
     }
     setPaneTabs((tabs) => (tabs.includes(kind) ? tabs.filter((k) => k !== kind) : [...tabs, kind]));
-  }, [paneTabs, notePaneOpened, revealInspector, togglePluginSidebar, collapseInspectorIfForPanes]);
+  }, [activity, paneTabs, notePaneOpened, revealInspector, togglePluginSidebar, collapseInspectorIfForPanes]);
   const closePane = useCallback((kind: PaneKind) => {
     const remaining = paneTabsRef.current.filter((k) => k !== kind);
     setPaneTabs((tabs) => tabs.filter((k) => k !== kind));
@@ -633,13 +552,16 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     focusRestoreRef,
     exitFocusRef,
     toggleFocusMode,
+    activity,
+    setActivity(value) {
+      if (value) inspectorRevealedForPanes.current = false;
+      setActivity(value);
+    },
     inspectorCollapsed,
     setInspectorCollapsed,
-    inspectorDefault,
     inspectorRef,
     inspectorColRef,
     mainGroupRef,
-    inspectorSaveTimer,
     revealInspector,
     revealInspectorRef,
     toggleInspector,

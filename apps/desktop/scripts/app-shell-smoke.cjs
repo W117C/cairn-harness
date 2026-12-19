@@ -72,10 +72,12 @@ async function main() {
     return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
   })()`);
   const click = async (selector) => {
+    if (/data-destination="(memory|automation|bots)"/.test(selector)) await click("[data-more]");
     const clicked = await js(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) return false;
-      el.click();
+      if (el.hasAttribute('data-more')) el.dispatchEvent(new PointerEvent('pointerdown', {button: 0, bubbles: true}));
+      else el.click();
       return true;
     })()`);
     await pause();
@@ -124,7 +126,7 @@ async function main() {
     const overlaps = (a, b) => a !== null && b !== null
       && a.left < b.right - 0.5 && a.right > b.left + 0.5
       && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
-    const rail = rect(document.querySelector(".app-rail"));
+    const rail = rect(document.querySelector(".app-rail-main"));
     const context = rect(document.querySelector(".workbench-sidebar .page-context-sidebar"));
     const pageBox = rect(page);
     const title = rect(page?.querySelector(".page-frame-title"));
@@ -153,12 +155,12 @@ async function main() {
   const railState = () => js(`(() => ({
     items: [...document.querySelectorAll(".app-rail-item")].map(el => ({
       label: el.getAttribute("aria-label"),
-      destination: el.getAttribute("data-destination"),
+      destination: el.dataset.currentPage ?? el.dataset.destination,
       current: el.getAttribute("aria-current"),
     })),
     currents: [...document.querySelectorAll('.app-rail-item[aria-current="page"]')].map(el => ({
       label: el.getAttribute("aria-label"),
-      destination: el.getAttribute("data-destination"),
+      destination: el.dataset.currentPage ?? el.dataset.destination,
       className: el.className,
     })),
   }))()`);
@@ -169,7 +171,7 @@ async function main() {
   check("global rail is visible", await isVisible('[aria-label="全局功能"]'));
   check("exactly one destination is current", await js(`document.querySelectorAll('[aria-current="page"]').length === 1`), await js(`document.querySelectorAll('[aria-current="page"]').length`));
   let rail = await railState();
-  check("chat is the startup destination", rail.items.some((item) => item.destination === "chat" && item.current === "page"), rail);
+  check("chat is the startup destination", await isVisible('.side[data-destination="chat"][aria-current="page"]'), rail);
 
   await js(`document.querySelector('.side-filter-btn').focus()`);
   await pressKey("Down");
@@ -317,12 +319,13 @@ async function main() {
   check("automation destination is reachable", await click('[data-destination="automation"]'));
   check("automation page is visible", await isVisible('.destination-page[aria-label="自动化"] .page-frame-title'));
   await click('[data-destination="memory"]');
+  win.showInactive();
   nativeTheme.themeSource = "dark";
-  await pause(500);
-  check("dark theme reaches the renderer", await js(`document.documentElement.dataset.theme === "dark" || document.body.hasAttribute("data-ds-dark-theme")`), await js(`({ theme: document.documentElement.dataset.theme, bodyDark: document.body.hasAttribute("data-ds-dark-theme") })`));
+  await waitFor(() => js(`document.documentElement.dataset.theme === "dark"`), "dark theme", 3000);
+  check("dark theme reaches the renderer", await js(`document.documentElement.dataset.theme === "dark" || document.body.hasAttribute("data-ds-dark-theme")`), await js(`({ system: matchMedia("(prefers-color-scheme: dark)").matches, theme: document.documentElement.dataset.theme, bodyDark: document.body.hasAttribute("data-ds-dark-theme") })`));
   await shot("03-desktop-dark-memory");
   nativeTheme.themeSource = "light";
-  await pause(400);
+  await waitFor(() => js(`document.documentElement.dataset.theme === "light"`), "light theme", 3000);
 
   await click('[data-destination="plugins"]');
   app.focus({ steal: true });
@@ -348,7 +351,7 @@ async function main() {
   const focusedRail = await js(`(() => {
     const style = getComputedStyle(document.activeElement);
     return {
-      destination: document.activeElement?.getAttribute("data-destination"),
+      destination: document.activeElement?.dataset.currentPage ?? document.activeElement?.dataset.destination,
       label: document.activeElement?.getAttribute("aria-label"),
       outlineStyle: style.outlineStyle,
       outlineWidth: style.outlineWidth,

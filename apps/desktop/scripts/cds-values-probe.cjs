@@ -59,7 +59,10 @@ async function main() {
     const paint = (sel) => { const el = document.querySelector(sel); return el === null ? null : getComputedStyle(el).backgroundColor; };
     out.paint = {
       body: getComputedStyle(document.body).backgroundColor,
+      rail: paint(".app-rail"),
       sidebar: paint(".side"),
+      ink: probe.color,
+      muted: triplet("--text-400"),
       composerCard: paint("[data-composer-card]"),
       codeBlock: paint(".md-code"),
     };

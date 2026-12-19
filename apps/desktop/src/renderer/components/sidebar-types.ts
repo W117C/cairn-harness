@@ -3,6 +3,7 @@ import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import type { WorkspaceSession } from "../sessions-view";
 
 export interface SidebarProps {
+  navigation?: import("./AppRail").AppRailProps;
   /** listProjects 的派生行：missing = 盘点时目录不在场（不写回 registry）。 */
   projects: (ProjectRecord & { missing?: boolean })[];
   sessions: WorkspaceSession[];

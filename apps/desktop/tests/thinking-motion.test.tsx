@@ -28,16 +28,14 @@ describe("思考体：DOM 开合语义", () => {
     expect(thinking).toContain('aria-expanded="true"');
   });
 
-  it("生成中且有正文 ⇒ 强制展开并锁折叠；完成后交还用户（参考库互斥锁）", () => {
-    const live = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先想" running />);
-    expect(live).toContain('aria-expanded="true"');
-    expect(live).toContain('aria-disabled="true"');
-    expect(live).toContain("模型思考中，完成后可折叠");
-    const done = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先想" view="normal" running={false} />);
-    expect(done).toContain('aria-expanded="false"');
-    expect(done).not.toContain('aria-disabled="true"');
-    // 锁定时点击不折叠：源码里只有 !lock 才写 expanded。
-    expect(read("../src/renderer/components/Stream.tsx")).toContain("if (!lock) setExpanded(!open)");
+  it("生成时按视图决定初始开合，用户可随时切换，隐藏正文不可聚焦", () => {
+    for (const view of ["normal", "thinking", "verbose"] as const) {
+      const html = renderToStaticMarkup(<ThinkingLive seq={1} thinking="先想" view={view} running />);
+      expect(html).toContain(`aria-expanded="${String(view !== "normal")}"`);
+      expect(html).not.toContain('aria-disabled="true"');
+      expect(html.includes('inert=""')).toBe(view === "normal");
+      expect(html).toContain('role="timer"');
+    }
   });
 });
 

@@ -27,7 +27,7 @@ export function QuickStarts(props: {
               style={{ animationDelay: `${90 + i * 45}ms` }}
               onClick={() => { props.onPick(q); }}
             >
-              <span className="start-icon" aria-hidden="true"><Icon size={15} strokeWidth={1.7} /></span>
+              <span className="start-icon" aria-hidden="true"><Icon size={17} strokeWidth={1.7} /></span>
               <span className="start-q">{q}</span>
               <ArrowUpRight size={14} strokeWidth={1.8} className="start-go" aria-hidden="true" />
             </button>

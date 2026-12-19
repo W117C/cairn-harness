@@ -218,7 +218,7 @@ export function FilePane(props: {
       <div className="file-tree" role="tree" aria-label="文件树" onKeyDown={onTreeKeyDown}>{renderDir("", 0)}</div>
       <div className="file-preview">
         {preview === null && (
-          <div className="pane-empty">左边选一个文件，这里看内容。<br />预览只读；改文件走 agent 的审批卡。</div>
+          <div className="pane-empty">选择文件以预览内容<br />预览只读，修改需审批。</div>
         )}
         {preview !== null && (
           <div className="fp-preview-head">

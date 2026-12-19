@@ -12,10 +12,11 @@ export interface TodoProjection {
   total: number;
 }
 
-export function todoProjection(events: readonly AgentEvent[]): TodoProjection | null {
+export function todoProjection(events: readonly AgentEvent[], scope: "session" | "turn" = "session"): TodoProjection | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]!;
     if (isWorkerSubflowEvent(e)) continue;
+    if (scope === "turn" && e.type === "user_message" && e.origin?.kind !== "steering") return null;
     if (e.type === "todo_updated") {
       const items = e.items ?? [];
       return { items, done: items.filter((x) => x.state === "done").length, total: items.length };
