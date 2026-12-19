@@ -163,8 +163,7 @@ var/
 
 # ⚠️ 下面两支是**刻意不忽略**的，写在这儿免得下一个人再扫一遍：
 #  · `apps/desktop/preview/` **整支**——它是 pnpm-workspace.yaml 声明的包，有 README/package.json/
-#    tsconfig/vite.config/src，且**尚无任何提交**。整体忽略＝把这包源码永久挡在 git 外；
-#    只有它的 `dist/` 是产物（已在上方忽略）。
+#    tsconfig/vite.config/src，整体忽略＝把这包源码永久挡在 git 外；只有它的 `dist/` 是产物（已在上方忽略）。
 #  · `agent-canon/`（1239 支 / 48M，含 INDEX.md/README.md/canon/raw/families/tools）——是**策展语料**
 #    不是产物，但从未提交、仓内也无引用。归 commit 还是归 ignore 属业主裁决，不替它决定。
 
@@ -174,3 +173,10 @@ var/
 # gym 靶场的草稿运行态（fixtures/gym/drafts/<会话>/，gym-check A4 的草稿面）：会话目录名带空格
 # 与时间戳、内容是未齐件的运行残留——按「别把运行态写进 fixtures 树」的既定口径掐分发通路。
 fixtures/gym/drafts/
+
+# 本机运行产物（从未提交）：pnpm 本地仓库、验证输出（截图/读数/浏览器 profile）、桌面冒烟落盘、
+# 桌面首启工作区。口径同上——只掐「随仓库分发」这一条通路，文件仍在本地盘。
+/.pnpm-store/
+/outputs/
+/apps/desktop/outputs/
+/工作区/
