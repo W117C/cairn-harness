@@ -25,14 +25,14 @@ export const SUPERVISE_MODEL_FIELDS = [
     name: "maxStages",
     type: "integer",
     description:
-      "受限循环最多几环（" + String(SUPERVISE_MAX_STAGES_MIN) + "–" + String(SUPERVISE_MAX_STAGES_MAX) +
-      " 的整数，缺省 " + String(SUPERVISE_MAX_STAGES_DEFAULT) + "）。按任务分解的步数给，别随手填上限。",
+      "最多几环（" + String(SUPERVISE_MAX_STAGES_MIN) + "–" + String(SUPERVISE_MAX_STAGES_MAX) +
+      " 整数，缺省 " + String(SUPERVISE_MAX_STAGES_DEFAULT) + "）；按任务步数给，别填上限。",
   },
   {
     name: "forbidden",
     type: "array",
     description:
-      "禁改面 glob 列表（每环 worker 都吃这条约束，如 [\"src/generated/**\"]）；不申报 = 无禁改面。",
+      "禁改面 glob 列表（每环 worker 都受限，如 [\"src/generated/**\"]）；不申报=无禁改面。",
   },
 ] as const;
 

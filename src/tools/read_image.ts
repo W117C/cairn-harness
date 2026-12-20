@@ -34,11 +34,10 @@ export function sniffImageMime(buf: Buffer): string | null {
 }
 
 export const READ_IMAGE_DESCRIPTION =
-  "读取工作区内的一张图片并放入上下文（识图）。" +
-  "何时用：用户发了截图/设计稿/报错界面图片，或需要核对刚生成的可视化产物；" +
-  "何时不用：要读源码、配置、日志等文本内容用 read_file；不要用它试探任意二进制文件。" +
-  "约束：接受工作区内路径，或本轮用户已批准的项目外附件路径；单图 ≤ " + String(Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)) + "MB；" +
-  "图片按 data URL 整体进上下文，一次别读太多张。";
+  "读取工作区内图片进上下文（识图）：用户发的截图/设计稿/报错界面，或核对刚生成的可视化产物。" +
+  "读源码/配置/日志用 read_file；勿试探任意二进制。" +
+  "可用工作区路径或已批准的项目外附件路径；单图 ≤ " + String(Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)) + "MB；" +
+  "按 data URL 整体进上下文，别一次读太多张。";
 
 export const read_image: Tool = {
   name: "read_image",
