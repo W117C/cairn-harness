@@ -119,26 +119,26 @@ export const MUTATIONS = [
   },
   {
     id: "mcp-schema-leaf-cap-removed",
-    src: "src/agent/plugins/mcp.ts",
+    src: "src/agent/schema-cap.ts",
     test: "tests/mcp-bounds.test.ts",
     desc: "取消单叶上限 ⇒ server 把 8KB 散文写进每个参数的 description，40 参数的工具就是 320KB 进**每轮**工具面",
-    apply: (s) => s.replace("  if (text.length <= MCP_SCHEMA_LEAF_CHAR_LIMIT) return text;", "  return text;"),
+    apply: (s) => s.replace("  if (text.length <= limit) return text;", "  return text;"),
     expectFail: "长 description 叶子被收，但键名/type/required/enum 一个不动",
   },
   {
     id: "mcp-schema-depth-guard-removed",
-    src: "src/agent/plugins/mcp.ts",
+    src: "src/agent/schema-cap.ts",
     test: "tests/mcp-bounds.test.ts",
     desc: "取消深度闸 ⇒ 递归不再是「有界近似」而是「原样透传」，超深嵌套（递归 $ref 展开）照单全收",
-    apply: (s) => s.replace("  if (depth >= MCP_SCHEMA_DEPTH_LIMIT) {", "  if (depth >= Number.MAX_SAFE_INTEGER) {"),
+    apply: (s) => s.replace("  if (opts?.maxDepth !== undefined && depth >= opts.maxDepth) {", "  if (false) {"),
     expectFail: "超深子树整体换成占位（仍是一个合法 object，且计入收窄数）",
   },
   {
     id: "mcp-schema-clamped-count-lies",
-    src: "src/agent/plugins/mcp.ts",
+    src: "src/agent/schema-cap.ts",
     test: "tests/mcp-bounds.test.ts",
     desc: "收窄处数不计数 ⇒ 模型看到「结构完整」的工具面，实际参数说明是节选，却没有任何信号（fail-silent）",
-    apply: (s) => s.replace("    if (out !== v) tally.clamped++;\n", "    tally.clamped += 0;\n"),
+    apply: (s) => s.replace("    if (description !== value.description) {\n      tally.clamped++;", "    if (description !== value.description) {\n      void 0;"),
     expectFail: "长 description 叶子被收，但键名/type/required/enum 一个不动",
   },
   {
@@ -194,7 +194,7 @@ export const MUTATIONS = [
     src: "src/agent/plugins/hooks.ts",
     test: "tests/hooks-input-contract.test.ts",
     desc: "精确名列表算完后仍拿 matcher 去跑非锚定正则 ⇒ \"Edit\" 顺手命中 NotebookEdit/EditFile，钩子在用户没点名的工具上执行",
-    apply: (s) => s.replace("  return names.length > 0 && names.includes(value);", "  return new RegExp(matcher).test(value);"),
+    apply: (s) => s.replace("  if (compiled.kind === \"names\") return compiled.set.size > 0 && compiled.set.has(value);", "  if (compiled.kind === \"names\") return new RegExp(matcher).test(value);"),
     expectFail: "纯精确名不做子串：matcher \"Edit\" 不得命中 NotebookEdit",
   },
   {
@@ -475,7 +475,7 @@ export const MUTATIONS = [
     src: "src/agent/plugins/index.ts",
     test: "tests/plugin-user-config.test.ts",
     desc: "connectMcp 不把 userConfig 递进 connect（替换器有、没人喂值）⇒ §9.11 两个实仓样本那类 http 插件的 key 永远进不了 headers",
-    apply: (s) => s.replace("          userConfig: this.userConfigValuesFor(p.name),", "          userConfig: {},"),
+    apply: (s) => s.replace("        userConfig: this.userConfigValuesFor(entry.p.name),", "        userConfig: {},"),
     expectFail: "第二激活面 MCP：connectMcp 真的把 userConfig 递给 connect（远程 key 就写在 headers 里）",
   },
   {
@@ -621,7 +621,7 @@ export const MUTATIONS = [
   },
   {
     id: "trust-file-path-recomputed-at-call-site",
-    src: "src/agent/plugins/index.ts",
+    src: "src/agent/plugins/paths.ts",
     test: "tests/verify-trust-fingerprint.test.ts",
     desc: "显式 `trustFile` 覆盖被丢掉、路径在调用点重写 ⇒ 设了 M2E_TRUST_FILE 的那场 run 把决议写到别处，"
       + "判卷／CI／桌面读的那一份永远零条目（一把表两个门的前提就是路径只算一次）",
@@ -631,7 +631,7 @@ export const MUTATIONS = [
   },
   {
     id: "plugin-data-root-env-override-ignored",
-    src: "src/agent/plugins/index.ts",
+    src: "src/agent/plugins/paths.ts",
     test: "tests/plugin-data-root-durable.test.ts",
     desc: "算出来不接的反面：显式 `M2E_PLUGIN_DATA` 被新缺省顶掉 ⇒ 测试隔离与桌面 userData "
       + "注入同时失效，决议会写进用户真实家目录（判卷自己就撞这一格）",
@@ -640,7 +640,7 @@ export const MUTATIONS = [
   },
   {
     id: "plugin-data-root-empty-env-used-as-path",
-    src: "src/agent/plugins/index.ts",
+    src: "src/agent/plugins/paths.ts",
     test: "tests/plugin-data-root-durable.test.ts",
     desc: "把 truthy 判定改成 `??` ⇒ 空串被当成路径用（数据根变成相对落点），"
       + "「设了个空值」与「没设」在旧语义里同义，这一改把它们分成了两种落点",
@@ -649,7 +649,7 @@ export const MUTATIONS = [
   },
   {
     id: "plugin-data-root-default-dir-dropped",
-    src: "src/agent/plugins/index.ts",
+    src: "src/agent/plugins/paths.ts",
     test: "tests/plugin-data-root-durable.test.ts",
     desc: "缺省根少一层目录名 ⇒ 信任表与别的应用数据混在同一顶，且与 memory 全局层的同顶口径断开"
       + "（两处各算一遍路径就是这个洞的形状）",

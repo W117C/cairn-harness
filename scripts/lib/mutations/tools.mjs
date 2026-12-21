@@ -41,7 +41,7 @@ export const MUTATIONS = [
     test: "tests/lsp.test.ts",
     desc: "去掉 ERROR 级过滤（警告也回流，污染 edit/write 输出）",
     // 第 915 页：实现搬成链式两行后改指现值（原针脚 `diags.filter(...)` 已不在源文件里）。
-    apply: (s) => s.replace(".filter((d) => d.severity === DiagnosticSeverity.Error)", ".filter(() => true)"),
+    apply: (s) => s.replace(".filter((d) => d.severity === LSP_DIAGNOSTIC_ERROR)", ".filter(() => true)"),
     expectFail: "无错误（仅 WARN 或干净文件）→ 空串（输出不变）",
   },
   {
@@ -120,8 +120,8 @@ export const MUTATIONS = [
     test: "tests/lsp.test.ts",
     desc: "符号 kind 名回到手抄表（少抄最后两格）⇒ 声明的 valueSet 与实际叫得出的名字分家",
     apply: (s) => s.replace(
-      '    .map(([name, value]) => [Number(value), name] as [number, string])\n    .filter(([n]) => Number.isFinite(n) && n >= 1),',
-      '    .map(([name, value]) => [Number(value), name] as [number, string])\n    .filter(([n]) => Number.isFinite(n) && n >= 1 && n <= 24),',
+      "    .filter((n) => Number.isFinite(n) && n >= 1)\n",
+      "    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 24)\n",
     ),
     expectFail: "符号 kind 名派生自协议枚举：手抄那份把 25 抄成了 TypeParameter",
   },

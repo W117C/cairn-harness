@@ -717,7 +717,7 @@ export const MUTATIONS = [
   },
   {
     id: "readonly-gate-metachar-veto-lost",
-    src: "src/agent/worker-shell-tools.ts",
+    src: "src/agent/readonly-shell.ts",
     test: "tests/shell-bypass-composition.test.ts",
     desc: "只读闸去掉「写面元字符一票否决」⇒ `echo x > /etc/hosts` 变成 echo（白名单内）过闸；而 shell_ro 刻意不进静态威胁表，这道一没别的防兜它",
     apply: (s) => s.replace("if (SHELL_WRITE_META.test(command)) {", "if (false) {"),
@@ -725,7 +725,7 @@ export const MUTATIONS = [
   },
   {
     id: "readonly-gate-whitelist-lost",
-    src: "src/agent/worker-shell-tools.ts",
+    src: "src/agent/readonly-shell.ts",
     test: "tests/shell-bypass-composition.test.ts",
     desc: "只读闸不再查命令白名单 ⇒ `rm -rf /` 与 `sudo …` 直接进 flagViolation，只读 worker 拿到写盘能力",
     apply: (s) => s.replace("if (!READONLY_SHELL_COMMANDS.includes(head)) {", "if (false) {"),
@@ -733,7 +733,7 @@ export const MUTATIONS = [
   },
   {
     id: "readonly-gate-newline-joined-not-split",
-    src: "src/agent/worker-shell-tools.ts",
+    src: "src/agent/readonly-shell.ts",
     test: "tests/shell-bypass-composition.test.ts",
     desc: "换行归一从「换成分号」改成「换成空格」⇒ `cat x\\ngit push --force` 成了一段、首词 cat 落在白名单内（P0-1 审查根因 1 的复活形状）",
     apply: (s) => s.replace("command.replace(/\\r\\n?|\\n/g, \";\")", "command.replace(/\\r\\n?|\\n/g, \" \")"),

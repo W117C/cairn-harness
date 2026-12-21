@@ -180,7 +180,7 @@ export const MUTATIONS = [
   },
   {
     id: "license-label-always-inactive",
-    src: "apps/desktop/src/renderer/components/settings-sections.tsx",
+    src: "apps/desktop/src/renderer/components/settings/AboutSection.tsx",
     test: "apps/desktop/tests/settings-sections.test.tsx",
     config: "apps/desktop/vitest.config.ts",
     desc: "许可证有效也显示「未激活」⇒ 用户以为自己的 license 没生效，而主进程其实验过了；"
