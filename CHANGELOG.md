@@ -20,15 +20,6 @@
 - **DeepSeek 默认**：默认 provider 为 DeepSeek、默认模型 `deepseek-flash`；`deepseek-v4-pro` 可在设置中选择；演示 provider 不再出现在客户界面。
 - **下载 DMG 即用**：安装包自带便携 Node、pnpm 与原生 PTY 助手，终端与项目命令不依赖本机 Node/pnpm/python3；缺少 git 时给出中文提示。
 - **界面收敛**：导航保留对话/插件/记忆/自动化；隐藏 Bots 入口；应用图标随包分发。
-
-### 变更
-
-- 版本号升至 1.0.0，移除「开发者预览」措辞。
-- 默认 ad-hoc 签名、未公证；首次打开步骤见 `docs/macos-trial.md`。
-- 不收集遥测、不需要账号；反馈通过 GitHub Issue 与复制诊断信息。
-
-### 新增
-
 - **模块包安装有了产线出口**：`GateRunner` 与 `EvolutionPlane.installApprovedProposal` 此前只有
   判卷在调——`evolve-promote` 把包写进 `modules/staging` 之后就永远停在那儿，桌面只能看、只能
   回滚，装不了。新增 `scripts/evolve-install.ts`：默认只注册 + 跑 manifest 声明的门 + 落账，
