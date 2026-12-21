@@ -23,8 +23,8 @@ importers:
         specifier: ^1.18.0
         version: 1.18.0
       croner:
-        specifier: ^10.0.1
-        version: 10.0.1
+        specifier: ^11.2.0
+        version: 11.2.0
       docx:
         specifier: 9.16.2
         version: 9.16.2
@@ -1560,8 +1560,8 @@ packages:
     resolution: {integrity: sha512-NT7w2JVU7DFroFdYkeq8cywxrgjPHWkdX1wjpRQXPX5Asews3tA+Ght6lddQO5Mkumffp3X7GEqku3epj2toIw==}
     engines: {node: '>= 10'}
 
-  croner@10.0.1:
-    resolution: {integrity: sha512-ixNtAJndqh173VQ4KodSdJEI6nuioBWI0V1ITNKhZZsO0pEMoDxz539T4FTTbSZ/xIOSuDnzxLVRqBVSvPNE2g==}
+  croner@11.2.0:
+    resolution: {integrity: sha512-+Aq6/3KuXdJLKVS7sjykUMyqgfIOogCJwcaqhB/6QU/toTrOnEWNhr5EPblhms5Wx+rlOr63N9m7al6lQR0NrQ==}
     engines: {node: '>=18.0'}
 
   cross-spawn@7.1.0:
@@ -4203,7 +4203,7 @@ snapshots:
       crc-32: 1.2.2
       readable-stream: 3.6.2
 
-  croner@10.0.1: {}
+  croner@11.2.0: {}
 
   cross-spawn@7.1.0:
     dependencies:
