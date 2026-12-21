@@ -1,4 +1,4 @@
-import type { ComponentProps, KeyboardEvent, PointerEvent } from "react";
+import { memo, useCallback, useMemo, type ComponentProps, type KeyboardEvent, type PointerEvent } from "react";
 import type { AppDestination } from "../app-controls";
 import { AccountMenu, type AccountMenuProps } from "../components/AccountMenu";
 import { AppRail } from "../components/AppRail";
@@ -29,19 +29,35 @@ export interface WorkbenchSidebarProps {
   onKeyResize: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
-export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Element {
-  const navigation = { mode: props.mode, destination: props.destination, badges: props.badges, onOpen: props.onOpenDestination };
+function sameBadges(a: WorkbenchSidebarProps["badges"], b: WorkbenchSidebarProps["badges"]): boolean {
+  if (a === b) return true;
+  const ka = a ? Object.keys(a) : [];
+  const kb = b ? Object.keys(b) : [];
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (a?.[k as keyof typeof a] !== b?.[k as keyof typeof b]) return false;
+  }
+  return true;
+}
+
+export const WorkbenchSidebar = memo(function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Element {
+  const { mode, destination, badges, onOpenDestination } = props;
+  const navigation = useMemo(
+    () => ({ mode, destination, badges, onOpen: onOpenDestination }),
+    [mode, destination, badges, onOpenDestination],
+  );
+  const onDoubleClick = useCallback(() => { props.onPersistWidth(SIDEBAR_DEFAULT); }, [props.onPersistWidth]);
   return (
     <div className="workbench-sidebar" inert={props.sidebarCollapsed || props.focusMode}>
       <div className="side-wrap">
         <div className="app-rail" data-dsh-claude-part="sidebar-column">
-          {props.destination === "chat" ? (
+          {destination === "chat" ? (
             <Sidebar {...props.chatSidebar} navigation={navigation} />
           ) : (
             <>
               <div className="side-head"><AppRail {...navigation} /></div>
-              {props.destination !== "bots" && (
-                <PageContextSidebar destination={props.destination} items={props.pageItems}
+              {destination !== "bots" && (
+                <PageContextSidebar destination={destination} items={props.pageItems}
                   activeFilter={props.activeFilter} onFilter={props.onFilter} />
               )}
             </>
@@ -59,10 +75,27 @@ export function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Elemen
           title={`拖动调整侧栏宽度；双击回到 ${SIDEBAR_DEFAULT}px`}
           tabIndex={0}
           onPointerDown={props.onStartResize}
-          onDoubleClick={() => { props.onPersistWidth(SIDEBAR_DEFAULT); }}
+          onDoubleClick={onDoubleClick}
           onKeyDown={props.onKeyResize}
         />
       </div>
     </div>
   );
-}
+}, (prev, next) => (
+  prev.destination === next.destination
+  && prev.mode === next.mode
+  && prev.sidebarCollapsed === next.sidebarCollapsed
+  && prev.focusMode === next.focusMode
+  && prev.sidebarWidth === next.sidebarWidth
+  && prev.chatSidebar === next.chatSidebar
+  && sameBadges(prev.badges, next.badges)
+  && prev.pageItems === next.pageItems
+  && prev.activeFilter === next.activeFilter
+  && prev.onFilter === next.onFilter
+  && prev.onOpenDestination === next.onOpenDestination
+  && prev.onSettings === next.onSettings
+  && prev.account === next.account
+  && prev.onStartResize === next.onStartResize
+  && prev.onPersistWidth === next.onPersistWidth
+  && prev.onKeyResize === next.onKeyResize
+));

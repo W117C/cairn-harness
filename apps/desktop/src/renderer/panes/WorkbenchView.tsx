@@ -2,7 +2,7 @@ import { useInspectorLayout } from "../state/inspector-layout";
 import { runKey } from "../state/session-identity";
 import { composerThinking, thinkingChangeTarget } from "../state/thinking-selection";
 import { applySessionModelPick, saveSessionPrefs } from "../state/session-prefs";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { renderAppToolbar } from "./AppToolbar";
 import { ArrowDown } from "lucide-react";
 import { useUpdateNotice } from "../state/update-notice";
@@ -161,6 +161,104 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     return () => { window.removeEventListener("resize", place); ro.disconnect(); };
   }, [chipOpen, chipRef]);
 
+  const onPreviewSession = useCallback((s: { id: string; workspace?: string; title?: string }) => {
+    if (s.id === activeIdRef.current) return;
+    openPane("session");
+    setSessionPreview((prev) => ({
+      id: s.id,
+      ...(s.workspace !== undefined ? { workspace: s.workspace } : {}),
+      title: s.title ?? s.id,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, [activeIdRef, openPane]);
+  const onSwitchWorkspace = useCallback((p: string) => {
+    setActiveWorkspace(p);
+    activeWorkspaceRef.current = p;
+    touchWorkspace(p);
+  }, [setActiveWorkspace, activeWorkspaceRef, touchWorkspace]);
+  const onOpenNewProjectDialog = useCallback(() => { setNewProjectOpen(true); }, [setNewProjectOpen]);
+  const onAssignSessionProject = useCallback((id: string, projectId: string | null) => {
+    void window.agent.assignSessionProject(id, projectId).then(
+      () => { void refreshSessions(); },
+      (err: unknown) => { toast.error("归项目失败：" + (err instanceof Error ? err.message : String(err))); },
+    );
+  }, [refreshSessions]);
+  const onSessionWorktree = useCallback((kind: "create" | "merge" | "discard", s: (typeof sessions)[number]) => {
+    if (kind === "discard") setWtDiscard(s);
+    else void sessionWorktreeOp(kind, s);
+  }, [setWtDiscard, sessionWorktreeOp]);
+  const onPickDirectory = useCallback(() => window.agent.pickDirectory(), []);
+  const onOpenSettingsDefault = useCallback(() => { setSettingsSection(undefined); setSettingsOpen(true); }, [setSettingsSection, setSettingsOpen]);
+  const onOpenAbout = useCallback(() => { setSettingsSection("about"); setSettingsOpen(true); }, [setSettingsSection, setSettingsOpen]);
+  const onOpenUsage = useCallback(() => { setSettingsSection("usage"); setSettingsOpen(true); }, [setSettingsSection, setSettingsOpen]);
+  const onOpenShare = useCallback(() => { setShareOpen(true); }, []);
+  const onSidebarKeyResize = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    persistSidebarWidth(sidebarWidthRef.current + (e.key === "ArrowRight" ? 16 : -16));
+  }, [persistSidebarWidth, sidebarWidthRef]);
+  const sidebarLoading = !sessionsLoaded && !sessionsLoadError;
+  const providerDemo = providerInfo?.kind === "demo";
+  const runningSetVal = runningSet.current;
+  const outcomesVal = outcomes.current;
+  const chatSidebar = useMemo(() => ({
+    projects,
+    sessions,
+    activeId,
+    activeWorkspace,
+    running: runningSetVal,
+    waitingIds: waitingIdSet,
+    draftIds,
+    outcomes: outcomesVal,
+    notice: registryNotice,
+    onRetryNotice: retryProjects,
+    loading: sidebarLoading,
+    refreshing: deps.sessionsRefreshing,
+    loadError: sessionsLoadError,
+    loadErrorDetail: sessionsLoadErrorDetail,
+    onRetryLoad: retrySessions,
+    providerOk,
+    providerDemo,
+    onOpen: openSession,
+    onPreviewSession,
+    onNewTask: newSession,
+    onOpenPalette: handleOpenPalette,
+    onSwitchWorkspace,
+    onAddProject: handleAddProject,
+    onCloneProject: handleCloneProject,
+    onOpenNewProjectDialog,
+    onUpdateProject: handleUpdateProject,
+    onRelocateProject: handleRelocateProject,
+    onRemoveProject: handleRemoveProject,
+    onRevealProject: handleRevealProject,
+    onRenameSession: renameSessionById,
+    onPinSession: pinSessionById,
+    onForkSession: forkSessionFromMenu,
+    onArchiveSession: requestArchiveSession,
+    onOpenInCliSession: openSessionInCli,
+    onAssignSessionProject,
+    onSessionWorktree,
+    onDeleteSession: requestDeleteSession,
+    onPickDirectory,
+  }), [
+    projects, sessions, activeId, activeWorkspace, runningSetVal, waitingIdSet, draftIds, outcomesVal,
+    registryNotice, retryProjects, sidebarLoading, deps.sessionsRefreshing, sessionsLoadError,
+    sessionsLoadErrorDetail, retrySessions, providerOk, providerDemo, openSession, onPreviewSession,
+    newSession, handleOpenPalette, onSwitchWorkspace, handleAddProject, handleCloneProject,
+    onOpenNewProjectDialog, handleUpdateProject, handleRelocateProject, handleRemoveProject,
+    handleRevealProject, renameSessionById, pinSessionById, forkSessionFromMenu, requestArchiveSession,
+    openSessionInCli, onAssignSessionProject, onSessionWorktree, requestDeleteSession, onPickDirectory,
+  ]);
+  const sidebarAccount = useMemo(() => ({
+    onOpenSettings: onOpenSettingsDefault,
+    onOpenAbout,
+    onOpenUpdateSettings: onOpenAbout,
+    onOpenUsage,
+    onOpenShare,
+    theme: themePref,
+    onThemeChange: changeTheme,
+  }), [onOpenSettingsDefault, onOpenAbout, onOpenUsage, onOpenShare, themePref, changeTheme]);
+
   const activeProjectLabel = activeWorkspace === null ? null
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1));
   const workTodos = useMemo(() => todoProjection(events, runningActive ? "turn" : "session"), [events, runningActive]);
@@ -186,84 +284,17 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           sidebarCollapsed={sidebarCollapsed}
           focusMode={focusMode}
           sidebarWidth={sidebarWidth}
-          chatSidebar={{
-            projects,
-            sessions,
-            activeId,
-            activeWorkspace,
-            running: runningSet.current,
-            waitingIds: waitingIdSet,
-            draftIds,
-            outcomes: outcomes.current,
-            notice: registryNotice,
-            onRetryNotice: retryProjects,
-            loading: !sessionsLoaded && !sessionsLoadError,
-            refreshing: deps.sessionsRefreshing,
-            loadError: sessionsLoadError,
-            loadErrorDetail: sessionsLoadErrorDetail,
-            onRetryLoad: retrySessions,
-            providerOk, providerDemo: providerInfo?.kind === "demo",
-            onOpen: openSession,
-            onPreviewSession: (s) => {
-              if (s.id === activeId) return;
-              openPane("session");
-              setSessionPreview((prev) => ({
-                id: s.id,
-                ...(s.workspace !== undefined ? { workspace: s.workspace } : {}),
-                title: s.title ?? s.id,
-                seq: (prev?.seq ?? 0) + 1,
-              }));
-            },
-            onNewTask: newSession,
-            onOpenPalette: handleOpenPalette,
-            onSwitchWorkspace: (p) => { setActiveWorkspace(p); activeWorkspaceRef.current = p; touchWorkspace(p); },
-            onAddProject: handleAddProject,
-            onCloneProject: handleCloneProject,
-            onOpenNewProjectDialog: () => setNewProjectOpen(true),
-            onUpdateProject: handleUpdateProject,
-            onRelocateProject: handleRelocateProject,
-            onRemoveProject: handleRemoveProject,
-            onRevealProject: handleRevealProject,
-            onRenameSession: renameSessionById,
-            onPinSession: pinSessionById,
-            onForkSession: forkSessionFromMenu,
-            onArchiveSession: requestArchiveSession,
-            onOpenInCliSession: openSessionInCli,
-            onAssignSessionProject: (id, projectId) => {
-              void window.agent.assignSessionProject(id, projectId).then(
-                () => { void refreshSessions(); },
-                (err: unknown) => { toast.error("归项目失败：" + (err instanceof Error ? err.message : String(err))); },
-              );
-            },
-            onSessionWorktree: (kind, s) => {
-              if (kind === "discard") setWtDiscard(s);
-              else void sessionWorktreeOp(kind, s);
-            },
-            onDeleteSession: requestDeleteSession,
-            onPickDirectory: () => window.agent.pickDirectory(),
-          }}
+          chatSidebar={chatSidebar}
           badges={pluginUpdateCount > 0 ? { plugins: pluginUpdateCount } : {}}
           pageItems={pageItems}
           activeFilter={pageFilter}
           onFilter={setPageFilter}
           onOpenDestination={openDestination}
-          onSettings={() => { setSettingsSection(undefined); setSettingsOpen(true); }}
-          account={{
-            onOpenSettings: () => { setSettingsSection(undefined); setSettingsOpen(true); },
-            onOpenAbout: () => { setSettingsSection("about"); setSettingsOpen(true); },
-            onOpenUpdateSettings: () => { setSettingsSection("about"); setSettingsOpen(true); },
-            onOpenUsage: () => { setSettingsSection("usage"); setSettingsOpen(true); },
-            onOpenShare: () => { setShareOpen(true); },
-            theme: themePref,
-            onThemeChange: changeTheme,
-          }}
+          onSettings={onOpenSettingsDefault}
+          account={sidebarAccount}
           onStartResize={startSidebarDrag}
           onPersistWidth={persistSidebarWidth}
-          onKeyResize={(e) => {
-            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-            e.preventDefault();
-            persistSidebarWidth(sidebarWidthRef.current + (e.key === "ArrowRight" ? 16 : -16));
-          }}
+          onKeyResize={onSidebarKeyResize}
         />
         <DestinationWorkspace
           destination={destination}
