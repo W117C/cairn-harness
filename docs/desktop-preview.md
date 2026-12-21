@@ -1,6 +1,6 @@
-# 桌面预览包：构建与核对
+# 桌面安装包：构建与核对
 
-本文描述本仓库的本地打包流程。当前只提供开发者预览包，不表示已有面向大众的签名发行版。授权见 [LICENSING.md](../LICENSING.md)。
+本文描述本仓库的本地打包流程。当前版本 1.0.0 提供 macOS（arm64）DMG，未经 Apple 公证。授权见 [LICENSING.md](../LICENSING.md)。
 
 ## 构建
 
@@ -16,6 +16,8 @@ pnpm --filter cairn-desktop package
 冒烟通过后生成 DMG；系统无法生成 DMG 时使用 ZIP。模拟冒烟不证明真实模型和跨机器安装可用。
 维护者可设置 `CAIRN_SIGN_IDENTITY` 使用 Developer ID 签名，并用 `CAIRN_NOTARY_KEYCHAIN_PROFILE`
 或 `CAIRN_APPLE_ID` 启用 Apple 公证与 stapler；未设置时保持 ad-hoc、未公证的默认形状。
+打包会把便携 Node、pnpm 与原生 PTY 助手装进 `Contents/Resources/runtime`，并验证它们能运行。
+运行时来源默认取构建机上的 `node` 与 `pnpm`，可用 `CAIRN_NODE_BIN` / `CAIRN_PNPM_DIR` 指定。
 
 ## 产物
 
@@ -37,7 +39,7 @@ shasum -a 256 -c SHA256SUMS
 
 实际运行依赖由 `pnpm deploy --prod` 按版本控制中的 `pnpm-lock.yaml` 装出，打包过程不重新解析版本；
 `pnpm-lock.yaml` 会随包放入 `Cairn.app/Contents/Resources/app/`，其 SHA-256 写入 `release.json` 的
-`runtimeLockSha256`。根包版本、生产依赖或 tsx 声明变化时，必须先更新并审阅 `pnpm-lock.yaml` 再打包。
+`runtimeLockSha256`。生产依赖或 tsx 声明变化时，必须先更新并审阅 `pnpm-lock.yaml` 再打包（根包版本号不在锁文件里）。
 不同平台的可选依赖与安装脚本仍须实际验证，不宣称产物逐字节可复现。
 
 `pnpm-lock.yaml` 的更新走仓库常规依赖流程（`pnpm install` / `pnpm update`），并遵守
@@ -46,8 +48,8 @@ shasum -a 256 -c SHA256SUMS
 ## 首次打开与支持边界
 
 当前只进行无需签名身份的 ad-hoc 签名，没有 Developer ID 签名和 Apple 公证。
-从网络下载后，macOS 可能阻止首次运行。确认来源可信后，按 Apple 的
-[官方首次打开说明](https://support.apple.com/en-us/102445)操作；不要求关闭系统全局安全保护。
+从网络下载后，macOS 可能阻止首次运行。确认来源可信后，按 [`macos-trial.md`](macos-trial.md)
+的步骤操作（「仍要打开」或 `xattr -dr com.apple.quarantine /Applications/Cairn.app`）；不要求关闭系统全局安全保护。
 实际下载、干净用户环境、真实 provider、升级与恢复仍需按发布前验收清单逐项验证。
 
-反馈请提供版本、系统/架构、失败步骤和脱敏错误信息。不要提交 API key、完整私人会话或浏览器配置。
+反馈请按 [`SUPPORT.md`](../SUPPORT.md) 提交 GitHub Issue，提供版本、系统/架构、失败步骤和脱敏错误信息。不要提交 API key、完整私人会话或浏览器配置。

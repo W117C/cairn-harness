@@ -35,6 +35,8 @@ export interface WorkbenchViewDeps {
   pickerValue: string | null;
   providerInfo: ProviderInfo | null;
   settingsOpen: boolean;
+  onboarded: boolean | null;
+  finishOnboarding: (mode: PermissionMode) => Promise<void>;
   destination: AppDestination;
   pageFilter: string;
   openDestination: (destination: AppDestination) => void;

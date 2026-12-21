@@ -5,13 +5,12 @@
 // 让步序（任务书）：主会话不受打扰 > 结论可追溯 > 界面好看。
 import { closeSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { createEventLog, eventRefKey, isNumericCompaction, readSessionView, replay, replayIncremental, type AgentEvent, type CompactionEvent, type EventRef, type PromoteOrigin, type UserMessageEvent } from "../events";
+import { createEventLog, eventRefKey, isNumericCompaction, readSessionView, redactEventForLog, replay, replayIncremental, type AgentEvent, type CompactionEvent, type EventRef, type PromoteOrigin, type UserMessageEvent } from "../events";
 import { SENSITIVE_PATH_SEGMENTS } from "../sensitive-paths";
 import type { ModelOutput, Provider } from "../providers";
 import { streamGlm, type GlmMessage, type GlmToolSpec } from "../providers/glm";
 import type { Tool, ToolName } from "../tools/base";
 import { runLoop } from "./loop";
-import { redactEventForLog } from "../events";
 import { projectContext, summaryEnvelope, excludedIds, eventIdAt, isCompaction, isWorkerCompaction } from "./context";
 import {
   DEFAULT_COMPACTION_CONFIG,

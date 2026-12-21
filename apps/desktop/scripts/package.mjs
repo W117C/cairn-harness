@@ -1,8 +1,8 @@
 // Keep the source layout intact: the core's import.meta/fixture paths must survive packaging.
 // pnpm deploy supplies a locked, isolated production dependency tree; no second npm resolution.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, createReadStream, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -173,6 +173,76 @@ function occupied(path) {
   catch (error) { if (error.code === "ENOENT") return false; throw error; }
 }
 
+function which(cmd) {
+  const r = spawnSync("which", [cmd], { encoding: "utf8" });
+  return r.status === 0 ? (r.stdout.split("\n")[0] ?? "").trim() : "";
+}
+
+/** 随包运行时的来源：默认取构建机上的 node（process.execPath）与 pnpm 安装目录。 */
+export function resolveBundledRuntimeInputs(env = process.env) {
+  const nodeBin = (env.CAIRN_NODE_BIN ?? "").trim() || process.execPath;
+  if (!nodeBin || !existsSync(nodeBin)) throw new Error("未找到可用于随包的 Node 运行时（可用 CAIRN_NODE_BIN 指定）");
+  let pnpmDir = (env.CAIRN_PNPM_DIR ?? "").trim();
+  if (pnpmDir === "") {
+    const pnpmBin = which("pnpm");
+    if (pnpmBin === "") throw new Error("未找到 pnpm：打包需要随包一份 pnpm（可用 CAIRN_PNPM_DIR 指定目录）");
+    try { pnpmDir = resolve(dirname(realpathSync(pnpmBin)), ".."); }
+    catch { throw new Error(`无法解析 pnpm 安装目录：${pnpmBin}`); }
+  }
+  if (!existsSync(join(pnpmDir, "bin", "pnpm.mjs"))) throw new Error(`pnpm 目录里缺少 bin/pnpm.mjs：${pnpmDir}`);
+  return { nodeBin, pnpmDir };
+}
+
+/** 把便携 Node、pnpm 与原生 PTY 助手装进 Contents/Resources/runtime，供子进程经 PATH 使用。 */
+export function bundleRuntime(appDir, env = process.env) {
+  const { nodeBin, pnpmDir } = resolveBundledRuntimeInputs(env);
+  const runtime = join(appDir, "Contents/Resources/runtime");
+  const binDir = join(runtime, "bin");
+  mkdirSync(binDir, { recursive: true });
+  const node = join(runtime, "node");
+  copyFileSync(nodeBin, node);
+  cpSync(pnpmDir, join(runtime, "pnpm"), { recursive: true, dereference: true });
+  symlinkSync("../node", join(binDir, "node"));
+  const pnpmWrapper = join(binDir, "pnpm");
+  writeFileSync(pnpmWrapper,
+    "#!/bin/sh\nDIR=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\nPATH=\"$DIR:$PATH\"; export PATH\nexec \"$DIR/node\" \"$DIR/../pnpm/bin/pnpm.mjs\" \"$@\"\n");
+  chmodSync(pnpmWrapper, 0o755);
+  const ptyHelper = join(binDir, "cairn-pty");
+  run("cc", ["-O2", "-Wall", "-Wextra", "-o", ptyHelper, join(desktopDir, "src/main/cairn-pty.c")]);
+  return { runtime, binDir, node, pnpm: pnpmWrapper, ptyHelper };
+}
+
+/** 打包态验证随包运行时真的能跑：node/pnpm 版本 + PTY 助手回显。 */
+async function verifyBundledRuntime(runtime) {
+  const nodeVersion = run(runtime.node, ["--version"], { stdio: "pipe", encoding: "utf8", timeout: 15_000 });
+  if (!/^v\d+\./m.test(String(nodeVersion.stdout))) throw new Error("随包 Node 无法运行");
+  const pnpmVersion = run(runtime.pnpm, ["--version"], {
+    stdio: "pipe", encoding: "utf8", timeout: 30_000,
+    env: { PATH: `${runtime.binDir}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: process.env.HOME ?? tmpdir() },
+  });
+  if (!/^\d+\.\d+/m.test(String(pnpmVersion.stdout))) throw new Error("随包 pnpm 无法运行");
+  await new Promise((resolveDone, reject) => {
+    const child = spawn(runtime.ptyHelper, [], {
+      env: { PATH: `${runtime.binDir}:/usr/bin:/bin:/usr/sbin:/sbin`, SHELL: "/bin/sh", TERM: "xterm-256color" },
+      stdio: ["pipe", "pipe", "pipe", "pipe"],
+    });
+    let out = "";
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("随包 PTY 助手冒烟超时")); }, 10_000);
+    child.stdout.on("data", (chunk) => {
+      out += chunk.toString();
+      if (out.includes("CAIRN_PTY_OK")) child.stdin.write("exit\n");
+    });
+    child.on("error", (error) => { clearTimeout(timer); reject(error); });
+    child.on("close", () => {
+      clearTimeout(timer);
+      if (out.includes("CAIRN_PTY_OK")) resolveDone();
+      else reject(new Error(`随包 PTY 助手未回显：${out.slice(-300)}`));
+    });
+    child.stdin.write("echo CAIRN_PTY_OK\n");
+  });
+  console.log(`[package] 随包运行时通过：node ${String(nodeVersion.stdout).trim()} · pnpm ${String(pnpmVersion.stdout).trim()} · cairn-pty`);
+}
+
 function optionsOf(args) {
   const options = { out: join(desktopDir, "release"), archive: true, help: false };
   for (let i = 0; i < args.length; i++) {
@@ -232,10 +302,16 @@ async function packageDesktop(options) {
     };
     writeFileSync(join(appRes, "build-info.json"), JSON.stringify(buildInfo, null, 2) + "\n");
     // Re-seal nested code inside out; some installed Electron runtimes lack resource seals.
-    for (const target of codeSigningTargets(appDir)) {
-      run("codesign", signingArgs(signing.identity, target));
+    const runtime = bundleRuntime(appDir, process.env);
+    const signTargets = codeSigningTargets(appDir);
+    const appTarget = signTargets.pop();
+    for (const target of signTargets) run("codesign", signingArgs(signing.identity, target));
+    for (const target of [runtime.node, runtime.ptyHelper]) {
+      run("codesign", ["--force", "--sign", signing.identity ?? "-", target]);
     }
+    run("codesign", signingArgs(signing.identity, appTarget));
     run("codesign", ["--verify", "--deep", "--strict", appDir]);
+    await verifyBundledRuntime(runtime);
 
     // Prove the deployed native search tool is executable, independent of the source checkout.
     const executable = join(appDir, "Contents/MacOS/Cairn");

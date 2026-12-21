@@ -127,6 +127,19 @@ function runGate(
 }
 
 async function main(): Promise<void> {
+  if (process.argv.includes("--help") || process.argv.includes("-h")) {
+    console.log([
+      "Usage: node --import tsx scripts/gates.ts [options]",
+      "Options:",
+      "  --public              Run only PUBLIC_GATES",
+      "  --only=a,b            Run only the listed gates (comma-separated)",
+      "  --no-scan             Skip static assertion-health scan",
+      "  --direct              Run package.json script bodies directly (bypass pnpm)",
+      "  --strict-unverified   Exit non-zero if any unverified items remain",
+      "  -h, --help            Show this help and exit 0",
+    ].join("\n"));
+    return;
+  }
   const publicOnly = process.argv.includes("--public");
   const onlyArg = process.argv.find((a) => a.startsWith("--only="));
   const only = publicOnly

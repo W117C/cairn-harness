@@ -1,0 +1,61 @@
+/* 首启向导：盖住工作台（z-index 高于设置页 110 / 命令面板 115）。 */
+.onboard-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+  animation: scrim-in var(--t-fast);
+}
+.onboard-card {
+  width: min(520px, calc(100vw - 64px));
+  max-height: min(680px, 86vh);
+  overflow-y: auto;
+  padding: 28px 30px 24px;
+  background: hsl(var(--bg-000));
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-composer);
+  box-shadow: var(--shadow-pop);
+  animation: panel-in var(--t-med);
+}
+.onboard-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.onboard-mark { width: 28px; height: 28px; }
+.onboard-step { font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); }
+.onboard-title {
+  margin: 0 0 8px;
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.01em;
+  color: hsl(var(--text-000));
+}
+.onboard-lead { margin: 0 0 16px; font-size: var(--fs-body-sm); line-height: 1.7; color: hsl(var(--text-200)); }
+.onboard-points { margin: 0 0 20px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.onboard-points li {
+  position: relative;
+  padding-left: 18px;
+  font-size: var(--fs-body-sm);
+  line-height: 1.6;
+  color: hsl(var(--text-100));
+}
+.onboard-points li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(var(--accent-600, var(--text-200)));
+}
+.onboard-card .ss-field-block { display: flex; flex-direction: column; gap: 8px; }
+.onboard-card .ss-frow { display: flex; gap: 8px; align-items: center; }
+.onboard-card .ss-frow .ss-field { flex: 1 1 auto; min-width: 0; width: auto; max-width: none; }
+.onboard-card .sp-note { margin-top: 12px; }
+.onboard-hint { margin: 12px 0 0; font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); line-height: 1.6; }
+.onboard-modes { padding: 0; gap: 6px; margin-bottom: 16px; }
+.onboard-modes .ss-opt { padding: 12px; border-radius: var(--radius-field); text-align: left; width: 100%; }
+.onboard-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.onboard-next { min-width: 104px; }

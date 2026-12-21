@@ -190,11 +190,7 @@
 }
 
 .plugin-spin {
-  animation: plugin-spin 900ms linear infinite;
-}
-
-@keyframes plugin-spin {
-  to { transform: rotate(360deg); }
+  animation: spin 900ms linear infinite;
 }
 
 .plugin-discover {
@@ -877,7 +873,6 @@
 .plugin-pill-btn:disabled { opacity: 0.55; cursor: default; }
 
 .spin { animation: spin var(--t-spin) infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* 详情抽屉的能力徽标行（2026-11-05）：替代六格大卡——非零能力才出格，全零收成一行小字。 */
 .plugin-capability-pills { display: flex; flex-wrap: wrap; gap: 6px; }

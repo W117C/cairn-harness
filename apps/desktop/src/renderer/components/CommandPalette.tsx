@@ -377,7 +377,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
           </Command.Group>
         )}
         <Command.Group heading="页面" className="cp-group">
-          {APP_DESTINATIONS.map((destination) => (
+          {APP_DESTINATIONS.filter((destination) => destination !== "bots").map((destination) => (
             <Command.Item
               key={destination}
               value={`页面 ${APP_DESTINATION_LABEL[destination]}`}

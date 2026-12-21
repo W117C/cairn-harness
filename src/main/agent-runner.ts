@@ -3,7 +3,7 @@
 // 真实门在本模块的工具包装里 —— 复用 src/permissions 的 checkPermission，语义与 M0 一致：
 // read-only 拒副作用 / default 询问（UI 批准才执行）/ auto 放行；沙箱不可用时写工具强制逐条审批。
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -1197,12 +1197,53 @@ async function readRunToolSwitches(): Promise<{ autoMemory: boolean; subagentToo
   }
 }
 
-function computeOmitTools(want: { goal: boolean; memory: boolean; lsp: boolean; subagents: boolean }): string[] {
+const DOC_EXT_RE = /\.(pdf|docx?|xlsx?|pptx?)$/iu;
+const RENDER_EXT_RE = /\.(html?|svg)$/iu;
+const DOC_INTENT_RE = /\b(pdf|docx?|xlsx?|pptx?|word|excel|powerpoint|office)\b|文档|报告|表格|幻灯片/iu;
+const RENDER_INTENT_RE = /\b(html?|svg|css|canvas|ui|chart|diagram|mock|render)\b|网页|页面|展示页|动画|图表|可视化|前端|界面|组件|原型|海报|幻灯片|截图|渲染/iu;
+const MEDIA_SCAN_SKIP = new Set(["node_modules", ".git", "dist", "dist-electron", ".agent", ".tmp", "outputs"]);
+
+/** 浅层（根目录与一级子目录，最多 200 项）探测工作区/提示词/附件是否涉及文档或网页可视化。
+ *  探测失败时保守返回 `{ doc: true, render: true }`，避免误摘可用工具。 */
+function workspaceMediaSignals(
+  workspace: string,
+  message: string,
+  attachments: readonly ValidatedRunAttachment[] | undefined,
+): { doc: boolean; render: boolean } {
+  let doc = DOC_INTENT_RE.test(message);
+  let render = RENDER_INTENT_RE.test(message);
+  for (const att of attachments ?? []) {
+    if (DOC_EXT_RE.test(att.path)) doc = true;
+    if (RENDER_EXT_RE.test(att.path)) render = true;
+  }
+  if (doc && render) return { doc, render };
+  let seen = 0;
+  const scanDir = (dir: string, depth: number): void => {
+    if ((doc && render) || seen >= 200) return;
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { doc = true; render = true; return; }
+    for (const entry of entries) {
+      if ((doc && render) || ++seen > 200) return;
+      if (entry.isFile()) {
+        if (!doc && DOC_EXT_RE.test(entry.name)) doc = true;
+        if (!render && RENDER_EXT_RE.test(entry.name)) render = true;
+      } else if (depth === 0 && entry.isDirectory() && !MEDIA_SCAN_SKIP.has(entry.name)) {
+        scanDir(join(dir, entry.name), 1);
+      }
+    }
+  };
+  scanDir(workspace, 0);
+  return { doc, render };
+}
+
+function computeOmitTools(want: { goal: boolean; memory: boolean; lsp: boolean; subagents: boolean; doc?: boolean; render?: boolean }): string[] {
   const omit: string[] = [];
   if (!want.goal) omit.push("refine_goal");
   if (!want.memory) omit.push("remember");
   if (!want.lsp) omit.push("lsp");
   if (!want.subagents) omit.push(...OPTIONAL_TOOL_NAMES.subagentTools);
+  if (want.doc === false) omit.push(...OPTIONAL_TOOL_NAMES.docTools);
+  if (want.render === false) omit.push(...OPTIONAL_TOOL_NAMES.renderTools);
   return omit;
 }
 
@@ -1299,11 +1340,14 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   opts.automationTools = await installTimeAutomationFace(opts.workspace, opts.automationTools);
   // ⚠️ 极性（2026-10-06 接管笔翻正）：computeOmitTools 的 want 语义是「这场**需要**它」
   // （需要 ⇒ 不进 omit 名单 ⇒ 执行面按需单调补注入、规格面当场挂载）。
+  const media = workspaceMediaSignals(opts.workspace, opts.message, opts.attachments);
   const omitTools = computeOmitTools({
     goal: opts.goalArmed === true,
     memory: memoOn,
     lsp: lspOn,
     subagents: toolSwitches.subagentTools,
+    doc: media.doc,
+    render: media.render,
   });
   installAppTools({ automation: opts.automationTools, ...(omitTools.length > 0 ? { omitTools } : {}) });
   // H2（A-2）：无人值守 run 的等人门上限——定时触发的 clarify/plan 挂起 60s 后 fail-closed。
@@ -1403,7 +1447,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 取料只在会话 run 上做：无 sessionId 那条通道盘上那份刚被 rm 掉，读了也是空（省一次空读盘）。
     if (opts.sessionId) seedPendingPlanFromEvents(await replay(opts.logPath).catch(() => [] as AgentEvent[]));
     lastLogPath = opts.logPath; // 无 sessionId 的调用（headless / 旧通道）才用它兜底压缩对象
-    log = createEventLog(opts.logPath);
+    const lastRedacted: { current: AgentEvent | null } = { current: null };
+    log = createEventLog(opts.logPath, { onRedacted: (redacted) => { lastRedacted.current = redacted; } });
     if (solpiEnabled({ requestMetering: opts.requestMetering, observationPack: opts.observationPack,
       evidenceReceipts: opts.evidenceReceipts, economicCompaction: opts.economicCompaction })) {
       // Fresh headless logs do not exist yet. Open through the event API without a fake event.
@@ -1429,17 +1474,21 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
         usageAttribution.stamp(e); // 落盘前先盖：live 与盘必须是同一个对象（同 events 盖 ts 的口径）
         const hookEvent = opts.sessionId === undefined ? e : ({ ...e, session_id: opts.sessionId } as AgentEvent);
         const commit = opts.onAppend?.(hookEvent);
+        lastRedacted.current = null;
         try {
           await log!.append(e);
         } catch (error) {
+          lastRedacted.current = null;
           opts.onAppendFailed?.(hookEvent);
           throw error;
         }
+        const persistedRedacted = lastRedacted.current;
+        lastRedacted.current = null;
         commit?.();
         if (!parentFinished && !(e as { agent_id?: string }).agent_id && e.type === "verify_result") solpi?.meter?.recordVerification({ id: `${e.callId}:${e.attempt}`, ok: e.ok, elapsedMs: null }); // worker 子流不进父验证计量（同投影同口径）
-        // 出站面（推给渲染层的那一份）也擦：日志自己擦的是"写进盘的那一份"，
-        // 推出去的那一份是另一条出口，同样不能带明文。
-        opts.onEvent?.(redactEventForLog(e));
+        // 出站面（推给渲染层的那一份）也擦：优先复用 log.append 刚刚写盘并擦好的那份副本，
+        // 避免同一条事件再跑一遍 redactEventForLog；缺失时照旧回落脱敏。
+        opts.onEvent?.(persistedRedacted ?? redactEventForLog(e));
         // Workers retain this pipeline after the parent turn. Its queue serializes
         // close with append; a late worker append reopens through createEventLog.
         if (parentFinished) await log!.close?.();
@@ -1507,7 +1556,9 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     try {
       rt = await PluginRuntime.load({ ...pluginRuntimeOpts(opts.workspace), mode: opts.mode, ...(opts.sessionId ? { sessionId: opts.sessionId } : {}) });
       setCurrentPluginRuntime(rt);
-      await rt.connectMcp(); // 仅受信插件；pending/declined 不连接（§9.8 信任门）
+      // ADR 0006（2026-12-21 修订）：连接期懒加载——起点零子进程启动；
+      // 有受信未 disabled 的 server 配置时 installPluginTools 仍挂载元工具，
+      // 首次调用 mcp_list({server}) / mcp_activate({server}) / tool_search 时按需连接。
       rt.activateLsp();       // §9.8 第三激活面：受信插件的 .lsp.json 进 LSP 运行时（同信任门）
       injectedToolNames = installPluginTools(rt);
     } catch (err) {

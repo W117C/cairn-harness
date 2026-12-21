@@ -15,6 +15,11 @@ export interface AppRailProps {
 
 const icons = { chat: MessageCircle, bots: Bot, plugins: Puzzle, memory: Brain, automation: Clock3 };
 
+/** v1.0.0：Bots 入口下架（功能保留在页面路由里，只是不在全局栏露出）。 */
+export function moreDestinations(mode: DesktopMode): AppDestination[] {
+  return mode === "code" ? ["memory", "automation"] : ["memory"];
+}
+
 export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRailProps) {
   useEffect(() => {
     if (destination === "chat") return;
@@ -28,7 +33,7 @@ export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRai
   if (destination !== "chat") primary.push("chat");
   if (mode === "cairn") primary.push("automation");
   primary.push("plugins");
-  const more: AppDestination[] = mode === "code" ? ["memory", "automation", "bots"] : ["memory", "bots"];
+  const more = moreDestinations(mode);
   function item(page: AppDestination, menu = false) {
     const Icon = icons[page];
     const label = page === "bots" ? "智能体" : page === "automation" && !menu ? "定时任务" : APP_DESTINATION_LABEL[page];

@@ -91,7 +91,7 @@ MCP 的 `tools/list` 会把每把工具的 description + inputSchema 带进模�
 
 - **正面**：未激活 server 不再付 schema 成本；大 server 可以只买需要的几把；权限/hook/事件保持原语义；模型面与执行面仍由同一 active 谓词裁决。
 - **代价**：激活会改变工具面，导致一次可缓存前缀变化（`surface_account.faceChanged` 可见）；整台 server 上限 2 台，超出需 `mcp_release`；按工具模式跨 server 时不占 server 名额，但 20 把总帽仍然会限制。
-- **连接仍是启动期**：目录需要 `tools/list`，所以受信 server 在 run 起点仍连接；本 ADR 只懒加载 schema，不懒连接。连接期懒加载是另一笔（启动时延/鉴权噪音），未在本轮。
+- **连接期也改为懒加载（2026-12-21 修订）**：run 起点不再调用 `connectMcp()`（零 MCP 子进程启动）；有受信且未 `disabled` 的 server 配置时即挂载 `tool_search` / `mcp_list` / `mcp_activate` / `mcp_release`。无参 `mcp_list()` 只读配置清单与已连接摘要，不启动进程；`mcp_list({server})` 与 `mcp_activate({server, ...})` 仅按需连接目标 server（按 key 去重）；`tool_search` 首次调用时并行补连全部尚未连接的受信 server。`connectMcp()` 保留给需要预热的显式调用与既有判据。
 - **面板是快照**：`setPluginSnapshot` 在 run 收尾落一次；运行中的 active 变化要下一次 state 读取或 run 结束才在设置页可见。
 
 ## 判据

@@ -36,7 +36,7 @@ for (const a of argv) {
 const say = (s: string): void => { console.log(s); };
 
 const scanned = await scanSourceFilesAll(ROOT);
-const inScope = scanned.filter((f) => (f.rel.startsWith("src/") || (includeTests && f.rel.startsWith("tests/"))));
+const inScope = scanned.filter((f) => f.rel.startsWith("src/") || f.rel.startsWith("apps/desktop/src/") || (includeTests && f.rel.startsWith("tests/")));
 const known = new Set(inScope.map((f) => f.rel));
 
 let grammarBroken = false;

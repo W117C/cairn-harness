@@ -1,8 +1,8 @@
 // 设置导航的轻量单源：命令面板只需要分区 id/标签，不应因此把设置页正文与工作台一起拉进首屏。
 import { BarChart3, BookOpen, Brain, Bot, Clock, Cpu, FolderInput, GitBranch, Globe, KeyRound, Keyboard, Plug, Puzzle, Shield, SlidersHorizontal, Sparkles, UserRound, Webhook, Wrench } from "lucide-react";
 
-import type { PageId } from "../app-controls";
-export type { PageId } from "../app-controls";
+import type { PageId, SectionId } from "../app-controls";
+export type { PageId, SectionId } from "../app-controls";
 
 /** Page metadata remains the shared source for durable pages and the two page-style settings sections. */
 export const PAGE_ORDER: readonly PageId[] = ["plugins", "automation", "skills", "memory", "worktrees"];
@@ -15,9 +15,6 @@ export const PAGE_META: Record<PageId, { label: string; icon: React.JSX.Element 
   memory: { label: "记忆系统", icon: <Brain size={14} /> },
   worktrees: { label: "工作树", icon: <GitBranch size={14} /> },
 };
-
-import type { SectionId } from "../app-controls";
-export type { SectionId } from "../app-controls";
 
 const PAGE_SECTIONS = SETTINGS_PAGE_ORDER.map((id) => ({ id, label: PAGE_META[id].label, icon: PAGE_META[id].icon }));
 

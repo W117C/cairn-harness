@@ -16,22 +16,33 @@
 //  · 发送钮 title「发送（⏎）」、停止钮 title「停止（⌘.）」；⌘. 在本组件 keydown 通道挂通（统一表在 P3-3）。
 // 文案全出处 STR（本文件零裸中文）；副作用全在 App（send/cancel/setSettings/compact）。
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "../toast";
 import { relInWorkspace } from "../workspace-rel";
 import type { PermissionMode, ProviderInfo, RunAttachmentReference, SuggestNextResult } from "../../../../../src/main/ipc-protocol";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, GitBranch, Monitor, ChevronRight, ListPlus, CornerDownLeft, CircleStop, FileText, Folder, Image as ImageIcon, Plus, Shield, Square, X } from "lucide-react";
-import { classifyDrop } from "../sessions-view";
+import { ArrowUp, GitBranch, Monitor, ListPlus, CornerDownLeft, CircleStop, FileText, Folder, Image as ImageIcon, Plus, Shield, Square, X } from "lucide-react";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter } from "./UsageMeter";
 import { MODE_LABEL, MODE_ICON, ModeDot, PermissionMenu } from "./PermissionMenu";
 import { Popover, usePopoverDismiss, useMenuKeyboard } from "./Popover";
-import { mentionBreadcrumb, parseMentionQuery, replaceMentionToken } from "../mention";
+import { parseMentionQuery, replaceMentionToken } from "../mention";
 import { isCompositionEnter } from "../ime";
 import { useComposerOverlaySlot } from "../composer-overlays";
-import { baseNameOf, fileIconKind, filePathOf, formatSize, showQueueButton } from "./composer-helpers";
+import { baseNameOf, fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
 export { fileIconKind, formatSize, showQueueButton } from "./composer-helpers";
+import {
+  ComposerAttachMenu,
+  ComposerMentionMenu,
+  attachFilesFromInput,
+  attachFromDropEvent,
+  pasteImagesFromClipboard,
+  storedDrafts,
+  stripRenderFields,
+  type AttachmentItem,
+  type MentionHit,
+  type MentionState,
+} from "./ComposerPopovers";
+export { stripRenderFields } from "./ComposerPopovers";
 import { STR } from "../strings";
 import { slashItems, slashMatches, type SlashSkill } from "../slash";
 import { DRAFTS_KEY, HOME_DRAFT_KEY, draftKeyFor, sessionIdOfDraftKey } from "../drafts";
@@ -42,38 +53,6 @@ import type { ComposerLockReason, SendAction } from "../send-queue";
 
 /** @ 模糊搜索的 debounce（P2-4：输入停顿 120ms 才发通道查询）。 */
 const MENTION_DEBOUNCE_MS = 120;
-
-/** 渲染层附件条目：RunAttachmentReference + 展示字段（size 拿不到不显；outside = 项目外挂盾牌）。
- *  发送前经 stripRenderFields 剥回 RunAttachmentReference 形状——主进程协议面不动。 */
-interface AttachmentItem extends RunAttachmentReference {
-  size?: number;
-  outside?: boolean;
-}
-
-/** 发送前剥离渲染字段（判卷锚：onSend 仍收 RunAttachmentReference 形状）。 */
-export function stripRenderFields(list: readonly AttachmentItem[]): RunAttachmentReference[] {
-  return list.map((a) => ({ path: a.path, kind: a.kind, explicit: a.explicit }));
-}
-
-// 草稿持久化（2026-10-18）：localStorage 在渲染层已有先例（侧栏宽度/浏览器白名单）。
-// 只存文本草稿；附件不落盘（路径可能失效，不能让下次启动带着一堆已删除的文件）。
-let storedDraftsCache: Map<string, string> | null = null;
-
-function storedDrafts(): Map<string, string> {
-  if (storedDraftsCache !== null) return storedDraftsCache;
-  storedDraftsCache = new Map();
-  if (typeof window === "undefined") return storedDraftsCache;
-  try {
-    const raw = window.localStorage.getItem(DRAFTS_KEY);
-    const obj: unknown = raw === null ? null : JSON.parse(raw);
-    if (obj !== null && typeof obj === "object") {
-      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-        if (typeof v === "string") storedDraftsCache.set(k, v);
-      }
-    }
-  } catch { /* 坏数据当没有 */ }
-  return storedDraftsCache;
-}
 
 /** 附件 chip 的图标位（2026-10-18）：图片附件走主进程取 40px 缩略图（data URL）；
  *  失败/非图片退回原图标——缩略图是识别加速，不是必需面，静默降级。 */
@@ -430,14 +409,7 @@ export function Composer(props: {
   };
   // @引用（P2-4）：触发段 → debounce 120ms → workspaceSearch 扁平模糊搜索；目录 = 定范围再搜；
   // 选中文件 = 清 @段 落附件 chip。逐层下钻的旧语义（mentionTarget 族）随改薄下架。
-  const [mention, setMention] = useState<{
-    start: number;
-    query: string;
-    hits: { path: string; kind: "file" | "directory" }[] | null;
-    note?: string;
-    truncated?: boolean;
-    active: number;
-  } | null>(null);
+  const [mention, setMention] = useState<MentionState | null>(null);
   const mentionTimer = useRef<number | null>(null);
   const mentionSeq = useRef(0);
   // 浮层的外部收口（2026-10-18）：点卡片外面关菜单；Esc 在焦点已移出输入框时也能关。
@@ -513,7 +485,7 @@ export function Composer(props: {
       });
     }, MENTION_DEBOUNCE_MS);
   };
-  const chooseMention = (hit: { path: string; kind: "file" | "directory" }): void => {
+  const chooseMention = (hit: MentionHit): void => {
     if (mention === null) return;
     const caretNow = taRef.current?.selectionStart ?? text.length;
     if (hit.kind === "directory") {
@@ -609,55 +581,11 @@ export function Composer(props: {
     setRecentOpen(false);
     requestAnimationFrame(autoResize);
   };
-  // ⌘V 粘贴素材（P2-3）：File 有 pathForFile（Finder 复制）→ 直落附件；否则（截图 blob）→ saveTempFile。
-  // 失败 fail-visible（提示行）；文本粘贴不劫持（clipboardData.files 为空直接放行）。
   const attachFromFiles = (files: readonly File[]): void => {
-    for (const f of files) {
-      const p = filePathOf(f);
-      if (p !== null) {
-        addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p), ...(Number.isFinite(f.size) ? { size: f.size } : {}) });
-        continue;
-      }
-      void f.arrayBuffer()
-        .then((buf) => window.agent.saveTempFile({ name: f.name !== "" ? f.name : "paste.png", bytes: new Uint8Array(buf) }))
-        .then((r) => {
-          if (r.ok && r.path !== undefined) {
-            addAttachment({ path: r.path, kind: "file", explicit: true, outside: !inWorkspace(r.path), ...(Number.isFinite(f.size) && f.size > 0 ? { size: f.size } : {}) });
-          } else {
-            setSuggestNote(STR.composer.pasteFail.replace("{reason}", r.error ?? STR.composer.pasteEmpty));
-          }
-        })
-        .catch((err: unknown) => {
-          setSuggestNote(STR.composer.pasteFail.replace("{reason}", err instanceof Error ? err.message : String(err)));
-        });
-    }
+    attachFilesFromInput(files, { inWorkspace, addAttachment, onError: setSuggestNote });
   };
-  // ＋菜单「粘贴截图（⌘V）」：读系统剪贴板图像 → 临时文件 → 附件。空/被拒 = 提示，不静默。
   const pasteFromClipboard = (): void => {
-    const clip: Clipboard | undefined = navigator.clipboard;
-    if (clip === undefined || typeof clip.read !== "function") {
-      toast(STR.composer.pasteEmpty);
-      return;
-    }
-    void clip.read().then(async (items) => {
-      const blobs: Blob[] = [];
-      for (const it of items) {
-        const type = it.types.find((t) => t.startsWith("image/"));
-        if (type === undefined) continue;
-        blobs.push(await it.getType(type));
-      }
-      if (blobs.length === 0) { toast(STR.composer.pasteEmpty); return; }
-      for (const blob of blobs) {
-        const name = blob.type === "image/jpeg" ? "paste.jpg" : blob.type === "image/png" ? "paste.png" : "paste.bin";
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        const r = await window.agent.saveTempFile({ name, bytes });
-        if (r.ok && r.path !== undefined) {
-          addAttachment({ path: r.path, kind: "file", explicit: true, outside: !inWorkspace(r.path), ...(blob.size > 0 ? { size: blob.size } : {}) });
-        } else {
-          toast.error(STR.composer.pasteFail.replace("{reason}", r.error ?? STR.composer.pasteEmpty));
-        }
-      }
-    }).catch(() => { toast(STR.composer.pasteEmpty); }); // 无内容 / 拒授权同口径（fail-visible）
+    pasteImagesFromClipboard({ inWorkspace, addAttachment });
   };
   const addToken = (token: "/" | "@") => {
     setMenu("none");
@@ -696,38 +624,7 @@ export function Composer(props: {
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          // P2-4 分流（复用 classifyDrop）：文件按项目内外分桶；
-          // 目录 = 项目内落目录附件、项目外只提示（不自动加为项目，避免误触——加项目走侧栏/窗口投放）。
-          const dtItems = Array.from(e.dataTransfer.items ?? []);
-          const entries: { path: string; isDirectory: boolean; size: number }[] = [];
-          const files = Array.from(e.dataTransfer.files);
-          for (let i = 0; i < files.length; i++) {
-            const f = files[i]!;
-            const p = filePathOf(f);
-            if (p === null) continue;
-            const entry = dtItems[i]?.webkitGetAsEntry?.() ?? null;
-            entries.push({ path: p, isDirectory: entry?.isDirectory === true, size: f.size });
-          }
-          if (entries.length === 0) return;
-          const fileEntries = entries.filter((en) => !en.isDirectory);
-          const { outside } = classifyDrop(
-            fileEntries.map((en) => ({ path: en.path, isDirectory: false })),
-            wsPath !== null ? [wsPath] : [],
-          );
-          // 无项目（范围空）时 classifyDrop 全落 outside——但"项目外"无从谈起，不挂盾牌。
-          const outsideSet = new Set(wsPath === null ? [] : outside);
-          let hinted = false;
-          for (const en of entries) {
-            if (en.isDirectory && !inWorkspace(en.path)) { hinted = true; continue; }
-            addAttachment({
-              path: en.path,
-              kind: en.isDirectory ? "directory" : "file",
-              explicit: true,
-              ...(!en.isDirectory ? { outside: outsideSet.has(en.path) } : {}),
-              ...(Number.isFinite(en.size) && en.size > 0 && !en.isDirectory ? { size: en.size } : {}),
-            });
-          }
-          if (hinted) toast(STR.composer.dropDirHint);
+          attachFromDropEvent(e, { wsPath, inWorkspace, addAttachment });
         }}
       >
         {/* 运行状态条（2026-10-18）：phaseLabel + 本轮步数；仅在跑或已停时占位。
@@ -764,36 +661,13 @@ export function Composer(props: {
             ))}
           </div>
         )}
-        {/* @引用（P2-4）：扁平模糊搜索；相对路径带面包屑灰字；选中文件=落 chip，选中目录=定范围再搜 */}
         {mentionVisible && mention !== null && (
-          <div className="mention-menu pop show" role="listbox" aria-label={STR.composer.mentionAria}>
-            {mention.hits === null && <div className="menu-note">{STR.common.loading}</div>}
-            {mention.hits !== null && mentionList.length === 0 && (
-              <div className="menu-note">{mention.note ?? STR.composer.mentionEmpty}</div>
-            )}
-            {mentionList.map((hit, i) => {
-              const crumb = mentionBreadcrumb(hit.path);
-              return (
-                <button
-                  key={`${hit.kind}:${hit.path}`}
-                  className={"menu-item" + (i === mention.active ? " on" : "")}
-                  role="option"
-                  aria-selected={i === mention.active}
-                  onMouseDown={(e) => { e.preventDefault(); chooseMention(hit); }}
-                  onMouseEnter={() => { setMention((cur) => (cur !== null ? { ...cur, active: i } : cur)); }}
-                >
-                  <span className="mi-ico" aria-hidden="true">{hit.kind === "directory" ? <Folder size={12} /> : <FileText size={12} />}</span>
-                  <span>{crumb.name}{hit.kind === "directory" ? "/" : ""}</span>
-                  <span className="sub">{crumb.dir}</span>
-                </button>
-              );
-            })}
-            {mention.hits !== null && mentionList.length > 0 && mention.note !== undefined && (
-              <div className="menu-note">{mention.note}</div>
-            )}
-            {/* 无结果时不摆「↑↓ 选择 · ⏎ 引用」——没有可选项的按键说明是误导。 */}
-            {mentionList.length > 0 && <div className="menu-note">{STR.composer.mentionNav}</div>}
-          </div>
+          <ComposerMentionMenu
+            mention={mention}
+            list={mentionList}
+            onChoose={chooseMention}
+            onHover={(i) => { setMention((cur) => (cur !== null ? { ...cur, active: i } : cur)); }}
+          />
         )}
         {/* 附件 chips（P2-3）：图标 + 文件名 + 大小（拿不到不显）+ 项目外盾牌；点击=打开/定位；路径只进 tooltip */}
         {(attachments.length > 0 || pickedElements.length > 0) && (
@@ -1013,73 +887,20 @@ export function Composer(props: {
               disabled={disabled}
               onClick={() => setAttachOpen(menu !== "attach")}
             ><Plus size={21} /></button>
-            <Popover open={menu === "attach"} up role="menu" style={{ minWidth: 270 }}>
-              <div className="pop-label">{STR.composer.attachLabel}</div>
-              {props.onPickFiles !== undefined && (
-                <button
-                  className="menu-item"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenu("none");
-                    void props.onPickFiles?.().then((files) => {
-                      if (files === null || files.length === 0) return;
-                      for (const p of files) addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p) });
-                    }, () => undefined);
-                  }}
-                >
-                  <span>{STR.composer.attachUpload}</span><span className="sub">{STR.composer.attachUploadSub}</span>
-                </button>
-              )}
-              <button className="menu-item" role="menuitem" onClick={() => addToken("@")}>{STR.composer.reference}<span className="sub">@</span></button>
-              {text === "" && <button className="menu-item" role="menuitem" onClick={() => addToken("/")}>{STR.composer.skills}<span className="sub">/</span></button>}
-              {props.onPickDirectory !== undefined && (
-                <button
-                  className="menu-item"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenu("none");
-                    void props.onPickDirectory?.().then((dir) => {
-                      if (dir !== null && dir !== "") {
-                        addAttachment({ path: dir, kind: "directory", explicit: true });
-                      }
-                    }, () => undefined);
-                  }}
-                >
-                  <span>{STR.composer.attachFolder}</span><span className="sub">{STR.composer.attachFolderSub}</span>
-                </button>
-              )}
-              <button
-                className="menu-item"
-                role="menuitem"
-                onClick={() => { setMenu("none"); pasteFromClipboard(); }}
-              >
-                <span>{STR.composer.attachPaste}</span><span className="sub">{STR.composer.attachPasteSub}</span>
-              </button>
-              {/* 引用最近文件：本会话已引用历史（空 = disabled + tooltip 说明，不摆空壳）。 */}
-              <button
-                className="menu-item"
-                role="menuitem"
-                disabled={recentRefs.length === 0}
-                title={recentRefs.length === 0 ? STR.composer.attachRecentEmpty : undefined}
-                onClick={() => setRecentOpen((v) => !v)}
-              >
-                <span>{STR.composer.attachRecent}</span>
-                <span className="sub">{String(recentRefs.length)}</span>
-                <span className="ac-chev" aria-hidden="true"><ChevronRight size={11} /></span>
-              </button>
-              {recentOpen && recentRefs.map((p) => (
-                <button
-                  key={p}
-                  className="menu-item ac-recent"
-                  role="menuitem"
-                  title={p}
-                  onClick={() => { addAttachment({ path: p, kind: "file", explicit: true, outside: !inWorkspace(p) }); }}
-                >
-                  <span className="mi-ico" aria-hidden="true">{fileIconKind(p) === "image" ? <ImageIcon size={12} /> : <FileText size={12} />}</span>
-                  <span>{baseNameOf(p)}</span>
-                </button>
-              ))}
-            </Popover>
+            <ComposerAttachMenu
+              open={menu === "attach"}
+              showSkillsEntry={text === ""}
+              recentRefs={recentRefs}
+              recentOpen={recentOpen}
+              onToggleRecent={() => setRecentOpen((v) => !v)}
+              onClose={closeMenu}
+              onAddToken={addToken}
+              {...(props.onPickFiles !== undefined ? { onPickFiles: props.onPickFiles } : {})}
+              {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
+              onPasteClipboard={pasteFromClipboard}
+              inWorkspace={inWorkspace}
+              addAttachment={addAttachment}
+            />
           </div>
           <div className="send-actions">
           {showQueueButton(props.running, canSend) && (

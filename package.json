@@ -1,6 +1,6 @@
 {
   "name": "cairn-harness",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.21.0",
@@ -64,6 +64,7 @@
     "web-fetch-check": "node --import tsx scripts/web-fetch-check.ts",
     "cost-per-progress-check": "node --import tsx scripts/cost-per-progress-check.ts",
     "desktop-boundary-check": "node --import tsx scripts/desktop-boundary-check.ts",
+    "arch-cycle-check": "node --import tsx scripts/arch-cycle-check.ts",
     "desktop-test": "pnpm --filter cairn-desktop test",
     "head-import-check": "node --import tsx scripts/head-import-face.ts",
     "head-cert-check": "node --import tsx scripts/head-cert.ts --tree=.worktrees/gate-head-cert",

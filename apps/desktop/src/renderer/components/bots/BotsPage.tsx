@@ -8,16 +8,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bot as BotIcon, MessageSquare, Users } from "lucide-react";
 import type { BotDefinition, TeamDefinition } from "../../../../../../src/main/ipc-protocol";
+import { errorText } from "../../../../../../src/error-text";
 import { PageFrame } from "../PageFrame";
 import "./bots-page.css";
 
 interface BotTeamList {
   bots: BotDefinition[];
   teams: TeamDefinition[];
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function budgetLabel(usd: number): string {

@@ -231,10 +231,6 @@ function buildEvidenceSummary(
   return { artifacts, verifications, workerAcceptances };
 }
 
-export function evidenceSummaryOf(events: readonly AgentEvent[]) {
-  return buildEvidenceSummary(events, changedFilesOf(events), projectWorkers(events));
-}
-
 /** Inspector 是水平 tablist：方向键循环，Home/End 到首尾，其他键留给原生焦点移动。 */
 export function inspectorTabIndexForKey(key: string, index: number, count: number): number | null {
   if (count <= 0 || index < 0 || index >= count) return null;

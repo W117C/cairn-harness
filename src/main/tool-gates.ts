@@ -518,17 +518,31 @@ function scopedToolActive(
   return true;
 }
 
+function hasMcpCatalog(rt: PluginToolSource): boolean {
+  if (rt.mcpTools.size > 0) return true;
+  return typeof rt.configuredMcpServers === "function" && rt.configuredMcpServers().length > 0;
+}
+
 function mcpCatalogLine(rt: PluginRuntime): string {
   const rows = rt.mcpServerSummaries();
-  if (rows.length === 0) return "当前没有已连接的 MCP server。";
-  const shown = rows.slice(0, 20).map((s) => {
-    const active = s.activeMode === "server"
-      ? "（整台已激活）"
-      : s.activeMode === "tools" ? "（按工具激活 " + String(s.activeToolCount) + " 把）" : "";
-    const oversize = s.toolCount > MCP_ACTIVE_TOOL_LIMIT ? "（大 server：用 tools 子集激活）" : "";
-    return "- " + s.key + " — " + String(s.toolCount) + " 把工具" + active + oversize;
-  });
-  const more = rows.length > 20 ? "\n（还有 " + String(rows.length - 20) + " 台未列出）" : "";
+  const connectedKeys = new Set(rows.map((s) => s.key));
+  const pending = typeof rt.configuredMcpServers === "function"
+    ? rt.configuredMcpServers().filter((s) => !connectedKeys.has(s.key))
+    : [];
+  const total = rows.length + pending.length;
+  if (total === 0) return "当前没有已配置或已连接的 MCP server。";
+  const entries = [
+    ...rows.map((s) => {
+      const active = s.activeMode === "server"
+        ? "（整台已激活）"
+        : s.activeMode === "tools" ? "（按工具激活 " + String(s.activeToolCount) + " 把）" : "";
+      const oversize = s.toolCount > MCP_ACTIVE_TOOL_LIMIT ? "（大 server：用 tools 子集激活）" : "";
+      return "- " + s.key + " — " + String(s.toolCount) + " 把工具" + active + oversize;
+    }),
+    ...pending.map((s) => "- " + s.key + " — 未连接（调用 mcp_list({server}) 或 mcp_activate({server}) 时按需连接）"),
+  ];
+  const shown = entries.slice(0, 20);
+  const more = total > 20 ? "\n（还有 " + String(total - 20) + " 台未列出）" : "";
   return "MCP servers（先 mcp_list <server> 看工具名，再 mcp_activate；大 server 用 tools 只激活子集）：\n" +
     shown.join("\n") + more;
 }
@@ -561,7 +575,9 @@ function mcpListTool(rt: PluginRuntime): Tool {
     name: "mcp_list",
     async run(args) {
       const server = typeof args.server === "string" ? args.server.trim() : "";
-      return { ok: true, output: server === "" ? mcpCatalogLine(rt) : mcpToolLines(rt, server) };
+      if (server === "") return { ok: true, output: mcpCatalogLine(rt) };
+      if (typeof rt.ensureMcpConnected === "function") await rt.ensureMcpConnected(server);
+      return { ok: true, output: mcpToolLines(rt, server) };
     },
   };
 }
@@ -580,6 +596,7 @@ function mcpActivateTool(rt: PluginRuntime): Tool {
         return { ok: false, output: "mcp_activate: tool 与 tools 二选一（只激活一把用 tool，多把用 tools）" };
       }
       const selected = one !== "" ? [one] : many;
+      if (typeof rt.ensureMcpConnected === "function") await rt.ensureMcpConnected(server);
       const r = selected.length > 0
         ? rt.activateMcpTools(server, selected)
         : rt.activateMcpServer(server);
@@ -656,6 +673,7 @@ function toolSearchTool(rt: PluginRuntime): Tool {
       const requested = typeof args.max_results === "number" && Number.isFinite(args.max_results)
         ? Math.trunc(args.max_results)
         : TOOL_SEARCH_DEFAULT_RESULTS;
+      if (typeof rt.ensureMcpConnected === "function") await rt.ensureMcpConnected();
       const outcome = searchToolCatalog(toolSearchCatalog(rt), query, { maxResults: requested });
       return { ok: outcome.ok, output: JSON.stringify(outcome) };
     },
@@ -681,7 +699,7 @@ export function installPluginTools(rt: PluginRuntime): string[] {
     };
     injected.push("skill");
   }
-  if (rt.mcpTools.size > 0) {
+  if (hasMcpCatalog(rt)) {
     table["tool_search"] = toolSearchTool(rt);
     table["mcp_list"] = mcpListTool(rt);
     table["mcp_activate"] = mcpActivateTool(rt);
@@ -712,7 +730,7 @@ export function resolveLivePluginTool(name: string, rt: PluginRuntime): Tool | u
   // 元工具也可能是 run 中途才「长出来」的（起点无插件 → 中途批准后才 connectMcp）：
   // 模型面由 requestFace 现算会列出它们，执行表却是起点快照 ⇒ 不补这一手，
   // 模型会看到 mcp_list/mcp_activate 却吃 unknown tool。与 scoped 工具同一条补表入口。
-  if (rt.mcpTools.size > 0) {
+  if (hasMcpCatalog(rt)) {
     if (name === "tool_search") return toolSearchTool(rt);
     if (name === "mcp_list") return mcpListTool(rt);
     if (name === "mcp_activate") return mcpActivateTool(rt);
@@ -734,6 +752,8 @@ export interface PluginToolSource {
    *  按工具模式的判定优先于整台 server。 */
   isMcpToolActive?: (scoped: string) => boolean;
   isMcpServerActive?: (key: string) => boolean;
+  /** 生产实现用于连接期懒加载：未连接时仍暴露元工具目录。 */
+  configuredMcpServers?: () => readonly unknown[];
 }
 
 /** §9.3 的工具面：一次算出「模型可见规格 + 摘除说明 + 活闸谓词」三件，同源同刻。
@@ -808,7 +828,7 @@ export function pluginToolSpecsFromRuntime(rt: PluginToolSource | null): Session
   // 最小测试桩没有 active 语义时保持旧行为（不塞元工具、全部工具可见），
   // 这样 `session-tools.test.ts` 的显式 SessionPluginTool 输入面不被生产策略污染。
   const lazy = typeof rt.isMcpServerActive === "function" || typeof rt.isMcpToolActive === "function";
-  if (lazy && rt.mcpTools.size > 0) {
+  if (lazy && hasMcpCatalog(rt)) {
     out.push(
       {
         name: "tool_search",

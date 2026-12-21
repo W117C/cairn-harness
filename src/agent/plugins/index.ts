@@ -105,6 +105,12 @@ export {
   type ActivatedSkill, type RoutingListResult, type RemountResult,
 } from "./skills";
 
+export interface McpConfiguredServer {
+  key: string;
+  plugin: string;
+  server: string;
+}
+
 export interface PluginRuntimeOptions {
   builtinPluginsDir?: string;
   userPluginsDir?: string;
@@ -279,6 +285,10 @@ export class PluginRuntime {
   private activeMcpServers = new Set<string>();
   /** 按工具激活的 scoped 名集（大 server 的逃生口）。整台激活的 server 不重复记在这里。 */
   private activeMcpTools = new Set<string>();
+  /** 已完成连接（并写入 mcpTools 目录）的 server key，供连接期懒加载判重。 */
+  private mcpConnectedKeys = new Set<string>();
+  /** 正在连接中的 server promise（按 key 去重，并发触发只连一次）。 */
+  private mcpConnectInflight = new Map<string, Promise<void>>();
   /** 崩溃前这个 server 哪些工具在激活集里：自动重连成功后按原样放回去。
    *  不记这份，重连回来只是一堆"未激活"的工具——连接绿了，模型那边还是少工具。 */
   private mcpActiveBeforeDown = new Map<string, string[]>();
@@ -503,10 +513,12 @@ export class PluginRuntime {
     });
     if (!r.ok) return { ok: false, error: r.error };
     await this.resolveUserConfigs();
-    // 敏感值/端点变化要重连 MCP、重注册 LSP；失败不把写入回滚（值已安全落盘），但要出声。
-    await this.connectMcp().catch((err: unknown) => {
-      console.warn("[plugins] userConfig 更新后 MCP 重连失败:", err instanceof Error ? err.message : String(err));
-    });
+    // 仅在已有已连接 server 时才重连；未连接的等首次 mcp_list(server)/mcp_activate/tool_search 按新配置懒连。
+    if (this.mcpConnectedKeys.size > 0) {
+      await this.connectMcp().catch((err: unknown) => {
+        console.warn("[plugins] userConfig 更新后 MCP 重连失败:", err instanceof Error ? err.message : String(err));
+      });
+    }
     try { this.activateLsp(); } catch (err) {
       console.warn("[plugins] userConfig 更新后 LSP 重注册失败:", err instanceof Error ? err.message : String(err));
     }
@@ -595,6 +607,9 @@ export class PluginRuntime {
         if (info && info.plugin === plugin.name) this.activeMcpTools.delete(scoped);
       }
       for (const [name, info] of this.mcpTools) if (info.plugin === plugin.name) this.mcpTools.delete(name);
+      for (const key of [...this.mcpConnectedKeys]) {
+        if (key.startsWith(plugin.name + "/")) this.mcpConnectedKeys.delete(key);
+      }
       const ids = this.lspServerIds.filter((id) => id.startsWith(plugin.name + ":"));
       unregisterPluginLspServers(this.opts.workspace, ids);
       this.lspServerIds = this.lspServerIds.filter((id) => !ids.includes(id));
@@ -609,39 +624,78 @@ export class PluginRuntime {
     return trusted ? applied?.trust === "trusted" : applied?.trust === "declined";
   }
 
-  /** 激活全部受信插件的 MCP server（未信任/declined 不连接）。 */
-  async connectMcp(): Promise<void> {
-    const eligible: Array<{ p: DiscoveredPlugin; serverName: string; config: DiscoveredPlugin["mcp"][number]["config"] }> = [];
+  private eligibleMcpServers(): Array<{ key: string; p: DiscoveredPlugin; serverName: string; config: DiscoveredPlugin["mcp"][number]["config"] }> {
+    const eligible: Array<{ key: string; p: DiscoveredPlugin; serverName: string; config: DiscoveredPlugin["mcp"][number]["config"] }> = [];
     for (const p of this.manifest.plugins) {
       if (p.trust !== "trusted") continue;
       for (const { serverName, config } of p.mcp) {
         if (this.manifest.plugins.find((current) => current.name === p.name)?.trust !== "trusted") break;
+        const key = mcpServerKey(p.name, serverName);
         if (config.disabled === true) {
           this.clearActiveForServer(p.name, serverName);
+          this.mcpConnectedKeys.delete(key);
           continue;
         }
-        eligible.push({ p, serverName, config });
+        eligible.push({ key, p, serverName, config });
       }
     }
-    if (eligible.length === 0) return;
-    const results = await Promise.all(
-      eligible.map(async ({ p, serverName, config }) => {
-        const res = await this.mcp.connect(p.name, serverName, config, {
-          pluginRoot: p.root,
-          projectDir: this.opts.workspace,
-          // §9.5：远程 server 的 API key 就写在 headers/url 里，不展开这一层等于那类插件连不上。
-          userConfig: this.userConfigValuesFor(p.name),
-          userConfigSensitive: this.userConfigs.get(p.name)?.sensitive ?? [],
-        });
-        return { p, serverName, res };
-      }),
-    );
-    for (const { p, serverName, res } of results) {
-      if (this.manifest.plugins.find((current) => current.name === p.name)?.trust !== "trusted") continue;
+    return eligible;
+  }
+
+  /** 已配置且受信（未 disabled）的 MCP server 清单（零子进程启动，供懒连接目录展示）。 */
+  configuredMcpServers(): McpConfiguredServer[] {
+    return this.eligibleMcpServers()
+      .map(({ key, p, serverName }) => ({ key, plugin: p.name, server: serverName }))
+      .sort((a, b) => a.key.localeCompare(b.key));
+  }
+
+  private async connectOneMcp(
+    entry: { key: string; p: DiscoveredPlugin; serverName: string; config: DiscoveredPlugin["mcp"][number]["config"] },
+    force = false,
+  ): Promise<void> {
+    if (!force && this.mcpConnectedKeys.has(entry.key)) return;
+    const inflight = this.mcpConnectInflight.get(entry.key);
+    if (!force && inflight) {
+      await inflight;
+      return;
+    }
+    const task = (async () => {
+      const res = await this.mcp.connect(entry.p.name, entry.serverName, entry.config, {
+        pluginRoot: entry.p.root,
+        projectDir: this.opts.workspace,
+        // §9.5：远程 server 的 API key 就写在 headers/url 里，不展开这一层等于那类插件连不上。
+        userConfig: this.userConfigValuesFor(entry.p.name),
+        userConfigSensitive: this.userConfigs.get(entry.p.name)?.sensitive ?? [],
+      });
+      if (this.manifest.plugins.find((current) => current.name === entry.p.name)?.trust !== "trusted") return;
       for (const t of res.tools) {
-        this.mcpTools.set(t.scopedName, { ...t, plugin: p.name, server: serverName });
+        this.mcpTools.set(t.scopedName, { ...t, plugin: entry.p.name, server: entry.serverName });
       }
+      this.mcpConnectedKeys.add(entry.key);
+    })();
+    this.mcpConnectInflight.set(entry.key, task);
+    try {
+      await task;
+    } finally {
+      if (this.mcpConnectInflight.get(entry.key) === task) this.mcpConnectInflight.delete(entry.key);
     }
+  }
+
+  /** 连接期懒加载：传入 server key 时只连目标 server；省略时并行补连全部尚未连接的受信 server。 */
+  async ensureMcpConnected(targetKey?: string): Promise<void> {
+    const eligible = this.eligibleMcpServers();
+    const targets = targetKey === undefined
+      ? eligible.filter((e) => !this.mcpConnectedKeys.has(e.key))
+      : eligible.filter((e) => e.key === targetKey);
+    if (targets.length === 0) return;
+    await Promise.all(targets.map((e) => this.connectOneMcp(e, false)));
+  }
+
+  /** 激活全部受信插件的 MCP server（未信任/declined 不连接）。 */
+  async connectMcp(): Promise<void> {
+    const eligible = this.eligibleMcpServers();
+    if (eligible.length === 0) return;
+    await Promise.all(eligible.map((e) => this.connectOneMcp(e, true)));
   }
 
   /** MCP 服务器目录（只读：server 名 + 工具数 + 激活模式；不含 schema）。 */

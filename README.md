@@ -10,7 +10,14 @@
 Cairn 是一个面向本地项目的 AI 编码助手：CLI 和 macOS 桌面应用共用同一套事件溯源内核。
 它在你的工作区里读代码、改代码、跑测试，并把每一次工具调用、权限判定和验证结果写进可重放的 JSONL。
 
-> **当前阶段：开发者预览（Developer Preview）。** 产品主交付面是 macOS 桌面应用（`apps/desktop/`）；CLI 保留为技术底座与高级入口。桌面当前需要从源码构建或使用本机 ad-hoc 预览包，签名安装包与英文界面仍在路线中。许可证见 [`LICENSING.md`](LICENSING.md)。
+> **产品主交付面是 macOS 桌面应用（`apps/desktop/`）；CLI 保留为技术底座与高级入口。** 当前版本 1.0.0：中文界面，默认使用 DeepSeek（`deepseek-flash`），下载 DMG 即可使用，无需安装 Node 或 pnpm。安装包为本地 ad-hoc 封装、未经 Apple 公证，首次打开步骤见 [`docs/macos-trial.md`](docs/macos-trial.md)。许可证见 [`LICENSING.md`](LICENSING.md)。
+
+## 隐私与数据
+
+- 桌面应用不需要账号，也不做遥测：Cairn 不收集、不上传使用数据。
+- 代码、会话记录与设置都保存在这台 Mac 上；对话内容只会发送给你自己配置的模型服务。
+- 桌面端的 API Key 保存在系统的加密安全存储（钥匙串）里，不写入明文文件；CLI 走环境变量。
+- 你的代码与密钥属于你；本仓库不附带任何发行方密钥。
 
 ## 快速开始
 
@@ -23,11 +30,11 @@ cd cairn-harness
 ./bin/cairn.mjs --doctor
 ```
 
-真实任务：
+真实任务（CLI 示例）：
 
 ```sh
-export OPENAI_API_KEY=<你的 key>
-./bin/cairn.mjs "把 tests 里失败的那个用例修好"
+export DEEPSEEK_API_KEY=<你的 key>
+./bin/cairn.mjs --provider deepseek "把 tests 里失败的那个用例修好"
 ```
 
 ## 这是什么
@@ -35,13 +42,18 @@ export OPENAI_API_KEY=<你的 key>
 - **事件溯源**：每轮一份 JSONL，事件 id 就是 1-based 行号；`replay()` 原样返回事件，控制记录由投影解释。
 - **可分叉**：会话分叉是 `{parent, boundary}` 指针，不复制父会话事件。
 - **fail-closed**：审批没人应答时当场拒绝，不伪装成工具失败；默认档写操作逐次审批。
-- **本地优先**：状态、会话、记忆与插件都在本机；凭据只走环境变量，不落文件。
+- **本地优先**：状态、会话、记忆与插件都在本机；桌面端的 API Key 存在系统安全存储里，CLI 用环境变量。
 - **可审计**：工具调用、权限判定、验证结果都留痕；`--replay` 能回放一条会话的决策链。
 
 ## 桌面应用（macOS）
 
-桌面壳在 `apps/desktop/`（Electron + React + Vite），与 CLI 共用 `src/main/` 服务。
-当前构建是 ad-hoc 签名、未公证的开发者预览。
+**普通用户（直接使用）**：从 [GitHub Releases](https://github.com/W117C/cairn-harness/releases) 下载 `Cairn.dmg`（Apple Silicon，macOS 13 或更高），打开后把 `Cairn.app` 拖进「应用程序」。运行应用不需要安装 Node、pnpm 或任何开发环境——便携运行时与终端助手已随包附带。首次打开向导会让你粘贴 DeepSeek API Key 并测试连接，然后选择默认权限档。
+
+桌面端默认使用 DeepSeek 的 `deepseek-flash`（可在模型选择里切到 `deepseek-v4-pro`）；其他内置 provider（GLM / OpenAI / Anthropic / Gemini）可在「设置 → 当前通道与密钥」里配置。没有账号体系，不需要登录。
+
+安装包未经 Apple 公证，首次打开被系统拦截时按 [`docs/macos-trial.md`](docs/macos-trial.md) 操作（「仍要打开」或 `xattr -dr com.apple.quarantine /Applications/Cairn.app`）。
+
+**桌面壳源码**在 `apps/desktop/`（Electron + React + Vite），与 CLI 共用 `src/main/` 服务。从源码构建需要 Node 与 pnpm（见上方快速开始）；构建产物是 ad-hoc 签名、未公证的安装包。
 
 ![Cairn 首页：项目选择、任务输入与工作区](assets/readme/cairn-home.png)
 
@@ -56,19 +68,19 @@ node apps/desktop/scripts/package.mjs --out apps/desktop/release-$(date +%Y%m%d)
 
 产物含 `Cairn.app`、`Cairn.dmg`（`hdiutil` 不可用时回退 `Cairn-macOS.zip`）、`release.json`、
 `SHA256SUMS` 与 `build-info.json`（版本、lock 哈希、`packagedSmoke: passed`、签名方式、构建时间）。
-DMG 内是 `Cairn.app` + `Applications` 快捷方式与安装说明。默认仍为 `ad-hoc` 封装；
+DMG 内是 `Cairn.app` + `Applications` 快捷方式与安装说明。默认仍为 `ad-hoc` 封装（未公证）；
 维护者可设置 `CAIRN_SIGN_IDENTITY` 走 Developer ID 签名，并设置 `CAIRN_NOTARY_KEYCHAIN_PROFILE`
-或 `CAIRN_APPLE_ID` 触发公证与 stapler（未设置时保持未公证的开发者预览）。
+或 `CAIRN_APPLE_ID` 触发公证与 stapler（未设置时保持未公证）。
 首次打开说明见 [`docs/macos-trial.md`](docs/macos-trial.md)，打包细节见 [`docs/desktop-preview.md`](docs/desktop-preview.md)。
 
 发布更新清单：
 
 ```sh
 node --import tsx scripts/update-manifest.ts \
-  --version 0.2.0 \
+  --version 1.0.0 \
   --url https://example.com/Cairn.dmg \
   --sha256 <64位小写十六进制归档哈希> \
-  --notes "桌面端 0.2.0" \
+  --notes "桌面端 1.0.0" \
   --out update.json
 ```
 
@@ -85,11 +97,11 @@ node --import tsx scripts/update-manifest.ts \
 
 | provider | 环境变量 |
 |---|---|
+| `deepseek`（默认） | `DEEPSEEK_API_KEY` |
 | `glm` | `CAIRN_API_KEY` |
 | `openai` | `OPENAI_API_KEY` |
 | `anthropic` | `ANTHROPIC_API_KEY` |
 | `gemini` | `GEMINI_API_KEY` |
-| `deepseek` | `DEEPSEEK_API_KEY` |
 
 OpenAI 兼容网关可直接用 `OPENAI_BASE_URL` + `OPENAI_API_KEY`；表外模型用 `--model` 显式点名。
 缺 key 会明确报错退出，不会静默换一家。
@@ -199,6 +211,6 @@ Cairn 采用 **open-core** 模式：
 
 - 本仓库代码以 **AGPL-3.0-only** 发布，全文见 [`LICENSE`](LICENSE)；
 - Cairn 名称、Logo 与品牌视觉保留；商业版/云端/企业模块不在本仓库；
-- 需要闭源集成、OEM 或 SaaS 托管可联系维护者获取商业授权。
+- 需要闭源集成、OEM 或 SaaS 托管可通过仓库的 GitHub Issues 联系维护者获取商业授权。
 
 详见 [`LICENSING.md`](LICENSING.md)。

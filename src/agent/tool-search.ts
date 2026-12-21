@@ -3,7 +3,7 @@
  *  目录只描述「有什么、怎么调」；它不携带权限判定，也不激活任何东西。
  *  激活仍走各工具自己的门（MCP 的 `mcp_activate` + `gatedMcpTool`）。 */
 
-import { isRecord } from "../is-record";
+import { capJsonSchema, SCHEMA_DESCRIPTION_CHAR_LIMIT } from "./schema-cap";
 
 export interface ToolCatalogEntry {
   /** 可执行名（静态工具名 / MCP scoped 名）。 */
@@ -54,7 +54,7 @@ export const TOOL_SEARCH_SCAN_LIMIT = 512;
 /** 查找结果里的工具说明有界。 */
 export const TOOL_SEARCH_DESCRIPTION_CHAR_LIMIT = 300;
 /** schema 只缩略说明字符串；执行面保留完整原对象，结构与约束不改。 */
-export const TOOL_SEARCH_SCHEMA_DESCRIPTION_CHAR_LIMIT = 600;
+export const TOOL_SEARCH_SCHEMA_DESCRIPTION_CHAR_LIMIT = SCHEMA_DESCRIPTION_CHAR_LIMIT;
 
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
@@ -90,106 +90,11 @@ function capResultDescription(text: string): string {
     + String(TOOL_SEARCH_DESCRIPTION_CHAR_LIMIT) + " 上限]";
 }
 
-function capSchemaDescription(text: string): string {
-  if (text.length <= TOOL_SEARCH_SCHEMA_DESCRIPTION_CHAR_LIMIT) return text;
-  const lineEnd = text.lastIndexOf("\n", TOOL_SEARCH_SCHEMA_DESCRIPTION_CHAR_LIMIT);
-  const cut = lineEnd > Math.floor(TOOL_SEARCH_SCHEMA_DESCRIPTION_CHAR_LIMIT * 0.5)
-    ? lineEnd
-    : TOOL_SEARCH_SCHEMA_DESCRIPTION_CHAR_LIMIT;
-  return text.slice(0, cut) + " …[参数说明截断]";
-}
-
-const SCHEMA_MAP_KEYS = new Set([
-  "properties",
-  "patternProperties",
-  "$defs",
-  "definitions",
-  "dependentSchemas",
-]);
-const SCHEMA_VALUE_KEYS = new Set([
-  "additionalProperties",
-  "additionalItems",
-  "unevaluatedProperties",
-  "unevaluatedItems",
-  "propertyNames",
-  "contains",
-  "contentSchema",
-  "items",
-  "not",
-  "if",
-  "then",
-  "else",
-]);
-const SCHEMA_ARRAY_KEYS = new Set(["prefixItems", "allOf", "anyOf", "oneOf"]);
-
-/** 只遍历 JSON Schema 中承载子 schema 的关键字；const/default/enum 等约束值原样保留。 */
-function capSearchSchemaNode(value: unknown, tally: { clamped: number }): unknown {
-  if (Array.isArray(value)) {
-    let changed = false;
-    const out = value.map((item) => {
-      const next = capSearchSchemaNode(item, tally);
-      if (next !== item) changed = true;
-      return next;
-    });
-    return changed ? out : value;
-  }
-  if (!isRecord(value)) return value;
-
-  let out = value;
-  let changed = false;
-  const capOwn = (key: string, next: unknown): void => {
-    if (next === value[key]) return;
-    if (!changed) {
-      out = { ...value };
-      changed = true;
-    }
-    out[key] = next;
-  };
-
-  if (typeof value.description === "string") {
-    const description = capSchemaDescription(value.description);
-    if (description !== value.description) {
-      tally.clamped++;
-      capOwn("description", description);
-    }
-  }
-
-  for (const [key, child] of Object.entries(value)) {
-    if (SCHEMA_MAP_KEYS.has(key) && isRecord(child)) {
-      let mapOut = child;
-      let mapChanged = false;
-      for (const [name, schema] of Object.entries(child)) {
-        const next = capSearchSchemaNode(schema, tally);
-        if (next === schema) continue;
-        if (!mapChanged) {
-          mapOut = { ...child };
-          mapChanged = true;
-        }
-        mapOut[name] = next;
-      }
-      if (mapChanged) capOwn(key, mapOut);
-      continue;
-    }
-    if (SCHEMA_VALUE_KEYS.has(key)) {
-      capOwn(key, capSearchSchemaNode(child, tally));
-      continue;
-    }
-    if (SCHEMA_ARRAY_KEYS.has(key) && Array.isArray(child)) {
-      capOwn(key, capSearchSchemaNode(child, tally));
-    }
-  }
-  return out;
-}
-
 function capSearchInputSchema(schema: Record<string, unknown>): {
   schema: Record<string, unknown>;
   clamped: number;
 } {
-  const tally = { clamped: 0 };
-  return {
-    schema: capSearchSchemaNode(schema, tally) as Record<string, unknown>,
-    clamped: tally.clamped,
-  };
+  return capJsonSchema(schema, { descriptionLimit: TOOL_SEARCH_SCHEMA_DESCRIPTION_CHAR_LIMIT });
 }
 
 interface ScoredEntry {

@@ -49,10 +49,11 @@ export function providerNeedsKey(kind: string): boolean {
   return kind !== "demo";
 }
 
-/** key 表单的缺省 provider：选项集里第一个需要 key 的。
+/** key 表单的缺省 provider：优先 DeepSeek（v1.0.0 主通道），否则选项集里第一个需要 key 的。
  *  修复实测缺陷：初值曾写死 "deepseek"，而选项集里根本没有它（干净注册表下后端白名单直接拒收）
  *  ——用户不主动重选就第一次保存必失败。缺省值必须从同一张选项集里推导。 */
 export function defaultKeyProvider(kinds: readonly string[] = PANEL_PROVIDER_KINDS): string {
+  if (kinds.includes("deepseek") && providerNeedsKey("deepseek")) return "deepseek";
   return kinds.find((k) => providerNeedsKey(k)) ?? kinds[0] ?? "";
 }
 

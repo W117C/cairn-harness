@@ -56,7 +56,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const [changesFocus, setChangesFocus] = useState<ChangesFocus | null>(null);
   const changesFocusSeq = useRef(0);
   const {
-    activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, destination, pageFilter,
+    activeWorkspace, projects, pickerValue, providerInfo, settingsOpen, onboarded, finishOnboarding, destination, pageFilter,
     openDestination, setPageFilter, activeId, barRenaming, setBarRenaming, sessions, renameSessionById,
     sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns,
     outlineOpen, setOutlineOpen, paneTabs, fileCount, pluginSidebarOpen, togglePluginSidebar,
@@ -649,6 +649,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         logTarget={logTarget}
         setLogTarget={setLogTarget}
         settingsOpen={settingsOpen}
+        onboarded={onboarded}
+        finishOnboarding={finishOnboarding}
         settingsSection={settingsSection}
         refreshProviderInfo={refreshProviderInfo}
         refreshProviderKeys={refreshProviderKeys}

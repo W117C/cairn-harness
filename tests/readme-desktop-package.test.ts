@@ -18,7 +18,7 @@ describe("README 桌面打包说明", () => {
     expect(readme).toContain("Cairn-macOS.zip");
     expect(readme).toContain("Applications");
     expect(readme).toContain("scripts/update-manifest.ts");
-    expect(readme).toContain("--version 0.2.0");
+    expect(readme).toContain("--version 1.0.0");
   });
 
   it("打包脚本仍坚持「冒烟不过不产出」；release-* 被忽略", () => {

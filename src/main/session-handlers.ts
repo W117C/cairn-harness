@@ -1,11 +1,10 @@
 import { existsSync } from "node:fs";
 import { rm, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { createEventLog, replay, type AgentEvent, type EventRef } from "../events";
+import { createEventLog, isEventRef, readSessionView, replay, type AgentEvent, type EventRef } from "../events";
 import { scanStreamEvent } from "../agent/worker-projection";
 import { forkSessionName } from "../agent/fork-cli";
 import { applyTurnRevert, planTurnRevert, planTurnRevertView, type FileRevertResult } from "../agent/file-revert";
-import { isEventRef, readSessionView } from "../events";
 import { getLastWorkspace } from "./runner-workspace";
 import { readChangeDiff, restoreSnapshot } from "./change-diff";
 import { listDir, readTextFile } from "./workspace-fs";

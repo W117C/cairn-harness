@@ -7,6 +7,7 @@ import type { AppDestination, SectionId } from "../app-controls";
 import type { PaletteAction } from "../components/CommandPalette";
 import { ModalSurface } from "../components/ModalSurface";
 import { NewProjectDialog } from "../components/NewProjectDialog";
+import { Onboarding } from "../components/Onboarding";
 import { MODE_LABEL } from "../components/PermissionMenu";
 import { SessionLogDialog } from "../components/SessionLogDialog";
 import type { PaneKind } from "../components/panes";
@@ -69,6 +70,8 @@ export interface WorkbenchModalsProps {
   logTarget: string | null;
   setLogTarget: Dispatch<SetStateAction<string | null>>;
   settingsOpen: boolean;
+  onboarded: boolean | null;
+  finishOnboarding: (mode: PermissionMode) => Promise<void>;
   settingsSection: SectionId | undefined;
   refreshProviderInfo: () => Promise<void>;
   refreshProviderKeys: () => Promise<void>;
@@ -133,6 +136,8 @@ export function WorkbenchModals(props: WorkbenchModalsProps): React.JSX.Element 
     logTarget,
     setLogTarget,
     settingsOpen,
+    onboarded,
+    finishOnboarding,
     settingsSection,
     refreshProviderInfo,
     refreshProviderKeys,
@@ -286,6 +291,7 @@ export function WorkbenchModals(props: WorkbenchModalsProps): React.JSX.Element 
           onCreate={handleCreateFromDialog}
         />
       )}
+      {onboarded === false && <Onboarding onComplete={finishOnboarding} />}
     </>
   );
 }

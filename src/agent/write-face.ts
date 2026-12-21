@@ -15,7 +15,7 @@
 // `tests/write-face.test.ts` 的覆盖性棘轮抓（两个方向都断）。
 import { isShellFamily } from "../permissions/risk";
 import { isWriteCall } from "../permissions/autonomy";
-import { isReadOnlyShellCommand } from "./worker-shell-tools";
+import { isReadOnlyShellCommand } from "./readonly-shell";
 
 /** 权限门算写向、但**不改本工作区盘**的名字：派生 worker 写的是它自己那块 worktree
  *  （改动经合并控制塔另路落地）。为它补一拍验证 = 白付一遍目标仓的全量测试。 */

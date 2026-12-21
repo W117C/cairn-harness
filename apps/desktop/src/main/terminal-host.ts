@@ -1,4 +1,4 @@
-// terminal 窗格的主进程宿主：macOS 用 Python 标准库分配 PTY，起登录 shell。
+// terminal 窗格的主进程宿主：macOS 用随包的原生 cairn-pty（打包态）或 Python 标准库桥（开发态）分配 PTY，起登录 shell。
 // 为什么不是 node-pty：它需要按 Electron ABI 编译 native 模块（构建链风险高）。
 // 为什么不是 script(1)：BSD script 要求自身 stdin 是 tty（`tcgetattr: Operation not supported
 // on socket`——实测），我们的 stdin 是管道 ⇒ 它起不来。pty.spawn 从管道 IO 转发亦工作（实测：
@@ -8,9 +8,23 @@
 // 非 darwin 明确拒绝（fail-visible——pty.spawn 的转发语义按 POSIX 成立，Windows 无此路径）。
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { Writable } from "node:stream";
 import { PTY_BRIDGE } from "./pty-bridge";
+
+/** 打包态优先用随包的 cairn-pty 原生助手（不依赖系统 python3）；开发/测试回退 python3 桥。 */
+export function ptyCommand(env: NodeJS.ProcessEnv = process.env): { command: string; args: string[] } {
+  const override = env.CAIRN_PTY_HELPER ?? process.env.CAIRN_PTY_HELPER;
+  if (override !== undefined && override !== "") return { command: override, args: [] };
+  const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resources !== undefined && resources !== "") {
+    const bundled = join(resources, "runtime", "bin", "cairn-pty");
+    if (existsSync(bundled)) return { command: bundled, args: [] };
+  }
+  return { command: "python3", args: ["-c", PTY_BRIDGE] };
+}
 
 export type TerminalPush =
   | { kind: "data"; id: string; data: string }
@@ -60,7 +74,8 @@ export class TerminalHost {
     }
     let proc: ChildProcessWithoutNullStreams;
     try {
-      proc = spawn("python3", ["-c", PTY_BRIDGE], {
+      const pty = ptyCommand(env);
+      proc = spawn(pty.command, pty.args, {
         ...(cwd !== null ? { cwd } : {}),
         env: { ...env, TERM: "xterm-256color" },
         stdio: ["pipe", "pipe", "pipe", "pipe"],

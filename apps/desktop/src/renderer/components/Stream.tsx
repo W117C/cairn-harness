@@ -13,11 +13,12 @@
 // 全部逐字保留（本文件换形态与图标，不动锚）。
 // 图标 = lucide-react（ADR 0003）。
 import { AlertTriangle, BrainCircuit, Check, ChevronRight, ChevronUp, CircleDashed, Copy, Eye, FileCode2, FileText, Folder, GitBranch, Globe, History, Image as ImageIcon, Loader2, SquareTerminal, Undo2, Pin, RotateCw, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Fragment,memo,useCallback,useEffect,useId,useRef,useState } from "react";
+import { Fragment,memo,useCallback,useEffect,useId,useMemo,useRef,useState } from "react";
 import type { ChangeDiffPayload } from "../../../../../src/main/change-diff";
 import { eventRefKey, type EventRef } from "../../../../../src/events/session-ref";
 import { anchorKeyOf, type AnchoredEvent } from "../state/session-identity";
 import { TOOL_VERBS, toolVerb } from "../derived/tool-verbs";
+import { formatToolArgs } from "../derived/stream";
 import { toolFailureReasonOf, toolFailureSummary } from "../derived/tool-failure";
 import { finalAnswerIndex, summarizeProcess } from "../derived/process-fold";
 import { ProcessFold } from "./ProcessFold";
@@ -125,9 +126,18 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
     done: "工具未提供返回内容。",
     unknown: "未记录工具结果，状态未知。",
   }[state];
+  const rawArgs = r.rawArgs;
+  const literalArgs = rawArgs === undefined ? r.args : undefined;
+  const hasArgs = rawArgs !== undefined || r.args !== undefined;
+  const formattedArgs = useMemo(
+    () => (!open ? undefined : rawArgs !== undefined ? formatToolArgs(rawArgs) : literalArgs),
+    [open, rawArgs, literalArgs],
+  );
   // 写文件类行的行内 diff（P3-1 Step 2）：展开 + 成功收口后才懒加载（changeDiff 既有通道）；
   // 失败原文上屏（fail-visible），通道无应答如实说。
-  const diffPath = writeDiffPathOf(r.tool, r.args, r.path);
+  const diffPath = open
+    ? writeDiffPathOf(r.tool, r.path !== undefined && r.path !== "" ? undefined : formattedArgs, r.path)
+    : null;
   const [diff, setDiff] = useState<{ loading: boolean; payload: ChangeDiffPayload | null }>({ loading: false, payload: null });
   useEffect(() => {
     if (!open || r.ok !== true || diffPath === null) return;
@@ -170,14 +180,14 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
             </div>
           )}
           {/* 展开区（brief §二.4）：原始参数 JSON 默认折叠，点击才见；老事件（无 args）回落摘要。 */}
-          {r.args !== undefined ? (
+          {hasArgs && formattedArgs !== undefined ? (
             <div className="kv">
               <div className="tool-payload-head">
                 <span className="k">原始参数（JSON）</span>
-                {props.onCopyText !== undefined && <button className="process-copy" aria-label={r.args.endsWith("…") ? "复制已显示参数" : "复制原始参数"} title="复制当前显示的参数" onClick={() => props.onCopyText?.(r.args!)}><Copy size={12} /> 复制</button>}
+                {props.onCopyText !== undefined && <button className="process-copy" aria-label={formattedArgs.endsWith("…") ? "复制已显示参数" : "复制原始参数"} title="复制当前显示的参数" onClick={() => props.onCopyText?.(formattedArgs)}><Copy size={12} /> 复制</button>}
               </div>
-              <pre>{r.args}</pre>
-              {r.args.endsWith("…") && <span className="tool-output-note">参数过长，当前为截断视图；完整参数可在事件日志中查看。</span>}
+              <pre>{formattedArgs}</pre>
+              {formattedArgs.endsWith("…") && <span className="tool-output-note">参数过长，当前为截断视图；完整参数可在事件日志中查看。</span>}
             </div>
           ) : (
             <div className="kv">

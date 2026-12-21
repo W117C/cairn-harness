@@ -1,8 +1,7 @@
-import type { PermissionMode } from "../../../../../src/main/ipc-protocol";
 import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
 // useRunQueue: extracted without changing event or callback behavior.
 import { useCallback,useMemo,useRef } from "react";
-import type { AgentEvent,AskPayload,RunAttachmentReference,RunResponse } from "../../../../../src/main/ipc-protocol";
+import type { AgentEvent,AskPayload,PermissionMode,RunAttachmentReference,RunResponse } from "../../../../../src/main/ipc-protocol";
 import { parseGoalCommand,type GoalCommand } from "../goal-command";
 import { userTextOfRound } from "../projections";
 import { continueAfterRun,drainQueue,isSessionEndDistillAsk,shouldHealStaleRun,steerAccepted,steerRouteOf,type SendAction,type QueuedSend } from "../send-queue";

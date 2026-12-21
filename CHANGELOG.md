@@ -10,7 +10,22 @@
 
 ---
 
-## [未发布]
+## [1.0.0] - 2026-12-21
+
+首个面向客户的桌面版本。产品主交付面是 macOS 桌面应用（中文界面）；CLI 保留为技术底座与高级入口。
+
+### 新增
+
+- **首次运行向导**：三步完成欢迎（说明数据只保存在本机）、填入 DeepSeek API key 并测试连接、选择默认权限档（默认「可改文件、命令先问」）。
+- **DeepSeek 默认**：默认 provider 为 DeepSeek、默认模型 `deepseek-flash`；`deepseek-v4-pro` 可在设置中选择；演示 provider 不再出现在客户界面。
+- **下载 DMG 即用**：安装包自带便携 Node、pnpm 与原生 PTY 助手，终端与项目命令不依赖本机 Node/pnpm/python3；缺少 git 时给出中文提示。
+- **界面收敛**：导航保留对话/插件/记忆/自动化；隐藏 Bots 入口；应用图标随包分发。
+
+### 变更
+
+- 版本号升至 1.0.0，移除「开发者预览」措辞。
+- 默认 ad-hoc 签名、未公证；首次打开步骤见 `docs/macos-trial.md`。
+- 不收集遥测、不需要账号；反馈通过 GitHub Issue 与复制诊断信息。
 
 ### 新增
 
@@ -207,7 +222,7 @@
   对完全相同的路径去重；`read_doc` 新增 `sheet`/`offset`/`limit`/`column` 分页续读、多工作表与
   `[read_doc:status]` 状态行，xlsx 公式原文与缓存状态可见，超限时明确报错而非静默丢列截字；
   `tool_search` 扫描完整目录、完整名精确匹配优先并裁剪查找副本（激活后的执行 schema 保持完整）。
-- **打包与更新**：macOS 打包默认保持 ad-hoc 未公证预览，可通过 `CAIRN_SIGN_IDENTITY` 与
+- **打包与更新**：macOS 打包默认保持 ad-hoc、未公证，可通过 `CAIRN_SIGN_IDENTITY` 与
   `CAIRN_NOTARY_KEYCHAIN_PROFILE`/`CAIRN_APPLE_ID` 启用 Developer ID 签名与公证钩子（仅配置
   公证凭据而未配置签名身份会直接失败；Apple ID 方式需同时设置 `CAIRN_APPLE_PASSWORD` 与
   `CAIRN_APPLE_TEAM_ID`；`release.json` 与 `build-info.json` 按实际签名/公证状态记录）；
@@ -348,5 +363,6 @@
   链接区：Keep a Changelog 的惯例。增版本时同步加一行 [x.y.z] 链接。
   首版没有 compare 基准（仓库创建时的提交即 0.1.0 的落点）。
 -->
-[未发布]: https://github.com/W117C/cairn-harness/compare/v0.1.0...HEAD
+[未发布]: https://github.com/W117C/cairn-harness/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/W117C/cairn-harness/releases/tag/v1.0.0
 [0.1.0]: https://github.com/W117C/cairn-harness/releases/tag/v0.1.0

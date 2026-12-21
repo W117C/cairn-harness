@@ -25,7 +25,7 @@ import type { SessionQueueEntry } from "./sessions";
 import type { LspStatus } from "../tools/lsp";
 import type { ThinkingEffort } from "../providers/capabilities";
 import type { ProviderInfo } from "./provider-runtime";
-import type { CapabilityReadout } from "./doctor";
+import type { CapabilityReadout, DoctorReport } from "./doctor";
 import type { McpServerConfig } from "../agent/plugins/types";
 // v9：建议单发的结果形状事实源在 suggest-next（分类 + hint 的构造与失败面同源）；这里只转发类型。
 import type { SuggestNextResult } from "./suggest-next";
@@ -76,7 +76,6 @@ import type { PreviewSnapshot } from "./project-preview";
 import type { ProjectDiagnosis } from "./project-templates";
 // v25：Evolve 只读报告（经验/实验/候选/预算/冻结）；main 现读工作区 .agent/evolve。
 // v44：Evolve 冻结开关（人工治理写/删 STOP；报告仍是只读快照）。
-import type { DoctorReport } from "./doctor";
 import type { EvolveReport } from "./evolve/report";
 export type {
   EvolveModuleVersionSummary,

@@ -14,6 +14,7 @@ import { readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const composerSrc = read("../src/renderer/components/Composer.tsx");
+const composerPopoversSrc = read("../src/renderer/components/ComposerPopovers.tsx");
 const appSrc = readAppSurface();
 const css = read("../src/renderer/styles.css");
 
@@ -251,8 +252,8 @@ describe("P2-3 附件 chips + 图标分类", () => {
   it("⌘V 粘贴：onPaste 收 clipboardData.files，无 files 不劫持文本粘贴", () => {
     expect(composerSrc).toContain("onPaste");
     expect(composerSrc).toContain("clipboardData");
-    expect(composerSrc).toContain("saveTempFile");
-    expect(composerSrc).toContain("STR.composer.pasteEmpty");
+    expect(composerPopoversSrc).toContain("saveTempFile");
+    expect(composerPopoversSrc).toContain("STR.composer.pasteEmpty");
   });
 
   it("size 只进渲染层：发送前剥离（onSend 仍收 RunAttachmentReference 形状）", () => {

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readAppSurface } from "./helpers/app-surface";
 
 const app = readAppSurface();
-const pane = readFileSync(fileURLToPath(new URL("../src/renderer/components/PaneDock.tsx", import.meta.url)), "utf8");
+const pane = readFileSync(fileURLToPath(new URL("../src/renderer/components/BrowserPane.tsx", import.meta.url)), "utf8");
 
 describe("授权弹层 Esc", () => {
   it("全局 Esc 在授权弹层打开时提前返回", () => {

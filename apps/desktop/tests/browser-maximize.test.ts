@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
-const src = read("../src/renderer/components/PaneDock.tsx");
+const src = read("../src/renderer/components/PaneDock.tsx") + "\n" + read("../src/renderer/components/BrowserPane.tsx");
 const styles = read("../src/renderer/styles.css");
 
 describe("浏览器窗格放大（2026-11-03 业主）", () => {

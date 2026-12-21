@@ -1,6 +1,6 @@
 # 参与 Cairn 的开发
 
-感谢你愿意参与。Cairn 目前是**开发者预览**：CLI 可用，macOS 桌面壳可构建。请先读
+感谢你愿意参与。Cairn 当前版本为 **1.0.0**：macOS 桌面应用与 CLI 均可用。请先读
 [`README.md`](README.md)、[`LICENSING.md`](LICENSING.md) 与 [`AGENTS.md`](AGENTS.md)。
 
 ## 1. 环境
@@ -9,7 +9,7 @@
 |---|---|---|
 | Node | `>=20.11.0 <25` | `package.json` 的 `engines` |
 | 包管理器 | pnpm（版本由 `packageManager` 单点声明） | `package.json` |
-| 凭据 | 只走环境变量，不落文件 | 见 README 的 provider 表 |
+| 凭据 | CLI 走环境变量；桌面端存入系统钥匙串、不落明文 | 见 README 的 provider 表 |
 
 开发和运行测试建议使用 Node 24。仓库锁定的 pnpm 11.21.0 需要 Node 22.13 或更高版本。
 

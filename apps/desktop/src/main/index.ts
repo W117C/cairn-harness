@@ -9,10 +9,24 @@ import { focusedWindowViewing, notificationClickWindow, runNotificationCopy, run
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { isAbsolute, join } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { INVOKE_CHANNELS, PUSH_CHANNELS } from "./channels";
+
+/** 打包态把随包 Node/pnpm 目录前置到 PATH：子进程（run_shell/沙箱/终端/预览）因此无需系统环境。 */
+function augmentBundledRuntimePath(): void {
+  const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resources === undefined || resources === "") return;
+  const bundled = resolve(resources, "runtime", "bin");
+  if (!existsSync(bundled)) return;
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+  const current = process.env[pathKey] ?? "";
+  if (!current.split(delimiter).includes(bundled)) {
+    process.env[pathKey] = current === "" ? bundled : `${bundled}${delimiter}${current}`;
+  }
+}
+augmentBundledRuntimePath();
 import { installAppMenu } from "./menu";
 import { handleAttachmentThumb } from "./thumb";
 import type { InvokeChannel, PushChannel } from "./channels";
@@ -52,7 +66,7 @@ import { readFileBounded } from "../../../../src/fs-safe-read";
 import { SkillGraduationStore, defaultGraduatedSkillsRoot } from "../../../../src/main/evolve/skill-graduation";
 import { setPluginSnapshot } from "../../../../src/main/state-handlers";
 import { handleMemoryDelete, handleMemorySetStatus } from "../../../../src/main/memory-handlers";
-import { runDoctorForWorkspace } from "../../../../src/main/doctor";
+import { readCapabilities, runDoctorForWorkspace } from "../../../../src/main/doctor";
 import { closeAllLspClients, killAllLspClientsSync, lspServerStatus } from "../../../../src/tools/lsp";
 import { killAllTrackedChildren } from "../../../../src/tools/process";
 import {
@@ -158,7 +172,6 @@ import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../..
 import { resolveEntry } from "../../../../src/main/workspace-fs";
 import { createEvolveIpcHandlers } from "./evolve-ipc";
 import { attachSmokeProbe } from "./smoke-probe";
-import { readCapabilities } from "../../../../src/main/doctor";
 import { gitClone, gitStatus } from "../../../../src/main/git-ops";
 import { searchWorkspace } from "../../../../src/main/workspace-search";
 import { saveTempFile, cleanupPasteTempFiles } from "./temp-file";

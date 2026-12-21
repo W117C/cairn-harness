@@ -2,7 +2,7 @@
 
 ## 支持范围
 
-Cairn 目前是开发者预览版。安全修复只覆盖本仓库当前分支的最新代码；历史版本与第三方依赖按各自策略处理。
+Cairn 当前版本为 1.0.0。安全修复只覆盖本仓库当前分支的最新代码；历史版本与第三方依赖按各自策略处理。
 
 | 组件 | 路径 | 在支持范围内 |
 |---|---|---|
@@ -17,8 +17,7 @@ Cairn 目前是开发者预览版。安全修复只覆盖本仓库当前分支�
 
 **不要开公开 Issue，也不要在 PR 中描述漏洞细节。**
 
-请使用 GitHub 的 **Security → Advisories → Report a vulnerability** 私密通道。如果该入口不可用，
-请通过仓库所有者的公开联系方式私下联系。
+请使用 GitHub 的 **Security → Advisories → Report a vulnerability** 私密通道：<https://github.com/W117C/cairn-harness/security/advisories/new>。
 
 报告请包含：
 

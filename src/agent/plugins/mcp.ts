@@ -9,6 +9,7 @@ import { processLiveness } from "../../process-liveness";
 import type { McpGrade } from "../../permissions/autonomy";
 import { expandUserConfig } from "./skills";
 import type { McpServerConfig, McpServerStatus } from "./types";
+import { capJsonSchema, SCHEMA_DESCRIPTION_CHAR_LIMIT } from "../schema-cap";
 
 /** §9.5：MCP 配置的展开上下文（插件根 / 项目根 / 用户给这个插件填的配置值）。 */
 export interface McpExpandRoots {
@@ -56,10 +57,10 @@ export function capMcpDescription(text: string, limit = MCP_DESCRIPTION_CHAR_LIM
 }
 
 /** server 自带的 JSON Schema 是工具面里通常最大的一块，而 agent-runner 明写「参数直接复用
- *  inputSchema 原文——不翻译、不裁剪」（避免两套 schema 漂移）。所以这里**只动字符串叶子与超深子树**：
- *  键名、type、required、enum 逐项保留 ⇒ 模型照样下得出正确参数，少付的是 server 塞进
- *  description/default 里的散文。结构与 JSON 合法性不破，是这条收窄的前提。 */
-export const MCP_SCHEMA_LEAF_CHAR_LIMIT = 600;
+ *  inputSchema 原文——不翻译、不裁剪」（避免两套 schema 漂移）。这里经共享的 keyword-aware
+ *  `capJsonSchema` 只动 description 叶子与超深子树：键名、type、required、enum、const、default
+ *  逐项保留 ⇒ 模型照样下得出正确参数。结构与 JSON 合法性不破，是这条收窄的前提。 */
+export const MCP_SCHEMA_LEAF_CHAR_LIMIT = SCHEMA_DESCRIPTION_CHAR_LIMIT;
 export const MCP_SCHEMA_DEPTH_LIMIT = 6;
 
 /** 服务器级懒加载的默认上限：一次 run 最多激活几台 server / 几把工具。
@@ -70,34 +71,12 @@ export const MCP_ACTIVE_TOOL_LIMIT = 20;
 /** 目录里单条工具描述的上限（目录本身不该再制造一份大上下文）。 */
 export const MCP_CATALOG_DESC_CHAR_LIMIT = 300;
 
-function capSchemaLeaf(text: string): string {
-  if (text.length <= MCP_SCHEMA_LEAF_CHAR_LIMIT) return text;
-  const lineEnd = text.lastIndexOf("\n", MCP_SCHEMA_LEAF_CHAR_LIMIT);
-  const cut = lineEnd > Math.floor(MCP_SCHEMA_LEAF_CHAR_LIMIT * 0.5) ? lineEnd : MCP_SCHEMA_LEAF_CHAR_LIMIT;
-  return text.slice(0, cut) + " …[参数说明截断]";
-}
-
-function capSchemaNode(v: unknown, depth: number, tally: { clamped: number }): unknown {
-  if (typeof v === "string") {
-    const out = capSchemaLeaf(v);
-    if (out !== v) tally.clamped++;
-    return out;
-  }
-  if (typeof v !== "object" || v === null) return v;
-  if (depth >= MCP_SCHEMA_DEPTH_LIMIT) {
-    tally.clamped++;
-    return { type: "object", description: "[嵌套超 " + String(MCP_SCHEMA_DEPTH_LIMIT) + " 层，已省略]" };
-  }
-  if (Array.isArray(v)) return v.map((x) => capSchemaNode(x, depth + 1, tally));
-  const out: Record<string, unknown> = {};
-  for (const [k, x] of Object.entries(v as Record<string, unknown>)) out[k] = capSchemaNode(x, depth + 1, tally);
-  return out;
-}
-
 /** 返回收窄后的 schema 与被收窄的处数（>0 时要让模型知道「看到的是节选」）。 */
 export function capMcpSchema(schema: Record<string, unknown>): { schema: Record<string, unknown>; clamped: number } {
-  const tally = { clamped: 0 };
-  return { schema: capSchemaNode(schema, 0, tally) as Record<string, unknown>, clamped: tally.clamped };
+  return capJsonSchema(schema, {
+    descriptionLimit: MCP_SCHEMA_LEAF_CHAR_LIMIT,
+    maxDepth: MCP_SCHEMA_DEPTH_LIMIT,
+  });
 }
 
 /** MCP 工具 scoped 名（§9.3）：mcp__plugin_<plugin>_<server>__<tool>。 */

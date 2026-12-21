@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/PaneDock.tsx", import.meta.url)), "utf8");
+const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/BrowserPane.tsx", import.meta.url)), "utf8");
 
 describe("已授权站点逐个撤销", () => {
   it("菜单列出每个站点；移除单个会重写 sidecar；全部清空走 removeItem", () => {

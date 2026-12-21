@@ -12,6 +12,7 @@ import { appendFile, mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentEvent } from "../../events";
 import {
+  finalOutcomeOf,
   projectEpisode,
   type EpisodeArm,
   type EpisodeAssignmentSource,
@@ -26,7 +27,6 @@ import { writeFileAtomic } from "../../atomic-write";
 import { EVOLVE_DIR, evolveDirFor } from "./paths";
 import { readAssignment } from "./assignment-store";
 import { FeedbackStore, type FeedbackRecord } from "../feedback";
-import { finalOutcomeOf } from "../../agent/evolve/episode";
 import { isRecord } from "../../is-record";
 
 export { EVOLVE_DIR, evolveDirFor } from "./paths";

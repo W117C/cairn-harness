@@ -19,7 +19,7 @@
  * 把 judge 换坏、或把别的字段动一个字节，都必须有判据红。
  */
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -324,45 +324,48 @@ describe("judge-spec 的 --check 门形状", () => {
    * （加了条幻影测试名 / 两列互换 / 清空 passToPass）一道都拦不住。
    * 判据必须是**行为格**：真起进程、真漂一份、看退出码——读源码比字符串分不出
    * 「比了内容」与「只比了存在」。 */
-  it("漂一份副本 ⇒ 门退 1 并点名（比的是内容，不是「有没有 judge」）", () => {
+  it("漂一份副本 ⇒ 门退 1 并点名（比的是内容，不是「有没有 judge」）", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dsh-judge-spec-drift-"));
     try {
-      /* 靶子与判卷命令都要能跑到 ⇒ 副本里放**五份清单的真拷贝**，`bench-*` 靶子目录走软链
-       * （它们只读、不会被改）。**不能把整个 `fixtures/bench` 软链过去**：那样
-       * `writeFileSync(dir/fixtures/bench/tasks.json)` 会顺着软链写进**真仓的清单**——
-       * 实测：判据一跑，工作树里的 `tasks.json` 就被写成漂过的版本，而它本该只度量副本。
-       * 这就是「判据自己弄脏了自己要守的东西」那个形状（第 621 页那条判据恒真的近亲）。
-       * 这一格同时由下面那条「真仓清单一个字节都没动」守着。 */
       const benchDir = join(ROOT, "fixtures", "bench");
-      mkdirSync(join(dir, "fixtures", "bench"), { recursive: true });
-      for (const entry of readdirSync(benchDir)) {
-        if (/^tasks.*\.json$/u.test(entry)) continue; // 清单：下面逐份写真拷贝
-        symlinkSync(join(benchDir, entry), join(dir, "fixtures", "bench", entry), "dir");
-      }
-      for (const rel of MANIFESTS) {
-        writeFileSync(join(dir, "fixtures", "bench", rel), readFileSync(join(benchDir, rel), "utf8"), "utf8");
-      }
-      // 判据自己不许弄脏被度量面：把真仓五份清单的原文记住，跑完逐字节比对
       const pristine = new Map(MANIFESTS.map((rel) => [rel, readFileSync(join(benchDir, rel), "utf8")] as const));
-      // 三种漂法各来一份，每一种都必须被红
       const drifts: { label: string; mutate: (j: { failToPass: string[]; passToPass: string[] }) => void }[] = [
         { label: "幻影测试名（手抄会漂的形状）", mutate: (j) => { j.failToPass = [...j.failToPass, "盘上不存在的用例标题"]; } },
         { label: "两列互换（把本来就绿的写进该转绿 ⇒ 恒真）", mutate: (j) => { const f = j.failToPass; j.failToPass = j.passToPass.length > 0 ? j.passToPass : f; j.passToPass = f; } },
         { label: "清空 passToPass（半份判卷：只查该转绿，不查该保住）", mutate: (j) => { j.passToPass = []; } },
       ];
-      for (const d of drifts) {
+      const runDrift = async (d: (typeof drifts)[number], idx: number): Promise<void> => {
+        const sub = join(dir, `case-${String(idx)}`);
+        mkdirSync(join(sub, "fixtures", "bench"), { recursive: true });
+        for (const entry of readdirSync(benchDir)) {
+          if (/^tasks.*\.json$/u.test(entry)) continue; // 清单：下面逐份写真拷贝
+          symlinkSync(join(benchDir, entry), join(sub, "fixtures", "bench", entry), "dir");
+        }
+        for (const rel of MANIFESTS) {
+          writeFileSync(join(sub, "fixtures", "bench", rel), readFileSync(join(benchDir, rel), "utf8"), "utf8");
+        }
         const tasks = manifestOf("tasks.json").map((t) => (
           t.id === "B1-bugfix-crossfile"
             ? { ...t, judge: (() => { const j = { failToPass: [...t.judge!.failToPass], passToPass: [...t.judge!.passToPass] }; d.mutate(j); return j; })() }
             : t
         ));
-        writeFileSync(join(dir, "fixtures", "bench", "tasks.json"), JSON.stringify(tasks, null, 2), "utf8");
-        const r = spawnSync(process.execPath,
-          ["--import", "tsx", join(ROOT, "scripts/bench-judge-spec.ts"), "--check", "--root", dir],
-          { cwd: ROOT, encoding: "utf8", timeout: 300_000 });
+        writeFileSync(join(sub, "fixtures", "bench", "tasks.json"), JSON.stringify(tasks, null, 2), "utf8");
+        const r = await new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+          const child = spawn(process.execPath,
+            ["--import", "tsx", join(ROOT, "scripts/bench-judge-spec.ts"), "--check", "--root", sub],
+            { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
+          let stdout = "";
+          let stderr = "";
+          child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+          child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+          const timer = setTimeout(() => { child.kill("SIGKILL"); }, 300_000);
+          child.once("error", (err) => { clearTimeout(timer); reject(err); });
+          child.once("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+        });
         expect(r.status, `${d.label} 却没被门红 ⇒ 这道门只比「有没有 judge」，不比内容`).toBe(1);
-        expect(String(r.stderr) + String(r.stdout), `${d.label}：红了但没点名是哪一条`).toContain("B1-bugfix-crossfile");
-      }
+        expect(r.stderr + r.stdout, `${d.label}：红了但没点名是哪一条`).toContain("B1-bugfix-crossfile");
+      };
+      await Promise.all(drifts.map((d, idx) => runDrift(d, idx)));
       for (const [rel, before] of pristine) {
         expect(readFileSync(join(benchDir, rel), "utf8"), `${rel} 被这条判据改动了 ⇒ 它弄脏了自己要守的面`).toBe(before);
       }

@@ -175,6 +175,7 @@ export const GATES: readonly string[] = [
   "session-search-check",
   "motion-policy-check",
   "desktop-boundary-check",
+  "arch-cycle-check",
   // SEMA Phase 3（docs/sema-proposal.md §12）登记：桌面判卷进 GATES。动因：desktop-panel 包
   // 进自进化流水线后，§3.5 的「必须通过 pnpm --filter cairn-desktop test」要能在账本上表达——
   // 包的 manifest.gates 只认 GATES 名单里的门，桌面判卷不是门 ⇒ desktop-panel 提案声明不了它，
@@ -229,6 +230,7 @@ export const PUBLIC_GATES: readonly string[] = [
   "session-search-check",
   "motion-policy-check",
   "desktop-boundary-check",
+  "arch-cycle-check",
   "desktop-test",
 ];
 

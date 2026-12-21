@@ -15,7 +15,7 @@ export type StreamRow =
        *  缺席 = 普通用户轮次（既有形状，字节不变）。 */
       steering?: true }
   | { kind: "assistant"; text: string; live?: boolean; thinking?: string; ts?: number; seq: number; eventId: number; round: number } // live=true = delta 流式中尚未被终稿取代的未结桶行；thinking = 同一 callId 下累计的思考正文
-  | { kind: "tool"; tool: string; summary: string; path?: string; args?: string; output?: string; outputTruncated?: boolean; pending?: boolean; interrupted?: boolean; ok?: boolean; ts?: number; seq: number
+  | { kind: "tool"; tool: string; summary: string; path?: string; args?: string; rawArgs?: Record<string, unknown>; output?: string; outputTruncated?: boolean; pending?: boolean; interrupted?: boolean; ok?: boolean; ts?: number; seq: number
       /** 命令行原文（args.command 是字符串时才有）：展开区据此单独排一行 `$ 命令`，
        *  不必让人去 JSON 里捞。摘要会被别的字段占位（path/file…），所以显式取，不靠摘要猜。 */
       command?: string
@@ -108,7 +108,7 @@ export const summarize = (tool: string, args: Record<string, unknown>): string =
 
 /** 工具行展开区数据源（阶段 2 · brief §二.4）：原始参数的美化 JSON（2 格缩进）。
  *  超 1500 字截断加省略标记——折叠区不摆巨物；原始事件面不动，这里只是展示层的字符串。 */
-const rawArgs = (args: Record<string, unknown>): string => {
+export const formatToolArgs = (args: Record<string, unknown>): string => {
   const s = JSON.stringify(args, null, 2);
   return s.length > 1500 ? `${s.slice(0, 1500)}…` : s;
 };
@@ -222,13 +222,25 @@ export function projectStream(events: readonly AgentEvent[], running: boolean = 
       }
       // 勘误落地：ToolCallEvent 的工具名字段是 name（不是计划作者预期的 tool）；行面仍叫 tool。
       case "tool_call": {
+        const callArgs = e.args;
         const row: ToolRow = {
-          kind: "tool", tool: e.name, summary: summarize(e.name, e.args), args: rawArgs(e.args),
-          ...(typeof e.args.command === "string" && e.args.command !== "" ? { command: e.args.command } : {}),
+          kind: "tool", tool: e.name, summary: summarize(e.name, callArgs), rawArgs: callArgs,
+          ...(typeof callArgs.command === "string" && callArgs.command !== "" ? { command: callArgs.command } : {}),
           pending: true, ts: e.ts, seq,
         };
+        // Non-enumerable lazy getter avoids JSON.stringify on every delta and during shallow compare/spread,
+        // while keeping `row.args` formatted identically for tests and direct callers.
+        let cachedArgs: string | undefined;
+        Object.defineProperty(row, "args", {
+          enumerable: false,
+          configurable: true,
+          get(): string {
+            if (cachedArgs === undefined) cachedArgs = formatToolArgs(callArgs);
+            return cachedArgs;
+          },
+        });
         // 行为数据不从展示用截断 JSON 反解；长编辑参数仍保留差异入口。
-        if (typeof e.args.path === "string" && e.args.path !== "") row.path = e.args.path;
+        if (typeof callArgs.path === "string" && callArgs.path !== "") row.path = callArgs.path;
         toolRows.set(e.id, row);
         rows.push(row);
         break;

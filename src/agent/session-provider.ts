@@ -767,6 +767,10 @@ export const OPTIONAL_TOOL_NAMES = {
   /** `.agent/lsp.json` 没配（或显式 `{"lsp": false}`）时 lsp 工具**必然抛**
    *  「未启用——工作区 .agent/lsp.json 缺少 lsp 配置」（lsp.ts:602）⇒ 挂着它只有成本没有能力。 */
   lspTools: ["lsp"],
+  /** 文档解析（pdf/docx/xlsx/pptx 等）：工作区浅层扫描、提示词与附件均未涉及时可按需摘掉（约 240 tok/轮）。 */
+  docTools: ["read_doc"],
+  /** HTML/SVG 截图渲染：工作区浅层扫描、提示词与附件均未涉及界面/网页/可视化时可按需摘掉（约 190 tok/轮）。 */
+  renderTools: ["render_image"],
 } as const;
 /** 附件引用块（`opts.attachmentContext`）的字符上限。生产产物来自
  *  `formatAttachmentContext()`（`src/main/run-attachments.ts`），入口限路径总字符 16,384、

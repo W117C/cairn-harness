@@ -262,6 +262,7 @@ export function useWorkbenchModel() {
   const [mode, setMode] = useState<PermissionMode>("default");
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [logTarget, setLogTarget] = useState<string | null>(null);
@@ -300,6 +301,7 @@ export function useWorkbenchModel() {
       setCtrlTabCycle(s.ctrlTabCycle);
       setTextSize(s.textSize);
       setUiSize(s.uiSize);
+      setOnboarded(s.onboarded);
     }).catch(() => undefined);
   }, []);
 
@@ -357,6 +359,19 @@ export function useWorkbenchModel() {
   const refreshProviderKeys = useCallback(() => {
     return window.agent.providerKeyStatus().then(setProviderKeys).catch(() => setProviderKeys(null));
   }, []);
+
+  const finishOnboarding = useCallback(async (chosen: PermissionMode): Promise<void> => {
+    const next = await window.agent.setSettings({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      mode: chosen,
+      onboarded: true,
+    });
+    setMode(next.mode);
+    setOnboarded(true);
+    void refreshProviderInfo();
+    void refreshProviderKeys();
+  }, [refreshProviderInfo, refreshProviderKeys]);
 
   const configuredProviders = useMemo(
     () => (providerKeys === null ? undefined : new Set<string>([...providerKeys.stored, ...providerKeys.envProviders])),
@@ -609,6 +624,8 @@ export function useWorkbenchModel() {
     pickerValue,
     providerInfo,
     settingsOpen,
+    onboarded,
+    finishOnboarding,
     destination,
     pageFilter,
     openDestination,

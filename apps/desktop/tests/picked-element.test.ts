@@ -6,10 +6,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { pickedElementContext, pickedElementLabel } from "../src/renderer/picked-element";
+import { readAppSurface } from "./helpers/app-surface";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const composer = read("../src/renderer/components/Composer.tsx");
-const paneDock = read("../src/renderer/components/PaneDock.tsx");
+const browserPane = read("../src/renderer/components/BrowserPane.tsx");
 const drafts = read("../src/renderer/state/drafts.ts");
 
 describe("pickedElementLabel：只上短标签", () => {
@@ -58,7 +59,7 @@ describe("接线：输入区只留 chip", () => {
   it("状态层只发信号，不拼文本；浏览器状态行也只报短标签", () => {
     expect(drafts).not.toContain("HTML 片段：${r.snippet}");
     expect(drafts).toContain("setInjectedElement({ ...r, label, seq: elementSeqRef.current })");
-    expect(paneDock).toContain("setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? \"\")}`)");
-    expect(paneDock).not.toContain("setNotice(`已选中：${r.selector}`)");
+    expect(browserPane).toContain("setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? \"\")}`)");
+    expect(readAppSurface()).not.toContain("setNotice(`已选中：${r.selector}`)");
   });
 });

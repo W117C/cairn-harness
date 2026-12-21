@@ -4,8 +4,7 @@
 // read_file 命中源码时后台预热（prefetchLsp，尽力而为零阻塞）。
 // 对外一律 1-based 行列，内部转 LSP 的 0-based。
 import { mkdir, readFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
-import { statSync as stat } from "node:fs";
+import { readFileSync, statSync as stat } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
