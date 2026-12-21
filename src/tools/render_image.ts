@@ -54,14 +54,12 @@ export function isPng(buf: Buffer): boolean {
 }
 
 export const RENDER_IMAGE_DESCRIPTION =
-  "把工作区内的 HTML/SVG 渲染成 PNG 并读进上下文（看完可视化产物再收尾）。" +
-  "何时用：写完或改完 HTML/SVG/动画/图表，要确认它真的长成你要的样子；" +
-  "何时不用：读盘上已有的图片用 read_image；读源码配置用 read_file。" +
-  "参数：path 必填；atMs 是虚拟时间预算（动画用它取不同时刻的帧，省略＝加载完那一刻）；" +
-  "width 是视口宽、height 是视口高（px，缺省 1200/1200）——两者定的是**视口**，不是页面："
-  + "页面比视口矮时底部留白，比视口高时超出的部分被裁掉，要全貌就把 height 调大。" +
-  "单帧只覆盖一个时刻：动画要用 atMs 采样一个周期内的多个时刻，检查运动轨迹、相对位置和循环衔接。"
-  + "约束：单帧 ≤ " + String(Math.floor(MAX_RENDER_PNG_BYTES / 1024 / 1024)) + "MB。";
+  "把工作区内 HTML/SVG 渲染成 PNG 并读进上下文（交付可视化产物前先看）。" +
+  "写完/改完 HTML/SVG/动画/图表后确认长相用；读已有图片用 read_image。" +
+  "atMs 是虚拟时间预算（动画取不同时刻，省略＝加载完那一刻）；" +
+  "width/height 是视口宽高 px（缺省 1200/1200）——定的是视口不是页面："
+  + "页面矮留白、高被裁，要全貌调大 height。"
+  + "单帧 ≤ " + String(Math.floor(MAX_RENDER_PNG_BYTES / 1024 / 1024)) + "MB。";
 
 /** Chrome/Chromium 可执行文件的候选名单（按序找第一个在的）。
  *  只认这几个**已知安装位**，不去 PATH 里翻：PATH 里翻到一个同名二进制就 spawn，
