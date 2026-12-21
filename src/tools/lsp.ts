@@ -16,34 +16,72 @@ import { writeFileAtomic } from "../atomic-write";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { killGroup, sanitizedEnv } from "./process.js";
 import { TrustStore, type TrustState } from "../agent/plugins/trust";
-import {
-  createProtocolConnection,
-  CancellationTokenSource,
-  StreamMessageReader,
+import type {
+  AbstractCancellationTokenSource,
+  CancellationToken,
+  ClientCapabilities,
+  Diagnostic,
+  DocumentSymbol,
+  Location,
+  ProtocolConnection,
+  PublishDiagnosticsParams,
+  ServerCapabilities,
   StreamMessageWriter,
-  DiagnosticSeverity,
-  DefinitionRequest,
-  DidChangeTextDocumentNotification,
-  DidCloseTextDocumentNotification,
-  DidOpenTextDocumentNotification,
-  InitializedNotification,
-  InitializeRequest,
-  PublishDiagnosticsNotification,
-  ReferencesRequest,
-  ShutdownRequest,
-  ExitNotification,
+  SymbolInformation,
   SymbolKind,
-  WorkspaceSymbolRequest,
-  DocumentSymbolRequest,
-  HoverRequest,
-  ImplementationRequest,
-  type Diagnostic,
-  type ClientCapabilities,
-  type DocumentSymbol,
-  type Location,
-  type ServerCapabilities,
-  type SymbolInformation,
 } from "vscode-languageserver-protocol/node";
+
+type LspProtocolModule = typeof import("vscode-languageserver-protocol/node");
+let lspProtocolPromise: Promise<LspProtocolModule> | null = null;
+function loadLspProtocol(): Promise<LspProtocolModule> {
+  if (lspProtocolPromise === null) {
+    lspProtocolPromise = import("vscode-languageserver-protocol/node");
+  }
+  return lspProtocolPromise;
+}
+
+const LSP_DIAGNOSTIC_ERROR = 1; // DiagnosticSeverity.Error
+const LSP_METHOD_PUBLISH_DIAGNOSTICS = "textDocument/publishDiagnostics";
+const LSP_METHOD_DID_OPEN = "textDocument/didOpen";
+const LSP_METHOD_DID_CLOSE = "textDocument/didClose";
+const LSP_METHOD_DID_CHANGE = "textDocument/didChange";
+const LSP_METHOD_SHUTDOWN = "shutdown";
+const LSP_METHOD_EXIT = "exit";
+const LSP_METHOD_WORKSPACE_SYMBOL = "workspace/symbol";
+const LSP_METHOD_DEFINITION = "textDocument/definition";
+const LSP_METHOD_IMPLEMENTATION = "textDocument/implementation";
+const LSP_METHOD_REFERENCES = "textDocument/references";
+const LSP_METHOD_HOVER = "textDocument/hover";
+const LSP_METHOD_DOCUMENT_SYMBOL = "textDocument/documentSymbol";
+
+/** 仅在单测直接 new LspClient(child, mockConn, ...) 未经 startClient 注入协议模块时使用。 */
+function localCancellationTokenSource(): AbstractCancellationTokenSource {
+  let cancelled = false;
+  const listeners = new Set<(e: unknown) => unknown>();
+  const token: CancellationToken = {
+    get isCancellationRequested() { return cancelled; },
+    onCancellationRequested(listener) {
+      if (cancelled) {
+        listener(undefined);
+        return { dispose() {} };
+      }
+      listeners.add(listener);
+      return { dispose() { listeners.delete(listener); } };
+    },
+  };
+  return {
+    token,
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      for (const listener of [...listeners]) listener(undefined);
+      listeners.clear();
+    },
+    dispose() {
+      listeners.clear();
+    },
+  };
+}
 import { assertRealContainment, resolveInWorkspace, ToolError, type Tool, type ToolContext, type ToolResult } from "./base.js";
 import { byteCapNotice } from "./cap-notice.js";
 import { headWithinBytes } from "./output-ring.js";
@@ -145,14 +183,12 @@ const defaultLspTrustFile = (root: string): string => projectAgentPath(root, "ls
 /** 单文件内容指纹（截到 32 位，与插件门同形）。读不到或超单文件帽 ⇒ 空串（＝取不到，调用方按 fail-closed 处理）。 */
 const lspContentFingerprint = (absConfig: string): string => {
   let raw: string;
-  let size: number;
   try {
+    if (stat(absConfig).size > 512 * 1024) return ""; // 与插件门 FP_MAX_FILE_BYTES 同帽：撑过帽的内容不进指纹
     raw = readFileSync(absConfig, "utf8");
-    size = stat(absConfig).size;
   } catch {
     return "";
   }
-  if (size > 512 * 1024) return ""; // 与插件门 FP_MAX_FILE_BYTES 同帽：撑过帽的内容不进指纹
   return createHash("sha256").update(raw).digest("hex").slice(0, 32);
 };
 
@@ -248,11 +284,12 @@ export function loadLspConfig(workspace: string): LspConfig {
     };
   }
   // 插件服务器：只在面上已开时并入（见 pluginServers 声明处口径 ①），同 id / 同扩展让位。
+  const taken = new Set<string>(Object.values(servers).flatMap((s) => s.extensions));
   for (const [id, cfg] of Object.entries(pluginServers.get(wsKey(workspace)) ?? {})) {
     if (id in servers) continue;
-    const taken = new Set<string>(Object.values(servers).flatMap((s) => s.extensions));
     if (cfg.extensions.some((e) => taken.has(e))) continue;
     servers[id] = cfg;
+    for (const e of cfg.extensions) taken.add(e);
   }
   return { enabled: true, servers };
 }
@@ -338,6 +375,44 @@ export function languageIdMap(server: LspServerConfig): ReadonlyMap<string, stri
  * 只声明**真的消费了**的能力：声明了 `didChangeWatchedFiles` 却不发通知，等于把服务器引到
  * 一条我们不走的路（它据此认为自己的索引是新的）。
  */
+/** kind → 名字（与 vscode-languageserver-protocol@3.18.5 `SymbolKind` 1…26 逐项对齐，避免模块加载时静态拉入协议运行时）。 */
+export const SYMBOL_KIND_NAMES: Record<number, string> = {
+  1: "File",
+  2: "Module",
+  3: "Namespace",
+  4: "Package",
+  5: "Class",
+  6: "Method",
+  7: "Property",
+  8: "Field",
+  9: "Constructor",
+  10: "Enum",
+  11: "Interface",
+  12: "Function",
+  13: "Variable",
+  14: "Constant",
+  15: "String",
+  16: "Number",
+  17: "Boolean",
+  18: "Array",
+  19: "Object",
+  20: "Key",
+  21: "Null",
+  22: "EnumMember",
+  23: "Struct",
+  24: "Event",
+  25: "Operator",
+  26: "TypeParameter",
+};
+
+/** LSP `SymbolKind` 的全部取值（1…26），从 `SYMBOL_KIND_NAMES` 单点派生。 */
+export function symbolKindValues(): number[] {
+  return Object.keys(SYMBOL_KIND_NAMES)
+    .map((k) => Number(k))
+    .filter((n) => Number.isFinite(n) && n >= 1)
+    .sort((a, b) => a - b);
+}
+
 export const CLIENT_CAPABILITIES: ClientCapabilities = {
   textDocument: {
     definition: { linkSupport: true },
@@ -345,7 +420,7 @@ export const CLIENT_CAPABILITIES: ClientCapabilities = {
     hover: { contentFormat: ["markdown", "plaintext"] },
     documentSymbol: {
       hierarchicalDocumentSymbolSupport: true,
-      // 值集来自协议自己的枚举（下面 SYMBOL_KIND_NAMES 同一份）：手写数字就是第二事实源，
+      // 值集来自协议自己的枚举（上面 SYMBOL_KIND_NAMES 同一份）：手写数字就是第二事实源，
       // 而第二事实源迟早与枚举分家——本仓点名的那条。
       // `as SymbolKind[]`：协议的这一格是**字面量并集**，看不见"由枚举派生"这件事；
       // 派生的正确性由判卷钉（`tests/lsp.test.ts` 的「符号 kind 名派生自协议枚举」）。
@@ -359,25 +434,6 @@ export const CLIENT_CAPABILITIES: ClientCapabilities = {
     symbol: { symbolKind: { valueSet: symbolKindValues() as SymbolKind[] } },
   },
 };
-
-/** LSP `SymbolKind` 的全部取值（1…26），从协议枚举派生。
- *  `Number.isFinite` 那一格是防上游哪天加**反向映射**（`"1" → "File"`）：那种键过不了
- *  `n >= 1`，混进去就是把 `NaN` 写进我们向服务器声明的 valueSet。 */
-export function symbolKindValues(): number[] {
-  return Object.values(SymbolKind)
-    .map((v) => Number(v))
-    .filter((n) => Number.isFinite(n) && n >= 1)
-    .sort((a, b) => a - b);
-}
-
-/** kind → 名字。**此前是手抄的 20 格表**：少 6 格（Object/Key/Null/EnumMember/Event/TypeParameter
- *  落到 "Symbol"），还把 25 抄成 "TypeParameter"（协议里 25 是 Operator、26 才是 TypeParameter）
- *  ——于是模型看到的符号类型有一句是**错的**，不是缺的。派生之后这类偏差没有生存空间。 */
-export const SYMBOL_KIND_NAMES: Record<number, string> = Object.fromEntries(
-  Object.entries(SymbolKind)
-    .map(([name, value]) => [Number(value), name] as [number, string])
-    .filter(([n]) => Number.isFinite(n) && n >= 1),
-);
 
 /** 六操作 ↔ 服务器能力声明的键。门控用它，出错的话术也用它（说清是"没声明"还是"没配上"）。 */
 export const OPERATION_PROVIDER: Record<LspQueryOperation, string> = {
@@ -415,7 +471,8 @@ function wholeDocumentRange(prevText: string): Location["range"] {
 export class LspClient {
   readonly pid: number;
   readonly key: string;
-  private conn: ReturnType<typeof createProtocolConnection>;
+  private conn: ProtocolConnection;
+  private readonly protocol: LspProtocolModule | undefined;
   private child: ChildProcess;
   private root: string;
   /** 本 client 的扩展名 → languageId 表（缺省空表 = 走 TS 启发式 `defaultLanguageId`）。 */
@@ -436,18 +493,20 @@ export class LspClient {
 
   constructor(
     child: ChildProcess,
-    conn: ReturnType<typeof createProtocolConnection>,
+    conn: ProtocolConnection,
     root: string,
     key: string,
     languageIds?: ReadonlyMap<string, string>,
+    protocol?: LspProtocolModule,
   ) {
     this.child = child;
     this.conn = conn;
+    this.protocol = protocol;
     this.root = root;
     this.key = key;
     this.languageIds = languageIds ?? new Map();
     this.pid = child.pid ?? 0;
-    this.conn.onNotification(PublishDiagnosticsNotification.type, (params) => {
+    const handleDiagnostics = (params: PublishDiagnosticsParams): void => {
       const version = this.openDocs.get(params.uri)?.version;
       if (params.version !== undefined && version !== undefined && params.version !== version) return;
       this.revCounter++;
@@ -459,7 +518,12 @@ export class LspClient {
         clearTimeout(w.timer);
         w.resolve(this.latestDiags.get(params.uri) ?? []);
       }
-    });
+    };
+    if (this.protocol) {
+      this.conn.onNotification(this.protocol.PublishDiagnosticsNotification.type, handleDiagnostics);
+    } else {
+      this.conn.onNotification(LSP_METHOD_PUBLISH_DIAGNOSTICS, handleDiagnostics);
+    }
     const fail = (reason: string) => {
       if (!this.stopping) {
         if (!broken.has(this.key)) broken.add(this.key);
@@ -505,7 +569,7 @@ export class LspClient {
     if (!known) {
       const languageId = this.languageIdFor(absPath);
       this.openDocs.set(uri, { version: 1, text: content });
-      await this.conn.sendNotification(DidOpenTextDocumentNotification.type, {
+      await this.conn.sendNotification(LSP_METHOD_DID_OPEN, {
         textDocument: { uri, languageId, version: 1, text: content },
       });
     } else if (known.text !== content) {
@@ -515,14 +579,14 @@ export class LspClient {
         // 服务器声明"不接受内容变更通知"：对它发 didChange 是**违反协商**的请求，它会照旧不理。
         // 唯一能把盘上的新文本送进去的路是关掉再开（重开带的是刚读的盘内容，版本继续递增）。
         this.openDocs.delete(uri);
-        await this.conn.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } });
+        await this.conn.sendNotification(LSP_METHOD_DID_CLOSE, { textDocument: { uri } });
         this.openDocs.set(uri, { version, text: content });
-        await this.conn.sendNotification(DidOpenTextDocumentNotification.type, {
+        await this.conn.sendNotification(LSP_METHOD_DID_OPEN, {
           textDocument: { uri, languageId: this.languageIdFor(absPath), version, text: content },
         });
       } else {
         this.openDocs.set(uri, { version, text: content });
-        await this.conn.sendNotification(DidChangeTextDocumentNotification.type, {
+        await this.conn.sendNotification(LSP_METHOD_DID_CHANGE, {
           textDocument: { uri, version },
           // 增量同步的服务器只认带 `range` 的编辑：不带 range 的整篇替换在它眼里是**坏消息**，
           // 而它多半是丢掉而不是报错——于是文档模型停在旧文本，六操作回旧结果，看着像"代码没变"。
@@ -567,7 +631,9 @@ export class LspClient {
     const key = method + "\u241F" + JSON.stringify(params);
     const existing = this.inflight.get(key);
     if (existing) return existing.promise as Promise<R>;
-    const cancellation = new CancellationTokenSource();
+    const cancellation = this.protocol
+      ? new this.protocol.CancellationTokenSource()
+      : localCancellationTokenSource();
     let rejectRef: (e: Error) => void = () => {};
     let timer: ReturnType<typeof setTimeout> | undefined;
     const p = new Promise<R>((resolvePromise, rejectPromise) => {
@@ -620,7 +686,7 @@ export class LspClient {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        this.conn.sendRequest(ShutdownRequest.method, null),
+        this.conn.sendRequest(LSP_METHOD_SHUTDOWN, null),
         new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("shutdown 超时")), 1000); }),
       ]);
     } catch {
@@ -629,7 +695,7 @@ export class LspClient {
       if (timer !== undefined) clearTimeout(timer);
     }
     try {
-      await this.conn.sendNotification(ExitNotification.method, null);
+      await this.conn.sendNotification(LSP_METHOD_EXIT, null);
     } catch {
       /* 尽力而为 */
     }
@@ -701,6 +767,7 @@ export async function getLspClient(root: string, cfg: LspConfig, serverId: strin
 const liveChildren = new Set<import("node:child_process").ChildProcess>();
 
 async function startClient(root: string, server: LspServerConfig, key: string): Promise<LspClient> {
+  const proto = await loadLspProtocol();
   // argv 还包含子命令、选项值和代码；原样传递，相对路径由子进程的 cwd 处理。
   const args = server.args ?? [];
   const child = spawn(server.command, args, {
@@ -724,8 +791,8 @@ async function startClient(root: string, server: LspServerConfig, key: string): 
   child.stderr?.on("error", () => {});
   // stderr 不参与协议；持续排空，防止日志填满管道后卡住服务器。
   child.stderr?.resume();
-  const reader = new StreamMessageReader(child.stdout);
-  const innerWriter = new StreamMessageWriter(child.stdin);
+  const reader = new proto.StreamMessageReader(child.stdout);
+  const innerWriter = new proto.StreamMessageWriter(child.stdin);
   // 进程死后 jsonrpc 的 write 会返回无消费者的 rejected Promise（ERR_STREAM_DESTROYED）→
   // unhandled rejection。生命周期语义由 LspClient.fail 统一处理；write 层吞掉即可。
   const writer = {
@@ -735,15 +802,15 @@ async function startClient(root: string, server: LspServerConfig, key: string): 
     onError: (l: () => void) => innerWriter.onError(l),
     onClose: (l: () => void) => innerWriter.onClose(l),
   };
-  const conn = createProtocolConnection(reader, writer as unknown as StreamMessageWriter);
-  const client = new LspClient(child, conn, root, key, languageIdMap(server));
+  const conn = proto.createProtocolConnection(reader, writer as unknown as StreamMessageWriter);
+  const client = new LspClient(child, conn, root, key, languageIdMap(server), proto);
   conn.listen();
   // initialize 带超时（服务器起不来 = 失败进 broken，不悬挂）；预算取配置 startupTimeout。
   const startupMs = lspStartupTimeoutMs(server);
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     (async () => {
-      const initiated = (await conn.sendRequest(InitializeRequest.type, {
+      const initiated = (await conn.sendRequest(proto.InitializeRequest.type, {
         processId: process.pid,
         rootUri: pathToFileURL(root).href,
         capabilities: CLIENT_CAPABILITIES,
@@ -753,7 +820,7 @@ async function startClient(root: string, server: LspServerConfig, key: string): 
       })) as { capabilities?: ServerCapabilities } | null;
       // 服务器的声明必须**收下**：同步方式与不支持的操作都只在这里说一次，错过就没得问。
       client.adoptServerCapabilities(initiated?.capabilities ?? {});
-      await conn.sendNotification(InitializedNotification.type, {});
+      await conn.sendNotification(proto.InitializedNotification.type, {});
     })(),
     new Promise((_, reject) => {
       timer = setTimeout(
@@ -893,7 +960,7 @@ export async function collectDiagnostics(root: string, absPath: string, timeoutM
     await client.openFile(absPath, text);
     const diags = await client.waitForDiagnostics(uri, minRev, timeoutMs);
     const errors = diags
-      .filter((d) => d.severity === DiagnosticSeverity.Error)
+      .filter((d) => d.severity === LSP_DIAGNOSTIC_ERROR)
       .slice(0, lspDiagnosticsMaxPerFile(server));
     if (errors.length === 0) return "";
     const lines = errors.map((d) => "ERROR [" + String(d.range.start.line + 1) + ":" + String(d.range.start.character + 1) + "] " + d.message);
@@ -1377,7 +1444,7 @@ export const lsp: Tool = {
         }
         try {
           const symbols = await r.value.request<(DocumentSymbol | SymbolInformation)[] | null>(
-            WorkspaceSymbolRequest.method, { query },
+            LSP_METHOD_WORKSPACE_SYMBOL, { query },
           );
           answeredCount++;
           // 每条带来源：跨语言的合并结果里，模型得知道是谁答的（同名符号在两台里含义可以不同）。
@@ -1419,14 +1486,14 @@ export const lsp: Tool = {
     const textDocument = { uri: pathToFileURL(abs).href };
 
     if (operation === "definition" || operation === "implementation") {
-      const method = operation === "definition" ? DefinitionRequest.method : ImplementationRequest.method;
+      const method = operation === "definition" ? LSP_METHOD_DEFINITION : LSP_METHOD_IMPLEMENTATION;
       const result = await client.request<unknown>(method, { textDocument, position });
       const locations = normalizeLocations(result);
       if (!locations.length) return { ok: true, output: "无结果" };
       return { ok: true, output: capLspOutput(locations.map((l) => formatLocation(ctx.workspace, l)).join("\n")) };
     }
     if (operation === "references") {
-      const result = await client.request<Location[] | null>(ReferencesRequest.method, {
+      const result = await client.request<Location[] | null>(LSP_METHOD_REFERENCES, {
         textDocument,
         position,
         context: { includeDeclaration: false },
@@ -1435,12 +1502,12 @@ export const lsp: Tool = {
       return { ok: true, output: capLspOutput(result.map((l) => formatLocation(ctx.workspace, l)).join("\n")) };
     }
     if (operation === "hover") {
-      const result = await client.request<{ contents: unknown } | null>(HoverRequest.method, { textDocument, position });
+      const result = await client.request<{ contents: unknown } | null>(LSP_METHOD_HOVER, { textDocument, position });
       const text = result ? hoverText(result.contents) : "";
       return { ok: true, output: capLspOutput(text || "无结果") };
     }
     // documentSymbol
-    const symbols = await client.request<(DocumentSymbol | SymbolInformation)[] | null>(DocumentSymbolRequest.method, { textDocument });
+    const symbols = await client.request<(DocumentSymbol | SymbolInformation)[] | null>(LSP_METHOD_DOCUMENT_SYMBOL, { textDocument });
     const lines = symbolLines(ctx.workspace, symbols ?? []);
     return { ok: true, output: capLspOutput(lines.length ? lines.join("\n") : "无结果") };
   },

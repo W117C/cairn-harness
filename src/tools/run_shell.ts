@@ -114,7 +114,10 @@ export const run_shell: Tool = {
           // 第 11 次 shell 调用起 Node 打 MaxListenersExceededWarning，且每次的 onAbort 闭包
           // （含 child 引用与 ≤32KB 输出缓冲）被 signal 拖到 run 结束才释放。
           // 与 B7 的 onRootAbort「注册必配对摘除」同口径。
-          handle.child.once("close", () => ctx.signal?.removeEventListener("abort", onAbort));
+          const detachAbort = (): void => { ctx.signal?.removeEventListener("abort", onAbort); };
+          handle.child.once("close", detachAbort);
+          // spawn 'error' 路径同样要摘（close 未必触发，同 background-tasks.ts 口径）。
+          handle.child.once("error", detachAbort);
         }
       }
       handle.child.stdout?.on("data", collect);

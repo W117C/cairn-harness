@@ -36,6 +36,8 @@ export interface PostRunReadingInput {
   /** 尾工让位信号（2026-11-06）：读数转注册尾工后，下一场 run 入口让位（awaitSessionTailWork）
    *  触发 abort ⇒ 反思竞速即刻返回 null（fail-open），不再占着让位等待。 */
   signal?: AbortSignal;
+  /** 可选预读事件流（如装配根刚 replay 完且未追加新事件），缺省时内部 replay(logPath)。 */
+  preloadedEvents?: AgentEvent[];
 }
 
 /** 反思轮缺省限时：60s。反思是收尾读数的一支（fail-open），不该拖住任何等待它的东西。 */
@@ -68,7 +70,7 @@ export async function emitPostRunReadings(input: PostRunReadingInput): Promise<v
   let allEvents: AgentEvent[] = [];
   let events: AgentEvent[] = [];
   try {
-    allEvents = await replay(input.logPath);
+    allEvents = input.preloadedEvents ?? await replay(input.logPath);
     events = eventsForCurrentRun(allEvents, { includeWorkers: true });
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
@@ -131,19 +133,29 @@ export async function emitPostRunReadings(input: PostRunReadingInput): Promise<v
           // 会让下一场 run 的让位等待吃满 120s 保险丝。到点/让位返回 null ⇒ runEvolution fail-open
           // 回规则兜底（真 provider 慢 ≠ 丢账，规则补丁照落）。
           const input_ = input;
-          return await Promise.race([
-            consumeReflectOutput(input_.reflectProviderFor!(req.instruction)),
-            new Promise<null>((resolve) => {
-              const t = setTimeout(() => resolve(null), input_.reflectDeadlineMs ?? REFLECT_DEADLINE_MS);
-              (t as { unref?: () => void }).unref?.();
-            }),
-            ...(input_.signal !== undefined
-              ? [new Promise<null>((resolve) => {
-                  if (input_.signal!.aborted) { resolve(null); return; }
-                  input_.signal!.addEventListener("abort", () => resolve(null), { once: true });
-                })]
-              : []),
-          ]);
+          let abortCleanup: (() => void) | undefined;
+          let timerId: ReturnType<typeof setTimeout> | undefined;
+          try {
+            return await Promise.race([
+              consumeReflectOutput(input_.reflectProviderFor!(req.instruction)),
+              new Promise<null>((resolve) => {
+                timerId = setTimeout(() => resolve(null), input_.reflectDeadlineMs ?? REFLECT_DEADLINE_MS);
+                (timerId as { unref?: () => void }).unref?.();
+              }),
+              ...(input_.signal !== undefined
+                ? [new Promise<null>((resolve) => {
+                    const sig = input_.signal!;
+                    if (sig.aborted) { resolve(null); return; }
+                    const onAbort = () => resolve(null);
+                    sig.addEventListener("abort", onAbort, { once: true });
+                    abortCleanup = () => sig.removeEventListener("abort", onAbort);
+                  })]
+                : []),
+            ]);
+          } finally {
+            if (timerId !== undefined) clearTimeout(timerId);
+            abortCleanup?.();
+          }
         };
     const evo = await runEvolution(events, input.workspace, input.sessionId ?? input.logPath, reflect === undefined ? undefined : { reflect });
     if (evo.persistedTo !== null && evo.patches.length > 0) {

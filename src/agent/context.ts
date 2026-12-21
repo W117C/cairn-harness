@@ -577,9 +577,19 @@ export function createContextProjector(
       const previousAt = e.reasoningId === undefined ? undefined : reasoningMessages.get(e.reasoningId);
       const previous = previousAt === undefined ? undefined : msgs[previousAt];
       const tool = { id: e.id, type: "function" as const, function: { name: e.name, arguments: JSON.stringify(e.args) } };
-      const answeredIds = new Set(previous?.tool_calls?.map(call => call.id) ?? []);
-      if (state && previous?.role === "assistant" && previousAt !== undefined &&
-          msgs.slice(previousAt + 1).every(msg => msg.role === "tool" && answeredIds.has(msg.tool_call_id ?? ""))) {
+      let appendToPrevious = false;
+      if (state && previous?.role === "assistant" && previousAt !== undefined) {
+        const answeredIds = new Set(previous.tool_calls?.map(call => call.id) ?? []);
+        appendToPrevious = true;
+        for (let k = previousAt + 1; k < msgs.length; k++) {
+          const msg = msgs[k]!;
+          if (msg.role !== "tool" || !answeredIds.has(msg.tool_call_id ?? "")) {
+            appendToPrevious = false;
+            break;
+          }
+        }
+      }
+      if (appendToPrevious && previous !== undefined && previousAt !== undefined) {
         // 写时复制：`finalize()` 交出去的快照只做数组浅拷贝，原地改 `previous` 会让**上一轮已经
         // 发出去的投影**跟着变（provider 侧对同一份对象重试/记账时就会看到两份不同的历史）。
         msgs[previousAt] = { ...previous, tool_calls: [...(previous.tool_calls ?? []), tool] };
@@ -621,27 +631,30 @@ export function createContextProjector(
   const finalize = (): ContextMessage[] => {
     // 只把「已落位的消息」拷进快照，再在快照上 flush 尚未收口的 delta 与尾部补注。
     // 活状态原封不动：后续同 callId 的 delta 仍会并进同一条正文，与全量重投影同形。
-    const snapshot: ProjectorSnapshot = {
-      msgs: snapshotMessages(msgs),
-      deltaBuf: new Map(deltaBuf),
-      deltaOrder: [...deltaOrder],
-      reasoning: new Map(reasoning),
-      reasoningByCall: new Map(reasoningByCall),
-      reasoningMessages: new Map(reasoningMessages),
-    };
-    flushDeltasInto(snapshot);
-    if (!injected && envelope) snapshot.msgs.push({ role: "user", content: envelope });
+    const snapshotMsgs = snapshotMessages(msgs);
+    if (deltaOrder.length > 0) {
+      const snapshot: ProjectorSnapshot = {
+        msgs: snapshotMsgs,
+        deltaBuf: new Map(deltaBuf),
+        deltaOrder: [...deltaOrder],
+        reasoning,
+        reasoningByCall: new Map(reasoningByCall),
+        reasoningMessages: new Map(reasoningMessages),
+      };
+      flushDeltasInto(snapshot);
+    }
+    if (!injected && envelope) snapshotMsgs.push({ role: "user", content: envelope });
     if (!contractInjected && contract !== undefined) {
-      if (contractAtHead) snapshot.msgs.unshift({ role: "user", content: contract });
-      else snapshot.msgs.push({ role: "user", content: contract });
+      if (contractAtHead) snapshotMsgs.unshift({ role: "user", content: contract });
+      else snapshotMsgs.push({ role: "user", content: contract });
     }
     trackAppended();
     // 收尾时仍有未答调用 ⇒ `closeDanglingToolCalls` 要补一条说明，不能走恒等快路。
     // 这一条**不粘滞**：它只描述「此刻这一份快照」，补完结果后的下一轮又可以是干净的。
     const dangling = pendingCalls !== null && pendingCalls.length > 0;
     // 干净历史：三道闸都是恒等变换 ⇒ 直接交快照。脏了就走原路（全量收束），语义不变。
-    if (!finishDirty && !dangling) return snapshot.msgs;
-    return finishProjection(snapshot.msgs);
+    if (!finishDirty && !dangling) return snapshotMsgs;
+    return finishProjection(snapshotMsgs);
   };
 
   const invalidation = (newEvents: readonly AgentEvent[]): string | null => {

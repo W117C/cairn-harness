@@ -1,12 +1,9 @@
 // M2e：MCP 适配器（§9.7）。唯一外部协议；官方 TS SDK（@modelcontextprotocol/sdk）；
 // stdio + http/sse 两种传输；工具以 mcp__plugin_<plugin>_<server>__<tool> 进统一注册表、
 // 走同一权限门、无特权。server 状态 = 事件流投影消费面（statuses() 供面板，无隐藏状态）。
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+// 启动热路径：SDK（及 zod/ajv 依赖树，约 100ms）延迟到真正连 MCP server 时才动态加载。
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { withTimeout } from "../../net";
 import { processLiveness } from "../../process-liveness";
 import type { McpGrade } from "../../permissions/autonomy";
@@ -226,24 +223,39 @@ export function resolveStdioServerParams(
   };
 }
 
-export function defaultClientFactory(cfg: McpServerConfig): Promise<{ client: Transport extends never ? never : Client; transport: Transport }> {
+export async function defaultClientFactory(cfg: McpServerConfig): Promise<{ client: Client; transport: Transport }> {
   const clientInfo = { name: "dsh-agent", version: "0.1.0" };
-  const client = new Client(clientInfo);
-  let transport: Transport;
   const type = cfg.type ?? (cfg.command ? "stdio" : cfg.url ? "http" : "stdio");
   if (type === "stdio") {
     if (typeof cfg.command !== "string" || cfg.command === "") {
-      return Promise.reject(new Error("stdio server 缺少 command"));
+      throw new Error("stdio server 缺少 command");
     }
-    transport = new StdioClientTransport(resolveStdioServerParams(cfg));
-  } else if (type === "sse") {
-    if (typeof cfg.url !== "string") return Promise.reject(new Error("sse server 缺少 url"));
-    transport = new SSEClientTransport(new URL(cfg.url), cfg.headers ? { requestInit: { headers: cfg.headers } } : undefined);
-  } else {
-    if (typeof cfg.url !== "string") return Promise.reject(new Error("http server 缺少 url"));
-    transport = new StreamableHTTPClientTransport(new URL(cfg.url), cfg.headers ? { requestInit: { headers: cfg.headers } } : undefined);
+    const [{ Client }, { StdioClientTransport }] = await Promise.all([
+      import("@modelcontextprotocol/sdk/client/index.js"),
+      import("@modelcontextprotocol/sdk/client/stdio.js"),
+    ]);
+    return { client: new Client(clientInfo), transport: new StdioClientTransport(resolveStdioServerParams(cfg)) };
   }
-  return Promise.resolve({ client, transport } as { client: Client; transport: Transport });
+  if (type === "sse") {
+    if (typeof cfg.url !== "string") throw new Error("sse server 缺少 url");
+    const [{ Client }, { SSEClientTransport }] = await Promise.all([
+      import("@modelcontextprotocol/sdk/client/index.js"),
+      import("@modelcontextprotocol/sdk/client/sse.js"),
+    ]);
+    return {
+      client: new Client(clientInfo),
+      transport: new SSEClientTransport(new URL(cfg.url), cfg.headers ? { requestInit: { headers: cfg.headers } } : undefined),
+    };
+  }
+  if (typeof cfg.url !== "string") throw new Error("http server 缺少 url");
+  const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
+    import("@modelcontextprotocol/sdk/client/index.js"),
+    import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
+  ]);
+  return {
+    client: new Client(clientInfo),
+    transport: new StreamableHTTPClientTransport(new URL(cfg.url), cfg.headers ? { requestInit: { headers: cfg.headers } } : undefined),
+  };
 }
 
 /** ${PLUGIN_ROOT} / ${PROJECT_DIR} / ${user_config.*} 展开（CC .mcp.json 同款；stdio 无 shell，展开在本层做）。
@@ -524,8 +536,11 @@ export class McpManager {
         const reason = signal.reason instanceof Error ? signal.reason.message : String(signal.reason);
         return { ok: false, output: "[cancelled] MCP tools/call 已取消: " + reason };
       }
-      if (timeout !== undefined && err instanceof McpError && err.code === ErrorCode.RequestTimeout) {
-        return { ok: false, output: `MCP tools/call 失败: ${label} 超时：${String(timeout)}ms 内未完成` };
+      if (timeout !== undefined) {
+        const sdk = await import("@modelcontextprotocol/sdk/types.js").catch(() => null);
+        if (sdk !== null && err instanceof sdk.McpError && err.code === sdk.ErrorCode.RequestTimeout) {
+          return { ok: false, output: `MCP tools/call 失败: ${label} 超时：${String(timeout)}ms 内未完成` };
+        }
       }
       return { ok: false, output: "MCP tools/call 失败: " + (err instanceof Error ? err.message : String(err)) };
     } finally {

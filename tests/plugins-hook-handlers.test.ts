@@ -1,10 +1,10 @@
 // 第 1000 页判卷：hook handler 类型兑现。
 // 口径：类型枚举声明了五档 handler，运行侧此前只认 command——http 连 URL 都无处写，mcp_tool 会绕过
 // 工具裁剪。本文件钉「兑现的档位真跑且折进同一套决策语义」「坏形状在装载期就出声」「没兑现的如实点名」。
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { HookEngine, type HookEngineOptions } from "../src/agent/plugins";
 import {
   HOOK_OUTPUT_CAP, dedupKey, hookPayloadJson, hookShapeRejection, hookStdinJson, hookUrlAllowed,
@@ -19,8 +19,15 @@ function mk(event: LoadedHookDef["event"], handler: HookHandlerDef, over: Partia
 
 interface FetchCall { url: string; headers: Record<string, string>; body: string; timeoutMs: number }
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function tempRoot(): Promise<string> {
-  return await mkdtemp(join(tmpdir(), "hook-handlers-"));
+  const dir = await mkdtemp(join(tmpdir(), "hook-handlers-"));
+  tempDirs.push(dir);
+  return dir;
 }
 
 /** 注入面替身：http 与 MCP 都在这一层收口——判卷不碰网络，也不碰真 server。 */

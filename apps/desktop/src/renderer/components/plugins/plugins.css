@@ -106,6 +106,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  margin-bottom: var(--space-lg);
   min-width: 0;
   border-bottom: 1px solid var(--hairline);
 }
@@ -802,7 +803,7 @@
   cursor: pointer;
 }
 
-.plugin-mark.lg { width: 40px; height: 40px; border-radius: 9px; }
+.plugin-mark.lg { flex: none; width: 40px; height: 40px; border-radius: 9px; }
 
 .plugin-store-copy { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
 
@@ -953,7 +954,7 @@
   letter-spacing: 0.01em;
 }
 .plugin-discover .plugin-shelf-rows {
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: 12px;
 }
 .plugin-discover .plugin-store-card {
@@ -990,7 +991,8 @@
 
 /* 已安装页同样卡片化（2026-12-18）：和发现页同一门卡片语言（边界 + 圆角 + bg-000 底），
    仍保持行式（每行开关 / 能力钮多）。 */
-.plugin-installed .plugin-operational-list { gap: 12px; }
+.plugin-installed { container-type: inline-size; }
+.plugin-installed .plugin-operational-list { gap: 10px; }
 .plugin-installed .plugin-operational-list > h2 {
   padding-bottom: 0;
   color: hsl(var(--text-300));
@@ -1013,4 +1015,12 @@
 }
 .plugin-installed .plugin-store-main { align-items: flex-start; gap: 12px; }
 .plugin-installed .plugin-store-title { flex-wrap: wrap; row-gap: 4px; }
-.plugin-installed .plugin-store-actions { align-self: center; }
+.plugin-installed .plugin-store-actions { align-self: center; flex-wrap: wrap; }
+@container (max-width: 760px) {
+  .plugin-installed .plugin-operational-list .plugin-store-card {
+    flex-direction: column; gap: 12px;
+  }
+  .plugin-installed .plugin-store-main { width: 100%; }
+  .plugin-installed .plugin-store-actions { align-self: stretch; }
+  .plugin-installed .plugin-hover-act { opacity: 1; }
+}

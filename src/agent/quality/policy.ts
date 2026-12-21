@@ -104,7 +104,14 @@ export function qualityThinkingPolicy(input: {
     }
   }
   const current = input.events.slice(start);
-  const lastVerify = [...current].reverse().find((e) => e.type === "verify_result");
+  let lastVerify: Extract<AgentEvent, { type: "verify_result" }> | undefined;
+  for (let i = current.length - 1; i >= 0; i -= 1) {
+    const event = current[i]!;
+    if (event.type === "verify_result") {
+      lastVerify = event;
+      break;
+    }
+  }
   if (lastVerify !== undefined && lastVerify.type === "verify_result" && !lastVerify.ok) return "high";
   const hasToolCall = current.some((e) => e.type === "tool_call");
   if (!hasToolCall || input.round < planRounds) return "high";

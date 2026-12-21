@@ -295,6 +295,26 @@ const replayCache = new Map<string, ReplayCacheEntry>();
  *  tailBad = 已跳过、当批仍在尾部的坏行行号（其后一旦出现新事件即转为非尾部 → 抛）。 */
 interface ReplayCacheEntry { ino: number; offset: number; events: AgentEvent[]; line: number; tailBad: number[] }
 const REPLAY_CACHE_MAX = 32;
+/** 整份已解析事件常驻内存：实测堆占用约 1–2× 日志字节（小事件更贵）。只限条数时 32 个长会话能把
+ *  主进程堆撑到数百 MB；按已消费日志字节设总预算，超预算淘汰最久未用且不是本次调用方的条目
+ *  （淘汰只让下次回退到全量解析，语义不变）。 */
+const REPLAY_CACHE_BUDGET_BYTES = 32 * 1024 * 1024;
+
+function trimReplayCache(keepPath: string): void {
+  let total = 0;
+  for (const entry of replayCache.values()) total += entry.offset;
+  for (const [p, entry] of replayCache) {
+    if (total <= REPLAY_CACHE_BUDGET_BYTES) break;
+    if (p === keepPath) continue;
+    replayCache.delete(p);
+    total -= entry.offset;
+  }
+}
+
+/** 仅测试用：当前缓存里的日志路径（插入序 = 淘汰序，最旧在前）。 */
+export function replayCachePathsForTest(): string[] {
+  return [...replayCache.keys()];
+}
 
 function parseReplayLine(t: string): AgentEvent | null {
   let parsed: unknown;
@@ -363,14 +383,19 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
       const midBad = bad.filter((l) => l < lastGood);
       if (midBad.length > 0) throw midBadLineError(path, midBad);
       if (bad.length > 0) console.warn(`[events] replayIncremental 跳过尾部 ${String(bad.length)} 条坏行（降级容错）: ${path}`);
+      replayCache.delete(path); // 先删再判上限：替换自己的旧条目（ino 变了）不该多挤掉一条
       if (replayCache.size >= REPLAY_CACHE_MAX) {
         const oldest = replayCache.keys().next().value;
         if (oldest !== undefined) replayCache.delete(oldest);
       }
       const entry: ReplayCacheEntry = { ino: st.ino, offset, events, line: completeInit.length, tailBad: bad };
       replayCache.set(path, entry);
+      trimReplayCache(path);
       return entry.events.slice();
     }
+    // 访问即挪到插入序末尾（Map 插入序 = 淘汰序）：当前活跃会话不会因别的会话挤预算而被淘汰重读。
+    replayCache.delete(path);
+    replayCache.set(path, cached);
     // 增量：只读上次偏移之后的完整行（半写尾行留待完整落盘——不推进偏移、不重复解析）
     const len = st.size - cached.offset;
     if (len <= 0) return cached.events.slice();
@@ -402,6 +427,7 @@ async function replayIncrementalInner(path: string): Promise<AgentEvent[]> {
     cached.offset += consumed;
     cached.line += done;
     cached.tailBad = fresh.length > 0 ? [...bad] : [...cached.tailBad, ...bad];
+    trimReplayCache(path);
     return cached.events.slice();
   } finally {
     closeSync(fd);

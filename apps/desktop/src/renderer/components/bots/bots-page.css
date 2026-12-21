@@ -1,25 +1,9 @@
-/* Bot 独立页（2026-12-18）：与 page-frame 同一条版心（960）与同一套静默配色。
-   卡片用 hairline + bg-000 抬一层，不再是侧栏里那圈 10px 的密集小字。 */
-.bots-page {
-  width: 100%; max-width: 960px; min-width: 0; margin: 0 auto;
-  padding: var(--space-xl) var(--space-xl) 56px;
-  display: flex; flex-direction: column; gap: var(--space-lg);
+.bots-page .page-frame-content {
+  display: grid; gap: var(--space-lg); align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
 }
-.bots-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-lg); }
-.bots-page-heading { min-width: 0; }
-.bots-title {
-  margin: 0; color: hsl(var(--text-000)); font-size: 24px; line-height: 1.3;
-  font-weight: var(--fw-semibold);
-}
-.bots-lede {
-  margin: 6px 0 0; max-width: 68ch; color: hsl(var(--text-300));
-  font-size: var(--fs-body-sm); line-height: 1.7;
-}
-.bots-lede code {
-  margin: 0 3px; padding: 1px 5px; border-radius: var(--radius-xs);
-  background: hsl(var(--bg-200)); color: hsl(var(--text-000)); font-family: var(--mono);
-  font-size: var(--fs-caption-sm);
-}
+.bots-page .page-frame-content > :not(.bots-section),
+.bots-section:has(.bot-card + .bot-card) { grid-column: 1 / -1; }
 .bots-section { display: flex; flex-direction: column; gap: var(--space-sm); }
 .bots-section-head { display: flex; align-items: baseline; gap: 8px; }
 .bots-section-head h2 {
@@ -31,13 +15,13 @@
   background: hsl(var(--bg-200)); color: hsl(var(--text-300));
   font-size: var(--fs-caption-xs); text-align: center; font-variant-numeric: tabular-nums;
 }
-.bots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-md); }
+.bots-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-md); }
 
 .bot-card {
   display: flex; flex-direction: column; gap: var(--space-sm);
   min-width: 0; padding: var(--space-16);
   border: 1px solid var(--hairline); border-radius: var(--radius-md);
-  background: hsl(var(--bg-000)); box-shadow: var(--shadow-card);
+  background: hsl(var(--bg-000) / 55%);
 }
 .bot-card[data-paused="true"] { opacity: .74; }
 .bot-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -115,8 +99,5 @@
   padding: var(--space-sm) var(--space-md); border: 1px solid hsl(var(--color-danger) / 35%);
   border-radius: var(--radius-sm); color: hsl(var(--color-danger-ink)); font-size: var(--fs-body-sm);
 }
-.bots-skeleton { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-md); }
+.bots-skeleton { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-md); }
 .bots-skeleton-card { height: 220px; border-radius: var(--radius-md); background: hsl(var(--bg-200)); animation: breathe 1.6s ease-in-out infinite; }
-@media (max-width: 720px) {
-  .bots-page { padding: var(--space-lg) var(--space-16) 32px; }
-}

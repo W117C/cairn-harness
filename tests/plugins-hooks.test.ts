@@ -1,8 +1,8 @@
 // M2e 任务 5 单测：exit 2 阻断 / stdout JSON 决策放行与拒绝 / 非零退出非阻塞 /
 // 10k 上限与超限落盘 / 超时 SIGKILL 强杀 / 同事件并行与跨层去重 / matcher 命中 /
 // env 三变量注入 / 只读档静态危险拒跑 / 非 command 类型跳过警告 / 决策解析与合并。
-import { describe, expect, it } from "vitest";
-import { readFile, mkdtemp } from "node:fs/promises";
+import { afterAll, describe, expect, it } from "vitest";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -28,8 +28,14 @@ function mkHook(event: HookEventName, command: string | string[], over: Partial<
   };
 }
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function makeEngine(hooks: LoadedHookDef[], over: Partial<HookEngineOptions> = {}): Promise<HookEngine> {
   const dataRoot = await mkdtemp(join(tmpdir(), "m2e-hooks-"));
+  tempDirs.push(dataRoot);
   return new HookEngine({
     hooks,
     workspace: dataRoot, // hook 子进程 cwd 必须真实存在

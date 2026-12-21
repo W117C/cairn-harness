@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SettingsRow } from "../src/renderer/components/settings-ui";
+import { readAppSurface } from "./helpers/app-surface";
+
+const appSurface = readAppSurface();
 
 const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
 
@@ -80,7 +83,7 @@ describe("设计面·减法", () => {
     // 独立窗格窗口确实声明了它
     expect(popout).toMatch(/<PaneDock[\s\S]{0,400}?inPopout/);
     // 2026-10-24 单窗格模式：「恢复多面板布局」按钮随网格整体撤下（主窗也没有了）。
-    expect(dock).not.toContain('aria-label="恢复多面板布局"');
+    expect(appSurface).not.toContain('aria-label="恢复多面板布局"');
   });
 
   it("⑦ markdown 表格只留横线（阅读面里不摆 Excel）", () => {
@@ -138,7 +141,7 @@ describe("次级说明不许替布局说话（2026-11-01 第 866 页 · 业主�
       "连接搜索服务，让助手查找网页", "开启后，助手可在对话中请求检索网页", "连接你信任的本地搜索服务时开启",
       "macOS 侧栏半透明；默认关", "这是默认值；", "重新显示首屏的七项设置检查", "窗口不在前台时发系统通知",
     ]) {
-      expect(descs, `这句是布局/标签已经说过的：${gone}`).not.toContain(gone);
+      expect(appSurface, `这句是布局/标签已经说过的：${gone}`).not.toContain(gone);
     }
   });
 });

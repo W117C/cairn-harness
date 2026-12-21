@@ -1,10 +1,10 @@
 // M7 影响面层验收：跨文件调用边抽取 / 上下向查询 / 增量重解析 / 缓存不出仓库 / 坏 wasm fail-loud。
 // 判卷靶子 = fixtures/impact/mini-repo（已知调用图）+ expect-edges.json（sha256 冻结）。
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   buildImpact,
   defaultImpactCacheDir,
@@ -26,86 +26,90 @@ function edgeKey(e: { from: string; to: string; symbol: string; refLine: number;
   return [e.from, e.to, e.symbol, e.refLine, e.defLine].join("\u241F");
 }
 
+const tempDirs: string[] = [];
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function freshBuild(): Promise<{ graph: ImpactGraph; cacheDir: string }> {
-  const cacheDir = await mkdtemp(join(tmpdir(), "impact-test-"));
+  const cacheDir = await makeTempDir("impact-test-");
   const graph = await buildImpact({ workspace: MINI_REPO, cacheDir });
   return { graph, cacheDir };
 }
 
 describe("影响面·调用图抽取（mini-repo 判卷）", () => {
-  it("①抽出的跨文件调用集 == expect-edges.json（集合相等）", async () => {
-    const { graph } = await freshBuild();
-    expect(graph.edges.map(edgeKey).sort()).toEqual(EXPECT_EDGES.map(edgeKey).sort());
+  let sharedGraph: ImpactGraph;
+  beforeAll(async () => {
+    sharedGraph = (await freshBuild()).graph;
   });
 
-  it("②边数 = 6（判卷已知调用图）", async () => {
-    const { graph } = await freshBuild();
-    expect(graph.edges.length).toBe(6);
+  it("①抽出的跨文件调用集 == expect-edges.json（集合相等）", () => {
+    expect(sharedGraph.edges.map(edgeKey).sort()).toEqual(EXPECT_EDGES.map(edgeKey).sort());
   });
 
-  it("③每条期望边都在图里（逐条存在性）", async () => {
-    const { graph } = await freshBuild();
-    const have = new Set(graph.edges.map(edgeKey));
+  it("②边数 = 6（判卷已知调用图）", () => {
+    expect(sharedGraph.edges.length).toBe(6);
+  });
+
+  it("③每条期望边都在图里（逐条存在性）", () => {
+    const have = new Set(sharedGraph.edges.map(edgeKey));
     for (const e of EXPECT_EDGES) expect(have.has(edgeKey(e))).toBe(true);
   });
 
-  it("④文件清单 = 4 个源文件（workspace 相对、排序）", async () => {
-    const { graph } = await freshBuild();
-    expect(graph.files).toEqual(["app.js", "math.js", "metrics.ts", "utils.js"]);
+  it("④文件清单 = 4 个源文件（workspace 相对、排序）", () => {
+    expect(sharedGraph.files).toEqual(["app.js", "math.js", "metrics.ts", "utils.js"]);
   });
 
-  it("⑤add 的定义点只在 utils.js:1", async () => {
-    const { graph } = await freshBuild();
-    const defs = graph.defs.get("add") ?? [];
+  it("⑤add 的定义点只在 utils.js:1", () => {
+    const defs = sharedGraph.defs.get("add") ?? [];
     expect(defs).toEqual([{ symbol: "add", file: "utils.js", line: 1 }]);
   });
 
-  it("⑥compute 的引用点 = app.js:5 与 metrics.ts:4（排序）", async () => {
-    const { graph } = await freshBuild();
-    expect(graph.refs.get("compute")).toEqual([
+  it("⑥compute 的引用点 = app.js:5 与 metrics.ts:4（排序）", () => {
+    expect(sharedGraph.refs.get("compute")).toEqual([
       { symbol: "compute", file: "app.js", line: 5 },
       { symbol: "compute", file: "metrics.ts", line: 4 },
     ]);
   });
 
-  it("⑦向上：add 的跨文件调用方 = math.js:4, math.js:10, app.js:6", async () => {
-    const { graph } = await freshBuild();
-    expect(upward(graph, "add")).toEqual([
+  it("⑦向上：add 的跨文件调用方 = math.js:4, math.js:10, app.js:6", () => {
+    expect(upward(sharedGraph, "add")).toEqual([
       { symbol: "add", file: "app.js", line: 6 },
       { symbol: "add", file: "math.js", line: 4 },
       { symbol: "add", file: "math.js", line: 10 },
     ]);
   });
 
-  it("⑧向上：mul 的跨文件调用方 = math.js:5（utils.js 内自调用被排除）", async () => {
-    const { graph } = await freshBuild();
-    expect(upward(graph, "mul")).toEqual([{ symbol: "mul", file: "math.js", line: 5 }]);
+  it("⑧向上：mul 的跨文件调用方 = math.js:5（utils.js 内自调用被排除）", () => {
+    expect(upward(sharedGraph, "mul")).toEqual([{ symbol: "mul", file: "math.js", line: 5 }]);
   });
 
-  it("⑨向下：math.js 调用谁 = utils.js:1(add) 与 utils.js:5(mul)", async () => {
-    const { graph } = await freshBuild();
-    expect(downward(graph, "math.js")).toEqual([
+  it("⑨向下：math.js 调用谁 = utils.js:1(add) 与 utils.js:5(mul)", () => {
+    expect(downward(sharedGraph, "math.js")).toEqual([
       { symbol: "add", file: "utils.js", line: 1 },
       { symbol: "mul", file: "utils.js", line: 5 },
     ]);
   });
 
-  it("⑩向下：app.js 调用谁 = math.js:3(compute) 与 utils.js:1(add)（自身 main() 自调用排除）", async () => {
-    const { graph } = await freshBuild();
-    expect(downward(graph, "app.js")).toEqual([
+  it("⑩向下：app.js 调用谁 = math.js:3(compute) 与 utils.js:1(add)（自身 main() 自调用排除）", () => {
+    expect(downward(sharedGraph, "app.js")).toEqual([
       { symbol: "add", file: "utils.js", line: 1 },
       { symbol: "compute", file: "math.js", line: 3 },
     ]);
   });
 
-  it("⑪向上：未知符号 → 空清单（不抛）", async () => {
-    const { graph } = await freshBuild();
-    expect(upward(graph, "no_such_symbol")).toEqual([]);
+  it("⑪向上：未知符号 → 空清单（不抛）", () => {
+    expect(upward(sharedGraph, "no_such_symbol")).toEqual([]);
   });
 
-  it("⑫向下：图中不存在的文件 → 空清单（不抛）", async () => {
-    const { graph } = await freshBuild();
-    expect(downward(graph, "ghost.js")).toEqual([]);
+  it("⑫向下：图中不存在的文件 → 空清单（不抛）", () => {
+    expect(downward(sharedGraph, "ghost.js")).toEqual([]);
   });
 });
 
@@ -117,7 +121,7 @@ describe("影响面·增量与缓存", () => {
   });
 
   it("⑭同缓存二次构建：parsed=0, fromTagsCache=4（全部命中，零重解析）", async () => {
-    const cacheDir = await mkdtemp(join(tmpdir(), "impact-test-"));
+    const cacheDir = await makeTempDir("impact-test-");
     const g1 = await buildImpact({ workspace: MINI_REPO, cacheDir });
     expect(g1.parsed).toBe(4);
     const g2 = await buildImpact({ workspace: MINI_REPO, cacheDir });
@@ -127,8 +131,8 @@ describe("影响面·增量与缓存", () => {
   });
 
   it("⑮改一个文件（mtime+size 变化）：只重解析该文件（parsed=1, cache=3），边集随之更新", async () => {
-    const ws = await mkdtemp(join(tmpdir(), "impact-incr-"));
-    const cacheDir = await mkdtemp(join(tmpdir(), "impact-incr-cache-"));
+    const ws = await makeTempDir("impact-incr-");
+    const cacheDir = await makeTempDir("impact-incr-cache-");
     for (const f of ["utils.js", "math.js", "app.js"]) {
       await writeFile(join(ws, f), await readFile(join(MINI_REPO, f)), "utf8");
     }
@@ -146,13 +150,13 @@ describe("影响面·增量与缓存", () => {
 
   it("⑯用户仓库内无缓存文件（缓存只落 cacheDir；mini-repo 文件集不变）", async () => {
     const before = (await readdir(MINI_REPO)).sort();
-    const cacheDir = await mkdtemp(join(tmpdir(), "impact-test-"));
+    const cacheDir = await makeTempDir("impact-test-");
     await buildImpact({ workspace: MINI_REPO, cacheDir });
     expect((await readdir(MINI_REPO)).sort()).toEqual(before);
   });
 
   it("⑰缓存条目落在指定 cacheDir 内（sha1(absPath).json，4 条）", async () => {
-    const cacheDir = await mkdtemp(join(tmpdir(), "impact-test-"));
+    const cacheDir = await makeTempDir("impact-test-");
     await buildImpact({ workspace: MINI_REPO, cacheDir });
     const entries = await readdir(cacheDir);
     expect(entries.length).toBe(4);
@@ -200,7 +204,7 @@ describe("影响面·增量与缓存", () => {
 
 describe("影响面·fileImpact（编辑后影响面）", () => {
   it("㉑math.js 的 fileImpact：symbols 含 compute/topUp，up = 二者的跨文件调用方（compute 被 app.js/metrics.ts 调用）", async () => {
-    const r = await fileImpact(MINI_REPO, "math.js", await mkdtemp(join(tmpdir(), "impact-test-")));
+    const r = await fileImpact(MINI_REPO, "math.js", await makeTempDir("impact-test-"));
     expect(r).not.toBeNull();
     expect(r!.symbols).toContain("compute");
     expect(r!.symbols).toContain("topUp");
@@ -210,14 +214,14 @@ describe("影响面·fileImpact（编辑后影响面）", () => {
   });
 
   it("㉒utils.js 的 fileImpact：up = add/mul 的全部跨文件调用方（4 条）", async () => {
-    const r = await fileImpact(MINI_REPO, "utils.js", await mkdtemp(join(tmpdir(), "impact-test-")));
+    const r = await fileImpact(MINI_REPO, "utils.js", await makeTempDir("impact-test-"));
     expect(r!.up.length).toBe(4);
     const files = r!.up.map((s) => s.file).sort();
     expect(files).toEqual(["app.js", "math.js", "math.js", "math.js"]);
   });
 
   it("㉓图中不存在的文件 → null（loop 钩子据此不发事件）", async () => {
-    const r = await fileImpact(MINI_REPO, "ghost.ts", await mkdtemp(join(tmpdir(), "impact-test-")));
+    const r = await fileImpact(MINI_REPO, "ghost.ts", await makeTempDir("impact-test-"));
     expect(r).toBeNull();
   });
 });
@@ -234,7 +238,7 @@ describe("影响面·坏 wasm fail-loud（判卷降级边界）", () => {
     try {
       let thrown: unknown = null;
       try {
-        await buildImpact({ workspace: MINI_REPO, cacheDir: await mkdtemp(join(tmpdir(), "impact-test-")) });
+        await buildImpact({ workspace: MINI_REPO, cacheDir: await makeTempDir("impact-test-") });
       } catch (e) {
         thrown = e;
       }
@@ -256,7 +260,7 @@ describe("影响面·坏 wasm fail-loud（判卷降级边界）", () => {
     __setWts(broken);
     try {
       await expect(
-        fileImpact(MINI_REPO, "utils.js", await mkdtemp(join(tmpdir(), "impact-test-"))),
+        fileImpact(MINI_REPO, "utils.js", await makeTempDir("impact-test-")),
       ).rejects.toMatchObject({ name: "ImpactUnavailableError" });
     } finally {
       __setWts(null);
@@ -267,11 +271,11 @@ describe("影响面·坏 wasm fail-loud（判卷降级边界）", () => {
   it("㉖坏 wasm 不影响单文件语法错误的静默降级（坏文件返回空 tags 不抛）", async () => {
     __setWts(null);
     __resetLangCache();
-    const ws = await mkdtemp(join(tmpdir(), "impact-badfile-"));
+    const ws = await makeTempDir("impact-badfile-");
     await mkdir(join(ws, "src"), { recursive: true });
     await writeFile(join(ws, "src", "ok.js"), "function alpha() { return 1; }\nexport { alpha };\n", "utf8");
     await writeFile(join(ws, "src", "broken.js"), "function oops( { \n", "utf8");
-    const g = await buildImpact({ workspace: ws, cacheDir: await mkdtemp(join(tmpdir(), "impact-test-")) });
+    const g = await buildImpact({ workspace: ws, cacheDir: await makeTempDir("impact-test-") });
     // broken.js 解析不出 tags：不会贡献 def/ref，但 ok.js 正常
     expect(g.edges).toEqual([]);
     expect(g.files).toContain("src/broken.js");
@@ -280,8 +284,8 @@ describe("影响面·坏 wasm fail-loud（判卷降级边界）", () => {
 
 describe("影响面·边界", () => {
   it("㉗空工作区（无源文件）→ 空图不抛", async () => {
-    const ws = await mkdtemp(join(tmpdir(), "impact-empty-"));
-    const g = await buildImpact({ workspace: ws, cacheDir: await mkdtemp(join(tmpdir(), "impact-test-")) });
+    const ws = await makeTempDir("impact-empty-");
+    const g = await buildImpact({ workspace: ws, cacheDir: await makeTempDir("impact-test-") });
     expect(g.files).toEqual([]);
     expect(g.edges).toEqual([]);
     expect(g.parsed).toBe(0);
@@ -294,12 +298,12 @@ describe("影响面·边界", () => {
 // （修前：本仓站点级边 194,292，只有 20% 由 import 支撑）。
 describe("影响面·假边不再出现", () => {
   async function repo(files: Record<string, string>): Promise<ImpactGraph> {
-    const ws = await mkdtemp(join(tmpdir(), "impact-precision-"));
+    const ws = await makeTempDir("impact-precision-");
     for (const [rel, src] of Object.entries(files)) {
       await mkdir(join(ws, rel.split("/").slice(0, -1).join("/") || ws), { recursive: true });
       await writeFile(join(ws, rel), src, "utf8");
     }
-    return buildImpact({ workspace: ws, cacheDir: await mkdtemp(join(tmpdir(), "impact-precision-cache-")) });
+    return buildImpact({ workspace: ws, cacheDir: await makeTempDir("impact-precision-cache-") });
   }
 
   it("两个文件各有一个同名局部变量 ⇒ 零条边（旧判据会连一条出去，因为局部变量也进了符号表）", async () => {

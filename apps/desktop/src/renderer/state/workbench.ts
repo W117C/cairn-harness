@@ -517,7 +517,7 @@ export function useWorkbenchModel() {
         setLogTarget(activeId);
         break;
     }
-  }, [pickAndAddProject, themePref, mode, activeId, setLastError, toggleInspector, copyTranscript, exportTranscriptFile]);
+  }, [pickAndAddProject, setNewProjectOpen, themePref, setThemePref, permissionGuard, mode, toggleInspector, toggleSidebar, copyTranscript, exportTranscriptFile, activeId, setFindOpen, compactNow, setLogTarget]);
 
   const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef });
   cancelRunHealRef.current = cancelRunHeal;
@@ -582,12 +582,25 @@ export function useWorkbenchModel() {
 
   useAppCommands({ togglePane, closeLastPane, newSession: newSessionInChat, cycleSession, cycleView, openComposerMenu, toggleSidebar, togglePluginSidebar, closePluginSidebar, pluginSidebarOpen, cancelRunHeal, runningActive, activeId, cheatOpen, toggleCheat, closeCheat, ctrlTabCycle, composerMenuBlock, askForActive, pendingClarify, pendingPlan, requestPickElement, outlineOpen, setOutlineOpen, stick, toggleInspector, toggleFocusMode, handleOpenPalette, pickAndAddProject, setSettingsSection, setSettingsOpen, paletteOpen, findOpen, setFindOpen, closeFind, startBarRename, findStep, closeSessionToHome, cycleSessionOrToast, handlePaletteAction, openFindBar, findRef, setDragOverApp, projectsRef, handleAddProject });
 
-  const waitingIdSet = new Set(waitingCounts.current.keys());
+  const waitingIdSetRef = useRef<Set<string>>(new Set());
+  const waitingKeys = waitingCounts.current;
+  let waitingSame = waitingIdSetRef.current.size === waitingKeys.size;
+  if (waitingSame) {
+    for (const key of waitingKeys.keys()) {
+      if (!waitingIdSetRef.current.has(key)) { waitingSame = false; break; }
+    }
+  }
+  if (!waitingSame) {
+    waitingIdSetRef.current = new Set(waitingKeys.keys());
+  }
+  const waitingIdSet = waitingIdSetRef.current;
   const providerOk = providerInfo === null ? null : (providerInfo.kind === "demo" || providerInfo.keyConfigured);
-  const chipQueryNorm = chipQuery.trim().toLowerCase();
-  const chipList = (chipRecent ?? []).filter((p) =>
-    chipQueryNorm === "" || p.name.toLowerCase().includes(chipQueryNorm) || p.path.toLowerCase().includes(chipQueryNorm),
-  );
+  const chipList = useMemo(() => {
+    const chipQueryNorm = chipQuery.trim().toLowerCase();
+    return (chipRecent ?? []).filter((p) =>
+      chipQueryNorm === "" || p.name.toLowerCase().includes(chipQueryNorm) || p.path.toLowerCase().includes(chipQueryNorm),
+    );
+  }, [chipQuery, chipRecent]);
 
   return {
     protocolMismatch,

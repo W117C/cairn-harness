@@ -5,10 +5,10 @@
    下游（verify 额度、按档升级、沉淀、失败轨迹评估）只能回去匹配 `[exit code: 127]` 那句文案——
    而文案面已被证明不可当判据（judgment-layer §9.1、规则 264）。
    判卷按「生产端／落盘端／缺席态」三格各钉一条，缺席态那条是负控：防这两格变成恒真。 */
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { runLoop } from "../src/agent/loop";
 import { annotateExecCause } from "../src/agent/verify";
 import type { AgentEvent, ToolResultEvent } from "../src/events";
@@ -19,8 +19,14 @@ import type { Tool, ToolResult } from "../src/tools/base";
 
 const ctx = (workspace: string) => ({ workspace, callId: "c1" });
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function wsTmp(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "exec-face-"));
+  tempDirs.push(dir);
   return await realpath(dir); // macOS 的 /tmp 实为 /private/tmp
 }
 

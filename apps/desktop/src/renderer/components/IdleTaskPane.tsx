@@ -86,7 +86,7 @@ export function IdleTaskPane({ tabs, filter, onFilter }: { tabs: React.ReactNode
   const update = (id: string, action: IdleTaskAction) => { void submit(() => window.agent.idleTaskUpdate(id, action)); };
 
   return (
-    <PageFrame title="自动化" titleAccent="工作流" actions={tabs} onRefresh={refresh}
+    <PageFrame title="自动化" titleAccent="工作流" views={tabs} onRefresh={refresh}
       filters={PAGE_CONTEXT_ITEMS.automation} activeFilter={filter} onFilter={onFilter}
       subtitle="电脑保持唤醒、Cairn 保持运行且对话和定时任务均空闲时执行。模型调用按当前服务商规则计费。">
       <section className="idle-task-section" aria-label="本地闲时队列">

@@ -1,10 +1,21 @@
 // 失败轨迹沉淀引导（能力 6/10）：distill 回放事件时模型注意力不会自动落在失败上——
 // failureDigestFromEvents 把失败聚成显式证据并入沉淀指令，引导按 feedback 类型沉淀。
 // 同时补 distill 模块原本零覆盖的测试。
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+
+const tempDirs: string[] = [];
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
 
 import { DISTILL_INSTRUCTION, failureDigestFromEvents, isTrivialSession, runSessionEndDistill } from "../src/agent/memory/distill";
 import type { AgentEvent } from "../src/events";
@@ -79,7 +90,7 @@ describe("isTrivialSession（首轮寒暄的确定性快判）", () => {
 
 describe("runSessionEndDistill（失败轨迹注入沉淀指令）", () => {
   async function tmpLog(events: AgentEvent[]): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), "distill-"));
+    const dir = await makeTempDir("distill-");
     const logPath = join(dir, "session.jsonl");
     await writeFile(logPath, events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
     return logPath;
@@ -181,7 +192,7 @@ describe("runSessionEndDistill（失败轨迹注入沉淀指令）", () => {
 // 「显式分型，不静默」相反，也让统计上分不清「日志坏了」与「模型说没有」。
 describe("runSessionEndDistill 读日志分型", () => {
   async function rawLog(text: string): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), "distill-log-"));
+    const dir = await makeTempDir("distill-log-");
     const p = join(dir, "session.jsonl");
     await writeFile(p, text, "utf8");
     return p;
@@ -205,7 +216,7 @@ describe("runSessionEndDistill 读日志分型", () => {
   }
 
   it("会话日志不存在 → failed（不是 no_content），且零 provider 调用", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "distill-nolog-"));
+    const dir = await makeTempDir("distill-nolog-");
     const cap = countingProvider();
     const out = await runSessionEndDistill({
       enabled: true, logPath: join(dir, "nope.jsonl"), workspace: "/tmp",
@@ -254,7 +265,7 @@ describe("runSessionEndDistill 读日志分型", () => {
    下面第 4 条就是钉这件事）。 */
 describe("沉淀轮结局的 gate 留痕（X-distill：判定发生在 evaluate 之外）", () => {
   async function logWith(events: AgentEvent[]): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), "distill-gate-"));
+    const dir = await makeTempDir("distill-gate-");
     const logPath = join(dir, "session.jsonl");
     await writeFile(logPath, events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
     return logPath;
@@ -368,7 +379,7 @@ describe("沉淀轮结局的 gate 留痕（X-distill：判定发生在 evaluate 
    工具按设计拒绝，用户只看到一条「remember 调用失败」。沉淀轮里 replace 不可能成立 ⇒ 降级 append。 */
 describe("runSessionEndDistill：remember 的 replace 防呆", () => {
   async function log(): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), "distill-remember-"));
+    const dir = await makeTempDir("distill-remember-");
     const p = join(dir, "session.jsonl");
     await writeFile(p, JSON.stringify({ type: "user_message", content: "做点事" }) + "\n", "utf8");
     return p;

@@ -6,7 +6,6 @@ import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
 import type { TextSizeSetting, UiSizeSetting } from "../../../../../src/main/settings";
 import type { ThinkingEffort } from "../../../../../src/providers/capabilities";
 import type { AppDestination, SectionId } from "../app-controls";
-import type { ChangesFocus } from "../components/ChangesPane";
 import type { PaletteAction } from "../components/CommandPalette";
 import type { FindBarHandle } from "../components/FindBar";
 import type { StreamActions } from "../components/Stream";

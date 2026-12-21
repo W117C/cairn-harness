@@ -4,10 +4,10 @@
 // 真能合并回去、冲突真会被 abort 回干净态、丢弃真把那棵树和分支清掉。
 // 用假 git 去印证这些，等于把「我以为 git 会这样」写成判据——所以这里每条都在临时仓里跑真命令。
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import {
   createSessionWorktree,
   discardSessionWorktree,
@@ -20,9 +20,15 @@ import {
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
+const tempDirs: string[] = [];
+afterAll(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
+
 /** 一次性临时仓：一次提交 + 一个被跟踪文件 a.txt。 */
 function repo(): string {
   const dir = mkdtempSync(join(tmpdir(), "cairn-session-wt-"));
+  tempDirs.push(dir);
   git(dir, "init", "-q", "-b", "main");
   git(dir, "config", "user.email", "judge@example.com");
   git(dir, "config", "user.name", "judge");

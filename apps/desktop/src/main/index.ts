@@ -7,7 +7,7 @@ import { bootBackgroundFor, normalizeThemePreference, resolveBootTheme, type The
 import { windowVibrancyOptions } from "./window-vibrancy";
 import { focusedWindowViewing, notificationClickWindow, runNotificationCopy, runNotificationTarget, shouldNotifyRunSettled } from "./run-notification";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { isAbsolute, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
@@ -19,6 +19,7 @@ import type { InvokeChannel, PushChannel } from "./channels";
 // SEMA §3.5/§12：IPC_PROTOCOL_VERSION 是本文件从协议面取的唯一**值**（其余全 type import）——
 // wired 表的 protocolVersion 行把它递给 renderer 比对构建期注入的期望版本。
 import { IPC_PROTOCOL_VERSION, type AddProjectInput, type SessionQueueEntry, type SettingsMigrationSource, type ShareExportRequest, type ShareImportRequest } from "../../../../src/main/ipc-protocol";
+import { errorText } from "../../../../src/error-text";
 import { isRecord } from "../../../../src/is-record";
 // M3 终审 Critical 修复：澄清/方案两卡自 M2 起端到端死路（wired 表漏行 ⇒ renderer 调用即
 // reject「No handler registered」）。与 decide 同式——main 进程 import core 出口后直调，
@@ -192,23 +193,20 @@ let appQuitting = false;
 // settings.json 的 theme 是唯一真相：启动时把它同步给 nativeTheme，让 backgroundColor 与
 // index.html 的 `prefers-color-scheme` 占位用同一判据（系统暗、应用亮时不再先闪暗底）。
 // 读不到/字段非法一律回 system，不阻断启动。
-const readThemePreference = (): ThemePreference => {
+const readSettingsJson = (): Record<string, unknown> | null => {
   try {
-    const raw = JSON.parse(readFileSync(join(app.getPath("userData"), "settings.json"), "utf8")) as { theme?: unknown };
-    return normalizeThemePreference(raw.theme);
+    const parsed: unknown = JSON.parse(readFileSync(join(app.getPath("userData"), "settings.json"), "utf8"));
+    return typeof parsed === "object" && parsed !== null ? parsed as Record<string, unknown> : null;
   } catch {
-    return "system";
+    return null;
   }
 };
+const readThemePreference = (): ThemePreference => normalizeThemePreference(readSettingsJson()?.theme);
 const bootBackground = (): string =>
   bootBackgroundFor(resolveBootTheme(readThemePreference(), nativeTheme.shouldUseDarkColors));
 const readWindowVibrancyPreference = (): boolean => {
-  try {
-    const raw = JSON.parse(readFileSync(join(app.getPath("userData"), "settings.json"), "utf8")) as { windowVibrancy?: unknown };
-    return raw.windowVibrancy === true;
-  } catch {
-    return false;
-  }
+  const raw = readSettingsJson();
+  return raw !== null && raw.windowVibrancy === true;
 };
 
 // ---- v7 朗读宿主（§2.2 消息操作条 read aloud）----
@@ -488,14 +486,15 @@ async function applyImportedShare(bundle: ShareBundle): Promise<{
   if (bundle.artifacts.length > 0) {
     const dir = join(app.getPath("userData"), "shared-artifacts");
     try {
-      mkdirSync(dir, { recursive: true });
-      bundle.artifacts.forEach((raw, index) => {
+      await mkdir(dir, { recursive: true });
+      for (let index = 0; index < bundle.artifacts.length; index += 1) {
+        const raw = bundle.artifacts[index]!;
         const rawName = typeof raw.name === "string" && raw.name.trim() !== "" ? raw.name : `artifact-${String(index + 1)}`;
         const base = rawName.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^\.+/, "").slice(0, 80) || `artifact-${String(index + 1)}`;
         const fileName = base.endsWith(".json") ? base : `${base}.json`;
-        writeFileSync(join(dir, fileName), JSON.stringify(raw, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+        await writeFile(join(dir, fileName), JSON.stringify(raw, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
         applied.artifacts += 1;
-      });
+      }
     } catch (err) {
       skip(`产物落盘失败：${err instanceof Error ? err.message : String(err)}`);
     }
@@ -520,10 +519,6 @@ async function loadDesktopMarketplaceCatalog(refresh: MarketplaceRefresh): Promi
     marketplaceSourceConfigFromEnv(process.env),
     { dir: join(userData, "plugin-marketplace") },
   );
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 // 自定义 provider（工作区的 `.agent/providers.json`）：与 CLI **同一条装载路径**，而且必须在
@@ -1075,19 +1070,12 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
         defaultPath: join(app.getPath("downloads"), name),
         filters: [{ name: "JSON", extensions: ["json"] }],
       };
-      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-      const r = win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-      if (r.canceled || r.filePath === undefined || r.filePath === "") {
+      const saved = await saveTextDialog(opts, json);
+      if (!saved.ok) {
         if (grant !== null) await shareGrantStore.revoke(grant.token).catch(() => {});
-        return { ok: false, canceled: true };
+        return saved;
       }
-      try {
-        writeFileSync(r.filePath, json, "utf8");
-      } catch (err) {
-        if (grant !== null) await shareGrantStore.revoke(grant.token).catch(() => {});
-        return { ok: false, error: err instanceof Error ? err.message : String(err) };
-      }
-      return { ok: true, path: r.filePath, preview, ...(grant !== null ? { grantToken: grant.token } : {}) };
+      return { ok: true, path: saved.path, preview, ...(grant !== null ? { grantToken: grant.token } : {}) };
     } catch (err) {
       if (grant !== null) await shareGrantStore.revoke(grant.token).catch(() => {});
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -1099,8 +1087,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       properties: ["openFile" as const],
       filters: [{ name: "Cairn 分享包", extensions: ["json"] }],
     };
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const picked = win !== null ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const picked = await showOpenDialogForActiveWindow(opts);
     const source = picked.filePaths[0];
     if (picked.canceled || source === undefined || source === "") return { ok: false, canceled: true };
     try {
@@ -1181,15 +1168,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       defaultPath: join(app.getPath("downloads"), name),
       filters: [{ name: "JSON", extensions: ["json"] }],
     };
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const r = win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-    if (r.canceled || r.filePath === undefined || r.filePath === "") return { ok: false as const, canceled: true as const };
-    try {
-      writeFileSync(r.filePath, JSON.stringify(payload, null, 2) + "\n", "utf8");
-      return { ok: true as const, path: r.filePath };
-    } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
-    }
+    return await saveTextDialog(opts, JSON.stringify(payload, null, 2) + "\n");
   },
   importPreferences: async () => {
     const opts = {
@@ -1197,8 +1176,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       properties: ["openFile" as const],
       filters: [{ name: "JSON", extensions: ["json"] }],
     };
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const picked = win !== null ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const picked = await showOpenDialogForActiveWindow(opts);
     const source = picked.filePaths[0];
     if (picked.canceled || source === undefined || source === "") return { ok: false as const, canceled: true as const };
     return await readPreferencesFile(source);
@@ -1217,15 +1195,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       defaultPath: join(app.getPath("downloads"), name),
       filters: [{ name: "Markdown", extensions: ["md"] }],
     };
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-    const r = win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-    if (r.canceled || r.filePath === undefined || r.filePath === "") return { ok: false as const, canceled: true as const };
-    try {
-      writeFileSync(r.filePath, bundle, "utf8");
-      return { ok: true as const, path: r.filePath };
-    } catch (err) {
-      return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
-    }
+    return await saveTextDialog(opts, bundle);
   },
   exportTranscript: (markdown, suggestedName) => saveMarkdownDialog("导出对话", "cairn-transcript.md", String(markdown ?? ""), String(suggestedName ?? "")),
   exportMemory: (markdown, suggestedName) => saveMarkdownDialog("导出记忆", "cairn-memory.md", String(markdown ?? ""), String(suggestedName ?? "")),
@@ -1735,13 +1705,12 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   providerKeyDelete: (provider) => handleProviderKeyDelete(provider as string),
   providerKeyStatus: () => handleProviderKeyStatus(),
   importLicense: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
     const opts = {
       title: "导入许可证",
       properties: ["openFile" as const],
       filters: [{ name: "许可证", extensions: ["json"] }],
     };
-    const picked = win !== null ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const picked = await showOpenDialogForActiveWindow(opts);
     const source = picked.filePaths[0];
     if (picked.canceled || source === undefined || source === "") return { canceled: true as const };
     return await handleLicenseImport(source);
@@ -2096,6 +2065,30 @@ function applyNativeSettings(patch: Record<string, unknown>): void {
   }
 }
 
+async function showSaveDialogForActiveWindow(opts: Electron.SaveDialogOptions): Promise<Electron.SaveDialogReturnValue> {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
+  return win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+}
+
+async function showOpenDialogForActiveWindow(opts: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
+  return win !== null ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+}
+
+async function saveTextDialog(
+  opts: Electron.SaveDialogOptions,
+  content: string,
+): Promise<{ ok: true; path: string } | { ok: false; canceled: true } | { ok: false; error: string }> {
+  const r = await showSaveDialogForActiveWindow(opts);
+  if (r.canceled || r.filePath === undefined || r.filePath === "") return { ok: false, canceled: true };
+  try {
+    await writeFile(r.filePath, content, "utf8");
+    return { ok: true, path: r.filePath };
+  } catch (err) {
+    return { ok: false, error: errorText(err) };
+  }
+}
+
 /** 导出类动作共用：原生保存面板 + Markdown 落盘；取消/失败都是显式态。 */
 async function saveMarkdownDialog(
   title: string,
@@ -2110,15 +2103,7 @@ async function saveMarkdownDialog(
     defaultPath: join(app.getPath("downloads"), name),
     filters: [{ name: "Markdown", extensions: ["md"] }],
   };
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null;
-  const r = win !== null ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-  if (r.canceled || r.filePath === undefined || r.filePath === "") return { ok: false, canceled: true };
-  try {
-    writeFileSync(r.filePath, String(markdown ?? ""), "utf8");
-    return { ok: true, path: r.filePath };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
+  return await saveTextDialog(opts, String(markdown ?? ""));
 }
 
 /** 「重新启动 Cairn」：有在跑会话先确认；确认后 relaunch 并绕过退出闸（不然会问两遍）。 */

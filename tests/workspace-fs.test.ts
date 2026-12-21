@@ -1,13 +1,24 @@
 // 工作区只读文件通道判卷（v5 file 窗格数据面）：列目录排序/截断 + 读文本帽/二进制 + 越界纪律。
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { MAX_DIR_ENTRIES, listDir, readTextFile, resolveEntry } from "../src/main/workspace-fs";
 import { MAX_SIDE_BYTES } from "../src/main/change-diff";
 
+const tempDirs: string[] = [];
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function makeWorkspace(): Promise<string> {
-  const ws = await mkdtemp(join(tmpdir(), "cairn-fs-"));
+  const ws = await makeTempDir("cairn-fs-");
   await mkdir(join(ws, "src"));
   await writeFile(join(ws, "src", "a.ts"), "const a = 1;\n");
   await writeFile(join(ws, "README.md"), "# hi\n");
@@ -43,7 +54,7 @@ describe("listDir", () => {
   });
 
   it("条目数超帽 ⇒ 截断并如实标注", async () => {
-    const ws = await mkdtemp(join(tmpdir(), "cairn-fs-big-"));
+    const ws = await makeTempDir("cairn-fs-big-");
     await Promise.all(Array.from({ length: MAX_DIR_ENTRIES + 5 }, (_, i) =>
       writeFile(join(ws, `f${String(i).padStart(4, "0")}.txt`), "x")));
     const r = await listDir(ws, "");
@@ -74,7 +85,7 @@ describe("readTextFile", () => {
   });
 
   it("超帽 ⇒ truncated=true 且文本被截", async () => {
-    const ws = await mkdtemp(join(tmpdir(), "cairn-fs-cap-"));
+    const ws = await makeTempDir("cairn-fs-cap-");
     await writeFile(join(ws, "big.txt"), "y".repeat(MAX_SIDE_BYTES + 100));
     const r = await readTextFile(ws, "big.txt");
     expect(r.ok).toBe(true);
@@ -88,7 +99,7 @@ describe("readTextFile", () => {
 // 浏览面必须按真实落点复查，否则克隆来的仓库可让文件窗格/路径动作成为任意读通道。
 describe("软链越界（真实落点复查）", () => {
   it("指向工作区外的文件/目录一律拒绝（read/list/path-action 三条面）", async () => {
-    const outside = await mkdtemp(join(tmpdir(), "cairn-outside-"));
+    const outside = await makeTempDir("cairn-outside-");
     await writeFile(join(outside, "secret.txt"), "OUTSIDE-SECRET\n");
     await mkdir(join(outside, "dir"));
     const ws = await makeWorkspace();

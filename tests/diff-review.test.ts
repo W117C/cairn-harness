@@ -3,10 +3,10 @@
 // 另钉一条跨文件棘轮：生产端（orchestrator 的 emit）与消费端（cli/fork-cli 的判定）
 // 必须讲同一个 `[diff] v` 标记——2026-10-01 实测的断口正是两侧标记分家后没人发现。
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {
   applyReverts,
@@ -146,9 +146,7 @@ describe("parseSelection：三种快捷与编号列表，非法不静默回落",
 
 describe("applyReverts：真 git 夹具（还原被拒、保住被收）", () => {
   const dirs: string[] = [];
-  afterEach(() => {
-    while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
-  });
+  let templateRepo = "";
 
   const gitEnv = (cwd: string): void => {
     exec("git", ["-c", "init.defaultBranch=main", "init", "-q"], cwd);
@@ -156,10 +154,28 @@ describe("applyReverts：真 git 夹具（还原被拒、保住被收）", () =>
     exec("git", ["config", "user.name", "t"], cwd);
   };
 
-  it("被拒的改回原样、被拒的新档删掉；被接受的改动与删除原样保留", () => {
-    const repo = mkdtempSync(join(tmpdir(), "dr-repo-"));
+  beforeAll(() => {
+    templateRepo = mkdtempSync(join(tmpdir(), "dr-tpl-"));
+    gitEnv(templateRepo);
+  });
+
+  afterAll(() => {
+    if (templateRepo !== "") rmSync(templateRepo, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
+  });
+
+  const cloneTemplate = (prefix: string): string => {
+    const repo = mkdtempSync(join(tmpdir(), prefix));
     dirs.push(repo);
-    gitEnv(repo);
+    cpSync(templateRepo, repo, { recursive: true });
+    return repo;
+  };
+
+  it("被拒的改回原样、被拒的新档删掉；被接受的改动与删除原样保留", () => {
+    const repo = cloneTemplate("dr-repo-");
     writeFileSync(join(repo, "keep.txt"), "v1\n");
     writeFileSync(join(repo, "drop-mod.txt"), "base\n");
     writeFileSync(join(repo, "drop-del.txt"), "bye\n");
@@ -190,9 +206,7 @@ describe("applyReverts：真 git 夹具（还原被拒、保住被收）", () =>
   });
 
   it("越界路径拒绝执行（包含性检查；防 plan 被改成 ../x 之类的注入面）", () => {
-    const repo = mkdtempSync(join(tmpdir(), "dr-repo2-"));
-    dirs.push(repo);
-    gitEnv(repo);
+    const repo = cloneTemplate("dr-repo2-");
     writeFileSync(join(repo, "a.txt"), "x\n");
     exec("git", ["add", "-A"], repo);
     exec("git", ["commit", "-qm", "base"], repo);

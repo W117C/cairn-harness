@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./helpers/temp-dir";
 import { autoTitleFirstMessage, createKernelHost, normalizeWorkspaces, stableSessionSnapshot, type KernelHost } from "../src/main/kernel-host";
 import { createSession as createSessionInRoot, pathOf } from "../../../src/main/sessions";
 import { SessionMetadataRepository } from "../../../src/main/session-metadata";
@@ -54,6 +55,7 @@ afterAll(async () => {
   for (const [k, v] of ambientBackup) {
     if (v !== undefined) process.env[k] = v;
   }
+  removeTempDir(dir);
 });
 
 describe("kernel-host 纵向装配", () => {
@@ -81,7 +83,7 @@ describe("kernel-host 纵向装配", () => {
       expect(outbox.some(([c, p]) => c === "onEvent" && (p as { type?: string }).type === "agent_spawned")).toBe(true);
       await vi.waitFor(
         () => expect(outbox.some(([c, p]) => c === "onEvent" && (p as { type?: string }).type === "agent_result")).toBe(true),
-        { timeout: 10_000, interval: 200 },
+        { timeout: 10_000, interval: 25 },
       );
       expect(existsSync(join(workspace, ".agent", "sessions", `${created.id}.jsonl`))).toBe(true);
     },
@@ -102,7 +104,7 @@ describe("kernel-host 纵向装配", () => {
           const s = await host.openSession(created.id);
           expect(s.running).toBe(true);
         },
-        { timeout: 10_000, interval: 100 },
+        { timeout: 10_000, interval: 25 },
       );
       const res = await runP;
       expect(res.ok, JSON.stringify(res)).toBe(true);

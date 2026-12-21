@@ -4,8 +4,8 @@
 // ⚠️ 本文件的 stdin 用例**一律真 spawn**（不注入 exec）：契约最后一跳就落在 defaultExec 的
 // stdio 接线上，注入假执行器等于把它变成不可观测面——原 12 条钩子用例全靠注入 exec 或
 // 跑不读 stdin 的 fixture，所以"没有 stdin"这件事在结构上无法被它们发现。
-import { describe, expect, it } from "vitest";
-import { mkdtemp } from "node:fs/promises";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HookEngine, type HookEngineOptions } from "../src/agent/plugins";
@@ -25,8 +25,14 @@ function mkHook(event: HookEventName, command: string, over: Partial<LoadedHookD
   };
 }
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function makeEngine(hooks: LoadedHookDef[], over: Partial<HookEngineOptions> = {}): Promise<HookEngine> {
   const root = await mkdtemp(join(tmpdir(), "dsh-hook-input-"));
+  tempDirs.push(root);
   return new HookEngine({ hooks, workspace: root, pluginDataRoot: root, mode: "auto", ...over });
 }
 

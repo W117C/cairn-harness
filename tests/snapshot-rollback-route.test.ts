@@ -6,10 +6,10 @@
 // 而 `read_file` 的交付是**按行**拼起来的：末行换行不保留、单行超 2000 字符被切、
 // 输出超 50 KiB 被切、疑似二进制直接拒读。⇒ 「有快照」与「模型能逐字取回」是两件事，
 // 此前没有任何尺把它们分开量过。本文件把这些帽实测成事实，并钉住回执里新增的那句实话。
-import { mkdir, mkdtemp, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { edit_file } from "../src/tools/edit_file";
 import { read_file } from "../src/tools/read_file";
 import { write_file } from "../src/tools/write_file";
@@ -17,6 +17,10 @@ import { write_file } from "../src/tools/write_file";
 let ws: string;
 beforeEach(async () => {
   ws = await realpath(await mkdtemp(join(tmpdir(), "dsh-rollback-")));
+});
+afterEach(async () => {
+  if (ws !== "") await rm(ws, { recursive: true, force: true });
+  ws = "";
 });
 const ctx = (callId: string) => ({ workspace: ws, callId });
 /** read_file 的交付正文（去掉末尾那些 `[...]` 旗子）——这就是模型"看到的文件内容"。 */

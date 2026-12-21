@@ -4,7 +4,7 @@
 // 安全纪律：**没有 dangerouslySetInnerHTML**——全部走 React 文本节点转义；链接只放行 http(s)。
 // 尺子纪律：正则一律 String.match/matchAll（消 RegExp.exec 撞名误报族的口径）。
 // 判卷面：parseBlocks 是纯函数（tests/markdown.test.ts）；渲染面由 render-structure.test.tsx 承接。
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Image as ImageIcon } from "lucide-react";
 import { STR } from "./strings";
 import { ImageLightbox } from "./components/ImageLightbox";
@@ -337,7 +337,50 @@ function Caret() {
   return <span className="cursor" aria-hidden="true" />;
 }
 
-function BlockView(props: { block: Block; onCopy?: (code: string) => void; caret?: boolean }) {
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function sameBlockValue(a: Block, b: Block): boolean {
+  if (a === b) return true;
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case "heading":
+      return b.type === "heading" && a.level === b.level && a.text === b.text;
+    case "code":
+      return b.type === "code" && a.lang === b.lang && a.content === b.content && a.open === b.open;
+    case "ul":
+      return b.type === "ul" && sameStringArray(a.items, b.items);
+    case "ol":
+      return b.type === "ol" && sameStringArray(a.items, b.items);
+    case "tasklist":
+      if (b.type !== "tasklist" || a.items.length !== b.items.length) return false;
+      for (let i = 0; i < a.items.length; i += 1) {
+        if (a.items[i]!.done !== b.items[i]!.done || a.items[i]!.text !== b.items[i]!.text) return false;
+      }
+      return true;
+    case "quote":
+      return b.type === "quote" && a.text === b.text;
+    case "hr":
+      return true;
+    case "image":
+      return b.type === "image" && a.alt === b.alt && a.src === b.src;
+    case "table":
+      if (b.type !== "table" || !sameStringArray(a.header, b.header) || a.rows.length !== b.rows.length) return false;
+      for (let i = 0; i < a.rows.length; i += 1) {
+        if (!sameStringArray(a.rows[i]!, b.rows[i]!)) return false;
+      }
+      return true;
+    case "p":
+      return b.type === "p" && a.text === b.text;
+  }
+}
+
+const BlockView = memo(function BlockView(props: { block: Block; onCopy?: (code: string) => void; caret?: boolean }) {
   const b = props.block;
   const caret = props.caret === true ? <Caret /> : null;
   // caret 为真 = 这一块正在被写 ⇒ 逐词到达只在这一块开（历史正文不多包节点）。
@@ -409,10 +452,14 @@ function BlockView(props: { block: Block; onCopy?: (code: string) => void; caret
       );
     }
   }
-}
+}, (prev, next) =>
+  prev.caret === next.caret
+  && prev.onCopy === next.onCopy
+  && sameBlockValue(prev.block, next.block),
+);
 
 export const Markdown = memo(function Markdown(props: { text: string; onCopy?: (code: string) => Promise<boolean> | boolean | void; caret?: boolean }) {
-  const blocks = parseBlocks(props.text);
+  const blocks = useMemo(() => parseBlocks(props.text), [props.text]);
   const last = blocks.length - 1;
   return (
     <div className="md-body" data-cds="Prose" data-dsh-claude-part="markdown">

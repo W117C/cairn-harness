@@ -3,6 +3,7 @@
 // （默认 ~/Cairn Projects，「更改…」走系统选择器；显示「将创建在：」预览）。
 // 全程零路径手输（原则 1）；文案走 STR。
 import { useRef, useState } from "react";
+import { validateProjectFolderName } from "../../../../../src/project-name";
 import { isCompositionEnter } from "../ime";
 import { Atom, BarChart3, ClipboardList, FolderPlus, LayoutTemplate, X } from "lucide-react";
 import { STR } from "../strings";
@@ -34,12 +35,15 @@ export function templateNavigationTarget(key: string, current: number, count: nu
   return null;
 }
 
-/** 名字实时校验（纯判据内联；返回错误文案或 null）。 */
+/** 名字实时校验（复用主进程纯判据；返回错误文案或 null）。 */
 export function validateProjectName(name: string, existingNames: readonly string[]): string | null {
-  const trimmed = name.trim();
-  if (trimmed === "") return STR.newProject.nameEmpty;
-  if (/[\\/\u0000-\u001f]/.test(trimmed)) return STR.newProject.nameInvalid;
-  if (existingNames.includes(trimmed)) return STR.newProject.nameTaken;
+  const checked = validateProjectFolderName(name);
+  if (!checked.ok) {
+    if (checked.issue === "empty-name") return STR.newProject.nameEmpty;
+    if (checked.issue === "bad-chars") return STR.newProject.nameInvalid;
+    return checked.message;
+  }
+  if (existingNames.includes(checked.name)) return STR.newProject.nameTaken;
   return null;
 }
 

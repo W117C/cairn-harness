@@ -2,7 +2,7 @@
 // 只作用于置顶段；顺序写 localStorage（视图偏好，不改会话 metadata / IPC）。
 // 拖拽用 pointer capture，落点用 elementFromPoint 找同工作区的置顶行；拖完吞掉随后那次 click，
 // 避免「拖完顺手开会话」。键盘 Alt+↑/↓ 走同一张顺序表。
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   applyPinnedOrder,
   moveInOrder,
@@ -77,10 +77,10 @@ export function usePinnedOrder(): PinnedOrderApi {
   }, []);
 
   const ordered = useCallback(function orderedList<T extends OrderableSession>(list: readonly T[]): T[] {
-    return applyPinnedOrder(list, orderRef.current);
-  }, []);
+    return applyPinnedOrder(list, order);
+  }, [order]);
 
-  const onPointerDown = (s: OrderableSession) => (e: ReactPointerEvent<HTMLDivElement>): void => {
+  const onPointerDown = useCallback((s: OrderableSession) => (e: ReactPointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 || s.pinned !== true || s.archived === true) return;
     const target = e.target as HTMLElement;
     if (target.closest("button,input,textarea,a,[role='menu']") !== null) return;
@@ -93,9 +93,9 @@ export function usePinnedOrder(): PinnedOrderApi {
       active: false,
       pointerId: e.pointerId,
     };
-  };
+  }, []);
 
-  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>): void => {
+  const onPointerMove = useCallback((e: ReactPointerEvent<HTMLDivElement>): void => {
     const drag = dragRef.current;
     if (drag === null || drag.pointerId !== e.pointerId) return;
     if (!drag.active) {
@@ -114,9 +114,9 @@ export function usePinnedOrder(): PinnedOrderApi {
     const next: DropState = { key, position: e.clientY < rect.top + rect.height / 2 ? "before" : "after" };
     dropRef.current = next;
     setDrop(next);
-  };
+  }, []);
 
-  const endDrag = (e: ReactPointerEvent<HTMLDivElement>, cancel: boolean): void => {
+  const endDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>, cancel: boolean): void => {
     const drag = dragRef.current;
     if (drag === null || drag.pointerId !== e.pointerId) return;
     dragRef.current = null;
@@ -146,25 +146,25 @@ export function usePinnedOrder(): PinnedOrderApi {
     setDrop(null);
     setDragging(null);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-  };
+  }, [persist]);
 
-  const dragProps = (s: OrderableSession): PinnedDragProps => ({
+  const dragProps = useCallback((s: OrderableSession): PinnedDragProps => ({
     onPointerDown: onPointerDown(s),
     onPointerMove,
     onPointerUp: (e) => { endDrag(e, false); },
     onPointerCancel: (e) => { endDrag(e, true); },
-  });
+  }), [onPointerDown, onPointerMove, endDrag]);
 
-  const rowAttrs = (s: OrderableSession): PinnedRowAttrs => {
+  const rowAttrs = useCallback((s: OrderableSession): PinnedRowAttrs => {
     if (s.pinned !== true) return {};
     const key = orderKeyOf(s);
     const attrs: PinnedRowAttrs = { "data-pinned": "true", "data-session-key": key };
     if (dragging === key) attrs["data-dragging"] = "true";
     if (drop !== null && drop.key === key) attrs["data-drop"] = drop.position;
     return attrs;
-  };
+  }, [dragging, drop]);
 
-  const moveByKeyboard = (s: OrderableSession, delta: -1 | 1): void => {
+  const moveByKeyboard = useCallback((s: OrderableSession, delta: -1 | 1): void => {
     if (s.pinned !== true || s.archived === true) return;
     const rows = [...document.querySelectorAll<HTMLElement>(".session[data-pinned='true'][data-session-key]")];
     const keys = rows
@@ -177,7 +177,10 @@ export function usePinnedOrder(): PinnedOrderApi {
     if (target === undefined) return;
     // 同上：旧顺序 ∪ 当前可见键，键盘移动也不会挤掉搜索/归档里的隐藏项。
     persist(moveInOrder([...new Set([...orderRef.current, ...keys])], key, target, delta < 0 ? "before" : "after"));
-  };
+  }, [persist]);
 
-  return { ordered, dragProps, rowAttrs, moveByKeyboard };
+  return useMemo(
+    () => ({ ordered, dragProps, rowAttrs, moveByKeyboard }),
+    [ordered, dragProps, rowAttrs, moveByKeyboard],
+  );
 }

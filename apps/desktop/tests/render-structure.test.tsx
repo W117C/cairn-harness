@@ -444,7 +444,10 @@ describe("④ 设置页：不摆裸复选框，开关走 Switch（说人话的�
     // 源码级断言而不是 SSR 渲染：设置页各段要等 IPC 回来的 settings（非空）才渲染。
     // 批 6 换壳：正文四段迁至 settings-sections.tsx（壳只留导航+状态）——锚随正文走、断言不放宽。
     const shell = src("../src/renderer/components/SettingsPanel.tsx");
-    const sections = src("../src/renderer/components/settings-sections.tsx");
+    const sections = [
+      src("../src/renderer/components/settings-sections.tsx"),
+      src("../src/renderer/components/settings/AboutSection.tsx"),
+    ].join("\n");
     expect(shell + sections).not.toContain('type="checkbox"');
     expect(sections).toContain("<Switch");
   });

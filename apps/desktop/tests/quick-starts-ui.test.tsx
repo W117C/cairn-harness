@@ -115,6 +115,7 @@ describe("空屏（App 源文哨兵 · P2-1）", () => {
     expect(appSrc).toContain("composerZoneRef");
     expect(appSrc).toContain("prevEmptyRect");
     expect(appSrc).toContain("prefers-reduced-motion: reduce");
+    expect(appSrc).toMatch(/prevEmptyRect\.current = null;[^}]+if \(shouldReduceMotion\(\)\) return;[^}]+el\.animate\(/);
     expect(appSrc).toContain("duration: 200");
     expect(appSrc).toContain("el.animate(");
   });

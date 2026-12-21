@@ -2,14 +2,20 @@
 // ARCHITECTURE 大纲 + 20 条 DECISIONS）在**缺省 6000 token** 下会连 ARCHITECTURE 与 DECISIONS
 // 整段抽干、只留索引——模型看到 5966 token 的目录却不知道该去读被没掉的正文。
 // 只补一句点名（含取回通道），不改丢弃顺序（那属产品优先级，待裁决）。
-import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
 
+const tempDirs: string[] = [];
+afterAll(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
+
 function wsOf(files: Record<string, string>): string {
   const ws = mkdtempSync(join(tmpdir(), "mem-evict-"));
+  tempDirs.push(ws);
   mkdirSync(join(ws, ".agent", "memory"), { recursive: true });
   const globalRoot = join(ws, "global");
   mkdirSync(globalRoot, { recursive: true });

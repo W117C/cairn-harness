@@ -11,7 +11,7 @@
 //   统一仍为缺省；并排把 del/add 配对成左右两栏，context 两侧同置，空白侧留空。
 import { MessageSquare } from "lucide-react";
 import { isCompositionEnter } from "../ime";
-import { useState, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import type { DiffHunkView, DiffLineView } from "../../../../../src/main/change-diff";
 
 export type DiffViewMode = "unified" | "split";
@@ -122,6 +122,10 @@ export function DiffView(props: {
   const [editing, setEditing] = useState<string | null>(null);
   const [editingNo, setEditingNo] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
+  const splitHunks = useMemo(
+    () => (mode === "split" ? props.hunks.map((h) => splitDiffRows(h.lines)) : []),
+    [props.hunks, mode],
+  );
   if (props.hunks.length === 0) {
     // 截断态不能说「没有差异」：那会把「没比完」说成「比完了且一样」（真机：大文件超帽）。
     return props.truncated === true
@@ -223,7 +227,7 @@ export function DiffView(props: {
           {props.hunks.map((h, i) => (
             <div className="diff-hunk" key={`${h.header}:${String(i)}`}>
               <div className="diff-hunk-head num diff-split-head">{h.header}</div>
-              {splitDiffRows(h.lines).map((row, j) => {
+              {(splitHunks[i] ?? []).map((row, j) => {
                 const leftKey = api !== undefined && row.left !== undefined ? lineKeyOf(api, row.left) : null;
                 const rightKey = api !== undefined && row.right !== undefined ? lineKeyOf(api, row.right) : null;
                 const editorHere = editing !== null && (editing === leftKey || editing === rightKey);

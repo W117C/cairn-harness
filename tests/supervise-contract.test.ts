@@ -7,10 +7,10 @@
 // 顺带把这条线上本来就该严的两处一起收紧：
 //  · 未知键（含笔误 `forbiden`）不再静默被吃：申报了却不生效 = 模型以为禁了某面，实际没禁；
 //  · `budget` 归人（会话成本闸），模型申报它 = 拒并说清归谁 —— 与 refine_goal 同一个原则。
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { Orchestrator, type SpawnArgs } from "../src/agent/orchestrator";
 import {
   SUPERVISE_MAX_STAGES_DEFAULT, SUPERVISE_MAX_STAGES_MAX, SUPERVISE_MAX_STAGES_MIN,
@@ -97,8 +97,14 @@ describe("规格面与解析面同源", () => {
 // 只测纯函数会留一格空白：编排器**真不真用**这份解析器。两条对照放这里——
 // 笔误键必须在**审批之前**就被拒（否则模型会先吃到一张授权卡，再发现约束没生效）。
 describe("spawn_agent(supervise) 真走这份契约解析", () => {
+  const tempDirs: string[] = [];
+  afterAll(async () => {
+    await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+  });
+
   async function spawnSupervise(supervise: Record<string, unknown>): Promise<string> {
     const work = await mkdtemp(join(tmpdir(), "sup-contract-"));
+    tempDirs.push(work);
     const logPath = join(work, "events.jsonl");
     await writeFile(logPath, "", "utf8");
     const orch = new Orchestrator({

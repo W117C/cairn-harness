@@ -2,10 +2,15 @@
 // 这组测试守的不是「算得对不对」这一件，而是**别把没核过的观察伪装成判据**：
 //  ① 写失败的那笔不进候选必改集；② worker 子流的写盘/验证不算 parent 的（同 #8 那族归因缺陷）；
 //  ③ 会话没验过 ⇒ 不产 expect.candidate.json（不拿 false 冒充判据）；④ 草稿路径逃不出 cases 守卫。
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
 import type { AgentEvent } from "../src/events";
 import { draftFromEvents, renderDraft, draftDirFor } from "../src/agent/gym/draft";
 import { casePathProblem, loadGymIndex } from "../src/agent/gym/case";
@@ -139,6 +144,7 @@ describe("casePathProblem（草稿不许混进冻结面）", () => {
 
   it("loadGymIndex 遇到逃逸条目直接抛（fail-loud，不静默跳过）", async () => {
     const dir = await mkdtemp(join(tmpdir(), "gym-index-"));
+    tempDirs.push(dir);
     await writeFile(join(dir, "index.json"), JSON.stringify({ version: 1, cases: [{ id: "x", path: "../drafts/x" }] }), "utf8");
     await expect(loadGymIndex(dir)).rejects.toThrow("判据必须在冻结面之内");
     await mkdir(join(dir, "ok"), { recursive: true });

@@ -55,7 +55,7 @@ describe("serena 项目数据目录不进 git", () => {
   it("③ 尺有分辨力：刻意不在忽略面的路径必须判成未忽略（否则 ① 可能是恒真）", () => {
     expect(checkIgnore("src/tools/__not-ignored-probe__.ts").ignored,
       "这把尺对什么都回答「忽略」⇒ ① 那条是恒真").toBe(false);
-    expect(checkIgnore("outputs/__not-ignored-probe__/x.txt").ignored,
-      "outputs/ 也不该被这把尺判成忽略（它另有 repo-hygiene 那一格在管）").toBe(false);
+    expect(checkIgnore("docs/__not-ignored-probe__/x.txt").ignored,
+      "未忽略面（docs/）也不该被这把尺判成忽略（outputs/ 已由 .gitignore 主动忽略）").toBe(false);
   });
 });

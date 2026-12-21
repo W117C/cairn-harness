@@ -32,7 +32,10 @@ describe("设置分区标题只有一个出口（第 949 页）", () => {
   });
 
   it("分区内部的段标题不许与分区名同名（页头下再顶一行同名标题）", () => {
-    const sections = readFileSync(join(ROOT, "src/renderer/components/settings-sections.tsx"), "utf8");
+    const sections = [
+      readFileSync(join(ROOT, "src/renderer/components/settings-sections.tsx"), "utf8"),
+      readFileSync(join(ROOT, "src/renderer/components/settings/AboutSection.tsx"), "utf8"),
+    ].join("\n");
     const titles = [...sections.matchAll(/<SettingsSection title="([^"]+)"/gu)].map((m) => m[1]!);
     expect(titles.length).toBeGreaterThanOrEqual(8); // 取不到标题说明正则坏了，不许空跑成绿
     const nav = new Set(SECTIONS.map((s) => s.label));

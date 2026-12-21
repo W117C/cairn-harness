@@ -2,7 +2,8 @@
 // 回底钮、⌘↑/⌘↓、目录跳转都得跟着降级，否则“减少动态”只关掉了一半。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { shouldReduceMotion } from "../src/renderer/state/motion-pref";
 import { scrollBehavior } from "../src/renderer/useStickyScroll";
 import { readAppShell } from "./helpers/app-surface";
 
@@ -30,6 +31,26 @@ describe("scrollBehavior", () => {
     g.window = { matchMedia: () => ({ matches: false }) };
     expect(scrollBehavior("smooth")).toBe("smooth");
     if (had) g.window = prev; else delete g.window;
+  });
+
+  it("应用内减弱动效即时覆盖系统默认，关闭后恢复平滑滚动", () => {
+    const root = { dataset: { reduceMotion: "true" } };
+    const media = { matches: false };
+    vi.stubGlobal("document", { documentElement: root });
+    vi.stubGlobal("window", { matchMedia: () => media });
+    try {
+      expect(shouldReduceMotion()).toBe(true);
+      expect(scrollBehavior("smooth")).toBe("auto");
+      expect(scrollBehavior("instant")).toBe("instant");
+      root.dataset.reduceMotion = "";
+      expect(shouldReduceMotion()).toBe(false);
+      expect(scrollBehavior("smooth")).toBe("smooth");
+      media.matches = true;
+      expect(shouldReduceMotion()).toBe(true);
+      expect(scrollBehavior("smooth")).toBe("auto");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("接线：三个滚动方法 + App 的两处 scrollIntoView 都走它", () => {

@@ -1,3 +1,4 @@
+import { errorText } from "../../../../../../src/error-text";
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Field } from "../settings-ui";
@@ -31,7 +32,7 @@ export function useIntegrationConfig<T extends ConfigStatus>(
       setConflict(false);
     } catch (err) {
       setConfig(null);
-      setLoadError(errorMessage(err));
+      setLoadError(errorText(err));
     } finally {
       setLoading(false);
     }
@@ -63,7 +64,7 @@ export function useIntegrationConfig<T extends ConfigStatus>(
       setNotice(STR.integrations.saved);
       return true;
     } catch (err) {
-      setError(errorMessage(err));
+      setError(errorText(err));
       return false;
     } finally {
       setBusy(false);
@@ -72,9 +73,7 @@ export function useIntegrationConfig<T extends ConfigStatus>(
   return { config, loading, loadError, busy, blocked, error, notice, conflict, load, save, setError };
 }
 
-export function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+export { errorText as errorMessage };
 
 export function parseStringArray(raw: string): string[] {
   const value: unknown = JSON.parse(raw);

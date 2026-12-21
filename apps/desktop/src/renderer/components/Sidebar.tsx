@@ -1,6 +1,6 @@
 // 会话数据和操作在两种布局之间共享，切换模式只改变分组与导航。
 import { AppRail } from "./AppRail";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Archive, Check, ChevronRight, Folder, GitBranch, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, X } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
@@ -59,8 +59,23 @@ function StatusIcon(props: { status: ReturnType<typeof sessionStatus>; title: st
   return <span className="s-dot failed" aria-hidden="true" title={props.title} />;
 }
 
-function SessionRow(props: {
+interface SessionRowActions {
+  onPin: (session: WorkspaceSession, pinned: boolean) => void;
+  onFork: (session: WorkspaceSession) => void;
+  onArchive: (session: WorkspaceSession, archived: boolean) => void;
+  onDelete: (session: WorkspaceSession) => void;
+  /** 跨面接力（§3.9）：给出在 CLI 续跑的等价命令。 */
+  onOpenInCli: (session: WorkspaceSession) => void;
+  /** 会话级 worktree 隔离（§3.7 · G4）：隔离 / 合并回主工作区 / 丢弃。 */
+  onWorktree: (kind: "create" | "merge" | "discard", session: WorkspaceSession) => void;
+  /** 归到某个项目 / 取消归属（null = 取消）。主进程校验项目 id 存在。 */
+  onAssignProject: (sessionId: string, projectId: string | null) => void;
+}
+
+interface SessionRowProps {
   session: WorkspaceSession;
+  rowKey: string;
+  now: number;
   activeId: string | null;
   status: ReturnType<typeof sessionStatus>;
   onOpen: (id: string, workspace?: string) => void;
@@ -68,8 +83,8 @@ function SessionRow(props: {
   onPreview?: (s: WorkspaceSession) => void;
   renaming: boolean;
   renameValue: string;
-  onRenameValue: (v: string) => void;
-  onRenameStart: () => void;
+  onRenameValueKey: (key: string, v: string) => void;
+  onRenameStartSession: (key: string, title: string, session: WorkspaceSession) => void;
   onRenameCommit: () => void;
   onRenameCancel: () => void;
   /** 有未发送草稿（2026-10-18）：标题旁一支小铅笔；草稿在 localStorage，App 上报集合。 */
@@ -86,26 +101,61 @@ function SessionRow(props: {
   dragAttrs?: PinnedRowAttrs;
   dragProps?: PinnedDragProps;
   onReorder?: (delta: -1 | 1) => void;
-  actions: {
-    onPin: (pinned: boolean) => void;
-    onFork: () => void;
-    onArchive: (archived: boolean) => void;
-    onDelete: () => void;
-    /** 跨面接力（§3.9）：给出在 CLI 续跑的等价命令。 */
-    onOpenInCli: () => void;
-    /** 会话级 worktree 隔离（§3.7 · G4）：隔离 / 合并回主工作区 / 丢弃。 */
-    onWorktree: (kind: "create" | "merge" | "discard") => void;
-    /** 归到某个项目 / 取消归属（null = 取消）。主进程校验项目 id 存在。 */
-    onAssignProject: (projectId: string | null) => void;
-  } | null;
-}): React.JSX.Element {
+  actions: SessionRowActions | null;
+}
+
+function sameDragAttrs(a?: PinnedRowAttrs, b?: PinnedRowAttrs): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a["data-pinned"] === b["data-pinned"]
+    && a["data-session-key"] === b["data-session-key"]
+    && a["data-dragging"] === b["data-dragging"]
+    && a["data-drop"] === b["data-drop"];
+}
+
+// dragProps / onReorder only close over `session` (compared below) and stable refs/setters in usePinnedOrder.
+function areSessionRowPropsEqual(prev: SessionRowProps, next: SessionRowProps): boolean {
+  return prev.session === next.session
+    && prev.rowKey === next.rowKey
+    && prev.now === next.now
+    && prev.activeId === next.activeId
+    && prev.status === next.status
+    && prev.onOpen === next.onOpen
+    && prev.onPreview === next.onPreview
+    && prev.renaming === next.renaming
+    && prev.renameValue === next.renameValue
+    && prev.onRenameValueKey === next.onRenameValueKey
+    && prev.onRenameStartSession === next.onRenameStartSession
+    && prev.onRenameCommit === next.onRenameCommit
+    && prev.onRenameCancel === next.onRenameCancel
+    && prev.hasDraft === next.hasDraft
+    && prev.posInSet === next.posInSet
+    && prev.setSize === next.setSize
+    && prev.projectName === next.projectName
+    && prev.projectOptions === next.projectOptions
+    && prev.actions === next.actions
+    && Boolean(prev.dragProps) === Boolean(next.dragProps)
+    && Boolean(prev.onReorder) === Boolean(next.onReorder)
+    && sameDragAttrs(prev.dragAttrs, next.dragAttrs);
+}
+
+const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.Element {
   const s = props.session;
   const title = s.title ?? s.id;
   // 子菜单条目（纯函数算：菜单是关着的 Radix 弹层，静态渲染里看不见 ⇒ 逻辑必须可判）。
   const menuItems = projectMenuItems(s, props.projectOptions);
   const t = sessionTime(s);
-  const a = props.actions;
-  const now = useNow();
+  const sharedActions = props.actions;
+  const a = useMemo(() => (sharedActions === null ? null : {
+    onPin: (pinned: boolean) => { sharedActions.onPin(s, pinned); },
+    onFork: () => { sharedActions.onFork(s); },
+    onArchive: (archived: boolean) => { sharedActions.onArchive(s, archived); },
+    onDelete: () => { sharedActions.onDelete(s); },
+    onOpenInCli: () => { sharedActions.onOpenInCli(s); },
+    onWorktree: (kind: "create" | "merge" | "discard") => { sharedActions.onWorktree(kind, s); },
+    onAssignProject: (projectId: string | null) => { sharedActions.onAssignProject(s.id, projectId); },
+  }), [sharedActions, s]);
+  const now = props.now;
   // 2026-10-18：行从 role=button 升为 role=option（父级 .sidenav 是 listbox）。
   // option 的激活键仍是 Enter/Space（WAI-ARIA listbox 模式），所以 activates() 的口径不变；
   // 变的是读屏语义：aria-selected 说「这是当前打开的那个」，aria-posinset/setsize 说「第几项/共几项」。
@@ -211,7 +261,7 @@ function SessionRow(props: {
             el.select();
             requestAnimationFrame(() => { el.scrollLeft = 0; });
           }}
-          onChange={(e) => { props.onRenameValue(e.target.value); }}
+          onChange={(e) => { props.onRenameValueKey(props.rowKey, e.target.value); }}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); props.onRenameCommit(); }
@@ -222,7 +272,7 @@ function SessionRow(props: {
       ) : (
         <>
           <div className="s-summary">
-            <span className="s-title" title={title} onDoubleClick={() => { props.onRenameStart(); }}>{title}</span>
+            <span className="s-title" title={title} onDoubleClick={() => { props.onRenameStartSession(props.rowKey, title, s); }}>{title}</span>
             <div className="s-meta">
               {s.pinned === true && <Pin size={10} className="s-pin" aria-label={STR.sidebar.pinned} />}
               {Number.isFinite(t) && <span className="s-time">{relativeTime(now, t)}</span>}
@@ -274,7 +324,7 @@ function SessionRow(props: {
                 }}>
                   {s.pinned === true ? STR.sessionMenu.unpin : STR.sessionMenu.pin}
                 </DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item" onSelect={props.onRenameStart}>{STR.sessionMenu.rename}</DropdownMenu.Item>
+                <DropdownMenu.Item className="menu-item" onSelect={() => { props.onRenameStartSession(props.rowKey, title, s); }}>{STR.sessionMenu.rename}</DropdownMenu.Item>
                 {/* 预览入口（2026-10-25）：⌘+点击是快捷径，但只靠隐藏手势等于没接线——
                     行菜单里给同一条动作，右键/⋯ 都能发现。当前会话不摆（预览自己没意义）。 */}
                 {props.onPreview !== undefined && s.id !== props.activeId && (
@@ -323,10 +373,11 @@ function SessionRow(props: {
       )}
     </div>
   );
-}
+}, areSessionRowPropsEqual);
 
 export function Sidebar(props: SidebarProps): React.JSX.Element {
   // 置顶段拖排（2026-10-31）：顺序是视图偏好，落 localStorage，不改会话 metadata。
+  const now = useNow();
   const pinnedOrder = usePinnedOrder();
   // 减弱动效偏好（窗口级，落 localStorage；见 state/motion-pref.ts）。
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => {
@@ -394,10 +445,10 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   });
   const archiveOnly = filter === "archived";
   const filterInfo = SESSION_FILTERS.find((f) => f.id === filter) ?? SESSION_FILTERS[0];
-  const filterCounts = SESSION_FILTERS.map((f) => ({
+  const filterCounts = useMemo(() => SESSION_FILTERS.map((f) => ({
     ...f,
     count: filterSessions(props.sessions, { search: "", filter: f.id, running: props.running }).length,
-  }));
+  })), [props.sessions, props.running]);
   const changeFilter = (next: SessionFilterId): void => {
     setFilter(next);
     // 筛选下组一律先展开：命中项藏在折叠组里等于没筛。搜索路径同一原则。
@@ -424,62 +475,122 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
   };
 
   // 归档会话单列（2026-10-17）：常规项目组只吃 active；已归档进底部「已归档」分组找回。
-  const { active: activeSessions, archived: archivedSessions } = splitArchived(props.sessions);
+  const { active: activeSessions, archived: archivedSessions } = useMemo(
+    () => splitArchived(props.sessions),
+    [props.sessions],
+  );
   // 搜索/筛选收窄（2026-10-18 / 2026-10-25）：先过 filterSessions 再分组。空查询 + all 时
   // filterSessions 原样返回（判卷钉过），所以常态零成本、无行为变化。
   // 搜索/筛选时归档分组也参与——已归档的旧会话也要能被搜到/筛到。
   const searchTerm = sessionQuery.trim();
-  const visibleActive = filterSessions(activeSessions, { search: searchTerm, filter, running: props.running });
-  const visibleArchived = filterSessions(archivedSessions, { search: searchTerm, filter, running: props.running });
+  const visibleActive = useMemo(
+    () => filterSessions(activeSessions, { search: searchTerm, filter, running: props.running }),
+    [activeSessions, searchTerm, filter, props.running],
+  );
+  const visibleArchived = useMemo(
+    () => filterSessions(archivedSessions, { search: searchTerm, filter, running: props.running }),
+    [archivedSessions, searchTerm, filter, props.running],
+  );
   // 空态判「有没有会话」，不是判「有没有项目组」：groupByWorkspace 会为已登记项目保留空组，
   // 只看 groups.length 会把「筛掉/搜掉全部会话」错读成「列表有内容」（2026-10-25 真机冒烟抓到的）。
   const visibleCount = visibleActive.length + visibleArchived.length;
   // 收窄态（搜索/筛选）没有 active 命中时，不再摆空项目组：空态文案与空组头会互相打架。
-  const pinned = visibleActive.filter(s => s.pinned);
-  const unpinned = visibleActive.filter(s => !s.pinned);
-  const groups = archiveOnly || ((searchOpen || filter !== "all") && visibleActive.length === 0)
-    ? []
-    : general
-      ? (unpinned.length ? [{ workspace: "\0recent", sessions: unpinned }] : [])
-      : groupByWorkspace(unpinned, props.projects.map(p => p.path));
-  if (pinned.length) groups.unshift({ workspace: "\0pinned", sessions: pinned });
-  const byPath = new Map(props.projects.map((p) => [p.path, p]));
-  const now = Date.now();
-  const sectionsFor = (list: readonly WorkspaceSession[]) => {
-    if (sort === "date") return projectSections(pinnedOrder.ordered(list), now);
-    const rows = pinnedOrder.ordered(list);
-    if (!rows[0]?.pinned) {
-      if (sort === "title") rows.sort((a, b) => (a.title ?? a.id).localeCompare(b.title ?? b.id, "zh-CN"));
-      else rows.sort((a, b) => sessionTime(b) - sessionTime(a));
-    }
-    return [{ kind: "flat" as const, sessions: rows }];
-  };
-  const sections = groups.map(g => sectionsFor(g.sessions));
+  const groups = useMemo(() => {
+    const pinned = visibleActive.filter(s => s.pinned);
+    const unpinned = visibleActive.filter(s => !s.pinned);
+    const list = archiveOnly || ((searchOpen || filter !== "all") && visibleActive.length === 0)
+      ? []
+      : general
+        ? (unpinned.length ? [{ workspace: "\0recent", sessions: unpinned }] : [])
+        : groupByWorkspace(unpinned, props.projects.map(p => p.path));
+    if (pinned.length) list.unshift({ workspace: "\0pinned", sessions: pinned });
+    return list;
+  }, [archiveOnly, searchOpen, filter, visibleActive, general, props.projects]);
+  const byPath = useMemo(() => new Map(props.projects.map((p) => [p.path, p])), [props.projects]);
+  const sections = useMemo(() => {
+    const sectionsFor = (list: readonly WorkspaceSession[]) => {
+      if (sort === "date") return projectSections(pinnedOrder.ordered(list), now);
+      const rows = pinnedOrder.ordered(list);
+      if (!rows[0]?.pinned) {
+        if (sort === "title") rows.sort((a, b) => (a.title ?? a.id).localeCompare(b.title ?? b.id, "zh-CN"));
+        else rows.sort((a, b) => sessionTime(b) - sessionTime(a));
+      }
+      return [{ kind: "flat" as const, sessions: rows }];
+    };
+    return groups.map(g => sectionsFor(g.sessions));
+  }, [groups, sort, pinnedOrder, now]);
   const hasRowActions =
     props.onRenameSession !== undefined || props.onPinSession !== undefined ||
     props.onArchiveSession !== undefined || props.onDeleteSession !== undefined ||
     props.onOpenInCliSession !== undefined || props.onSessionWorktree !== undefined ||
     props.onAssignSessionProject !== undefined;
+  const {
+    onPinSession,
+    onForkSession,
+    onArchiveSession,
+    onDeleteSession,
+    onOpenInCliSession,
+    onSessionWorktree,
+    onAssignSessionProject,
+    onRenameSession,
+  } = props;
+  const rowActions = useMemo<SessionRowActions | null>(() => (
+    hasRowActions ? {
+      onPin: (session, pinned) => { void onPinSession?.(session.id, pinned); },
+      onFork: (session) => { onForkSession?.(session); },
+      onArchive: (session, archived) => { onArchiveSession?.(session, archived); },
+      onDelete: (session) => { onDeleteSession?.(session); },
+      onOpenInCli: (session) => { onOpenInCliSession?.(session); },
+      onWorktree: (kind, session) => { onSessionWorktree?.(kind, session); },
+      onAssignProject: (sessionId, projectId) => { onAssignSessionProject?.(sessionId, projectId); },
+    } : null
+  ), [hasRowActions, onPinSession, onForkSession, onArchiveSession, onDeleteSession, onOpenInCliSession, onSessionWorktree, onAssignSessionProject]);
+  const renamingRef = useRef(renaming);
+  renamingRef.current = renaming;
+  const renamingSessionRef = useRef<WorkspaceSession | null>(null);
+  const handleRenameValueKey = useCallback((key: string, value: string): void => {
+    setRenaming((cur) => (cur !== null && cur.key === key ? { key, value } : cur));
+  }, []);
+  const handleRenameStartSession = useCallback((key: string, title: string, session: WorkspaceSession): void => {
+    renamingSessionRef.current = session;
+    setRenaming({ key, value: title });
+  }, []);
+  const handleRenameCommit = useCallback((): void => {
+    const cur = renamingRef.current;
+    const session = renamingSessionRef.current;
+    renamingSessionRef.current = null;
+    if (cur === null || session === null) return;
+    const next = cur.value.trim();
+    if (next !== "" && next !== (session.title ?? session.id)) void onRenameSession?.(session.id, next);
+    setRenaming(null);
+  }, [onRenameSession]);
+  const handleRenameCancel = useCallback((): void => {
+    renamingSessionRef.current = null;
+    setRenaming(null);
+  }, []);
   // 归属项目的两条数据面：可选项（子菜单用） ＋ 行上标签（把 projectId 翻成项目名）。
   // 项目被移除而归属还在时，标签退回**原始 id**（如实地显示它还指着什么），不编一个名字。
-  const projectOptions = props.projects.map((p) => ({ id: p.id, name: p.name }));
+  const projectOptions = useMemo(() => props.projects.map((p) => ({ id: p.id, name: p.name })), [props.projects]);
   const projectNameOf = (s: WorkspaceSession): string | null => projectLabelFor(s, projectOptions);
   // 扁平可见序（2026-10-18）：给 role=option 的 aria-posinset/setsize 用，也是 ↑↓ 键的依据。
   // 与渲染顺序同源：常规组（按项目 → 组内置顶/时间桶）在前，「已归档」组在末尾。
   // 注意这是**渲染序**，不是「打开顺序」——被折叠的组其行仍在 DOM 里（高度过渡），
   // 键盘移动靠 `.session:not([inert])` 或可见性另行过滤（见 SessionRow 的 ↑↓ 处理）。
-  const flatOrder: readonly WorkspaceSession[] = [
-    ...sections.flatMap(group => group.flatMap(sec => sec.sessions)),
-    ...visibleArchived,
-  ];
-
-  const positions = new Map(flatOrder.map((s, i) => [s, i + 1]));
+  const { flatOrder, positions } = useMemo(() => {
+    const flatOrder: readonly WorkspaceSession[] = [
+      ...sections.flatMap(group => group.flatMap(sec => sec.sessions)),
+      ...visibleArchived,
+    ];
+    return { flatOrder, positions: new Map(flatOrder.map((s, i) => [s, i + 1])) };
+  }, [sections, visibleArchived]);
   /** 会话行（常规组与「已归档」分组共用同一渲染面：状态图标/标题/相对时间/五种行操作）。 */
   const rowFor = (s: WorkspaceSession): React.JSX.Element => {
     const key = sessionKeyOf(s.workspace, s.id) ?? s.id;
     return (
       <SessionRow
         key={key}
+        rowKey={key}
+        now={now}
         session={s}
         activeId={s.workspace === props.activeWorkspace ? props.activeId : null}
         status={statusOf(s.id, s.workspace)}
@@ -495,26 +606,11 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         dragProps={!searchOpen && filter === "all" ? pinnedOrder.dragProps(s) : undefined}
         onReorder={!searchOpen && filter === "all" ? (delta) => { pinnedOrder.moveByKeyboard(s, delta); } : undefined}
         projectOptions={projectOptions}
-        onRenameValue={(v) => { setRenaming((cur) => (cur !== null && cur.key === key ? { key, value: v } : cur)); }}
-        onRenameStart={() => { setRenaming({ key, value: s.title ?? s.id }); }}
-        onRenameCommit={() => {
-          setRenaming((cur) => {
-            if (cur === null || cur.key !== key) return cur;
-            const next = cur.value.trim();
-            if (next !== "" && next !== (s.title ?? s.id)) void props.onRenameSession?.(s.id, next);
-            return null;
-          });
-        }}
-        onRenameCancel={() => { setRenaming(null); }}
-        actions={hasRowActions ? {
-          onPin: (pinned) => { void props.onPinSession?.(s.id, pinned); },
-          onFork: () => { props.onForkSession?.(s); },
-          onArchive: (archived) => { props.onArchiveSession?.(s, archived); },
-          onDelete: () => { props.onDeleteSession?.(s); },
-          onOpenInCli: () => { props.onOpenInCliSession?.(s); },
-          onWorktree: (kind) => { props.onSessionWorktree?.(kind, s); },
-          onAssignProject: (projectId) => { props.onAssignSessionProject?.(s.id, projectId); },
-        } : null}
+        onRenameValueKey={handleRenameValueKey}
+        onRenameStartSession={handleRenameStartSession}
+        onRenameCommit={handleRenameCommit}
+        onRenameCancel={handleRenameCancel}
+        actions={rowActions}
       />
     );
   };

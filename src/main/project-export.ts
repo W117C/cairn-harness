@@ -7,7 +7,8 @@
 //     静态模板导出后双击 index.html 就能看；React 模板导出后需要 pnpm install（交付卡里写明）。
 //   · .cairn/project.json 保留：它让导出目录还能被 Cairn 认出来，重新添加后可继续预览。
 import { cpSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
+import { isWithinOrEqual as within } from "./path-within";
 
 /** 导出时排除的条目名（任意层级）。这是导出契约的一部分：交付卡文案与这里必须一致。 */
 export const EXPORT_EXCLUDED = ["node_modules", "dist", ".git", ".agent", ".DS_Store"] as const;
@@ -89,9 +90,4 @@ export function exportProject(sourceDir: string, destParentDir: string, opts: { 
     }
     return { ok: false, reason: "copy-failed", message: `导出失败：${err instanceof Error ? err.message : String(err)}（${cleanup}）` };
   }
-}
-
-function within(root: string, path: string): boolean {
-  const rel = relative(root, path);
-  return rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel));
 }

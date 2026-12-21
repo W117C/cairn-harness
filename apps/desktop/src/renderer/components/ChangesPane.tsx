@@ -1,6 +1,6 @@
 // 变更窗格（diff 审阅面）：从 PaneDock 抽出（PaneDock 已顶到 1200 行帽）。
 // 按轮列改动清单与验证凭据；点文件行懒加载逐 hunk diff；交付卡可通过 focus 直接选中某轮某文件。
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { AgentEvent } from "../../../../../src/events";
 import { turnDelivery } from "../projections";
@@ -25,7 +25,10 @@ export function ChangesPane(props: {
   /** 交付卡点行：打开该轮并选中该文件（DSH 的 review tab 行跳转）。 */
   focus?: ChangesFocus;
 }): React.JSX.Element {
-  const turns = turnDelivery(props.events).filter((t) => t.files.length > 0);
+  const turns = useMemo(
+    () => turnDelivery(props.events).filter((t) => t.files.length > 0),
+    [props.events],
+  );
   // 展开位（一次一个文件）；diff 懒加载与请求守卫收口在 change-diff-state.ts
   //（与 Inspector 同一实现；点开才要数据，不预取整会话的全部差异）。
   const { openKey, diff, toggle } = useLazyChangeDiff();

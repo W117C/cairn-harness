@@ -8,6 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Composer } from "../src/renderer/components/Composer";
 import { UsageMeter } from "../src/renderer/components/UsageMeter";
 import { STR } from "../src/renderer/strings";
+import { readAppSurface } from "./helpers/app-surface";
+
+const appSurface = readAppSurface();
 
 const base = {
   mode: "default" as const,
@@ -90,7 +93,7 @@ describe("批 4 输入区：状态条拆入环 / 强调发送 / 运行中红底�
   const meterSrc = readFileSync(new URL("../src/renderer/components/UsageMeter.tsx", import.meta.url), "utf8");
 
   it("状态条整行已拆：组件与样式层无 status-strip 残留；环 title 带 轮/步/tok/缓存", () => {
-    expect(src).not.toContain("status-strip");
+    expect(appSurface).not.toContain("status-strip");
     expect(css).not.toMatch(/\.status-strip\s*{/);
     const html = renderToStaticMarkup(
       <Composer

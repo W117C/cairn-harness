@@ -17,6 +17,7 @@ export interface PageFrameProps {
   activeFilter?: string;
   onFilter?: (id: string) => void;
   inlineFilter?: boolean;
+  views?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -36,7 +37,7 @@ export function PageFrame(props: PageFrameProps): React.JSX.Element {
           {props.subtitle !== undefined && <p className="page-frame-subtitle">{props.subtitle}</p>}
         </div>
         <div className="page-frame-actions">
-          {props.actions}
+          {props.views}
           {props.search !== undefined && (
             <label className="page-frame-search">
               <Search size={14} aria-hidden="true" />
@@ -73,6 +74,7 @@ export function PageFrame(props: PageFrameProps): React.JSX.Element {
               ))}
             </select>
           )}
+          {props.actions}
           {props.onRefresh !== undefined && (
             <button
               type="button"

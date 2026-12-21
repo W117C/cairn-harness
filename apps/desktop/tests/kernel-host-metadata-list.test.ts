@@ -7,11 +7,17 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { removeTempDir } from "./helpers/temp-dir";
 import { createKernelHost, canonicalWorkspacePath } from "../src/main/kernel-host";
 import { handleSessionSetArchived, handleSessionSetPinned } from "../../../src/main/session-handlers";
 
 const dir = mkdtempSync(join(tmpdir(), "cairn-host-md-"));
+const extraDirs: string[] = [];
+afterAll(() => {
+  removeTempDir(dir);
+  for (const d of extraDirs.splice(0)) removeTempDir(d);
+});
 const workspace = join(dir, "ws");
 mkdirSync(workspace, { recursive: true });
 const userData = join(dir, "userData");
@@ -65,6 +71,7 @@ describe("listSessions × 会话 metadata 合并（第三遍真机复检勘定�
 describe("跨工作区同 id 不串 sidecar", () => {
   it("只对装配根的会话合并组织字段", async () => {
     const root2 = mkdtempSync(join(tmpdir(), "cairn-host-md2-"));
+    extraDirs.push(root2);
     const wsA = join(root2, "a");
     const wsB = join(root2, "b");
     const userData2 = join(root2, "userData");

@@ -90,3 +90,9 @@ export const SHORTCUTS: readonly ShortcutSpec[] = [
 export function keysOf(id: string): string | null {
   return SHORTCUTS.find((s) => s.id === id)?.keys ?? null;
 }
+
+/** tooltip 键位与 SHORTCUTS 表同源（P3-3）：表里改键，这里自动跟。 */
+export function withKeys(base: string, id: string): string {
+  const k = keysOf(id);
+  return k === null ? base : `${base}（${k}）`;
+}

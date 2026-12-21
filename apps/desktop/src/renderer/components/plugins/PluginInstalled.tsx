@@ -96,7 +96,7 @@ function InstalledRow(props: {
             {!unmanaged && revokedCount > 0 && <span className="plugin-pill warn">已撤销权限 {String(revokedCount)}</span>}
           </span>
           <span className="plugin-store-desc">{props.row.summary}</span>
-          <span className="plugin-store-meta">{sourceKindLabel(props.row.sourceKind)}</span>
+          {unmanaged && <span className="plugin-store-meta">{sourceKindLabel(props.row.sourceKind)}</span>}
         </span>
       </button>
       <div className="plugin-store-actions">
@@ -202,10 +202,10 @@ export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element 
         </div>
       ) : (
         <>
-          {installed.length > 0 && (
-            <section className="plugin-operational-list" aria-labelledby="plugin-installed-title">
-              <h2 id="plugin-installed-title">已安装</h2>
-              {installed.map((row) => (
+          {Array.from(new Set(installed.map((row) => row.sourceKind)), (source) => (
+            <section key={source} className="plugin-operational-list" aria-label={sourceKindLabel(source)}>
+              <h2>{sourceKindLabel(source)}</h2>
+              {installed.filter((row) => row.sourceKind === source).map((row) => (
                 <InstalledRow
                   key={row.id}
                   row={row}
@@ -218,7 +218,7 @@ export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element 
                 />
               ))}
             </section>
-          )}
+          ))}
           {unmanaged.length > 0 && (
             <section className="plugin-operational-list" aria-labelledby="plugin-unmanaged-title">
               <h2 id="plugin-unmanaged-title">未托管</h2>

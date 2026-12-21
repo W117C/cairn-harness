@@ -1,14 +1,21 @@
 // 变更审阅（v4 diff 通道）判卷：unified hunks 纯函数 + 真快照目录端到端 + 边界纪律。
 // 纪律面（与全仓同款）：不配对拒、越界拒、二进制拒、快照缺失不降级成"全新增"、超帽必标 truncated。
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { MAX_PATCH_LINES, MAX_SIDE_BYTES, diffHunks, readChangeDiff, restoreSnapshot, splitLines } from "../src/main/change-diff";
 import { SNAPSHOT_ROOT } from "../src/tools/snapshot";
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function makeWorkspace(): Promise<string> {
-  return await mkdtemp(join(tmpdir(), "cairn-diff-"));
+  const dir = await mkdtemp(join(tmpdir(), "cairn-diff-"));
+  tempDirs.push(dir);
+  return dir;
 }
 
 describe("diffHunks（纯函数）", () => {

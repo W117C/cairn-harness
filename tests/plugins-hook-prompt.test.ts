@@ -1,10 +1,21 @@
 // 第 1001 页判卷：prompt 档钩子（模型判定型）。
 // 钉的是"兑现"而不是"接上"：送给模型的必须是同一份 payload 契约、密钥形态必须出站前剥、
 // 半份结论不许当完整结论、结果必须折进与 command/http/mcp_tool 同一套决策语义。
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+
+const tempDirs: string[] = [];
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
 import { HookEngine, type HookEngineOptions } from "../src/agent/plugins";
 import { createHookModelCall } from "../src/agent/session-provider";
 import { hookPayloadJson, hookShapeRejection } from "../src/agent/plugins/hooks";
@@ -66,7 +77,7 @@ describe("prompt 档：真调用模型，并折进同一套决策语义", () => 
   });
 
   it("送给模型的 user 内容＝同一份 payload JSON（一份契约，四种传输）", async () => {
-    const root = await mkdtemp(join(tmpdir(), "hook-prompt-"));
+    const root = await makeTempDir("hook-prompt-");
     const payload = { event: "PreToolUse" as const, tool_name: "edit_file", tool_args: { path: "a.ts" }, tool_use_id: "tu_7" };
     const { engine, calls } = harness({
       hooks: [mk("PreToolUse", HANDLER)],
@@ -131,7 +142,7 @@ describe("prompt 档：真调用模型，并折进同一套决策语义", () => 
   });
 
   it("没注入模型调用面 ⇒ 在闸上如实拒，不占「跑了」的计数", async () => {
-    const root = await mkdtemp(join(tmpdir(), "hook-prompt-bare-"));
+    const root = await makeTempDir("hook-prompt-bare-");
     const engine = new HookEngine({
       hooks: [mk("PreToolUse", HANDLER)],
       workspace: root,
@@ -145,7 +156,7 @@ describe("prompt 档：真调用模型，并折进同一套决策语义", () => 
   });
 
   it("prompt 档吃同一套事件超时帽（UserPromptSubmit 的短帽对模型调用同样有效）", async () => {
-    const root = await mkdtemp(join(tmpdir(), "hook-prompt-timeout-"));
+    const root = await makeTempDir("hook-prompt-timeout-");
     let seenTimeoutMs = 0;
     const engine = new HookEngine({
       hooks: [mk("UserPromptSubmit", HANDLER)],
@@ -164,7 +175,7 @@ describe("prompt 档：真调用模型，并折进同一套决策语义", () => 
   it("晚绑定之后建的 worker 视图（read 档）也拿得到模型面", async () => {
     // `forWorkerMode` 从 `{...opts}` 造新引擎：绑定如果只贴在旧实例的别的字段上，
     // read worker 里的 prompt 钩子就静默变成「没注入」——主会话判得动、降档视图判不动，是最难发现的那种半截。
-    const root = await mkdtemp(join(tmpdir(), "hook-prompt-worker-"));
+    const root = await makeTempDir("hook-prompt-worker-");
     const engine = new HookEngine({
       hooks: [mk("PostToolUse", HANDLER)],
       workspace: root,

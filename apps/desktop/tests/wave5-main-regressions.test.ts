@@ -3,7 +3,19 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./helpers/temp-dir";
+
+const tempDirs: string[] = [];
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(() => {
+  for (const d of tempDirs.splice(0)) removeTempDir(d);
+});
 import { relocateRegisteredProject } from "../src/main/project-presence";
 import { handleAttachmentThumb } from "../src/main/thumb";
 import { parsePaneHash } from "../src/renderer/components/panes";
@@ -232,7 +244,7 @@ describe("Wave 5 desktop main regressions", () => {
   });
 
   it("handleAttachmentThumb reads asynchronously and validates extension/decode", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "cairn-thumb-"));
+    const dir = await makeTempDir("cairn-thumb-");
     const pngPath = join(dir, "sample.png");
     await writeFile(pngPath, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     const res = await handleAttachmentThumb(pngPath);
@@ -276,8 +288,8 @@ describe("Wave 5 desktop main regressions", () => {
   });
 
   it("KernelHost.forgetSession and usageLedger prune deleted session caches", async () => {
-    const ws = await mkdtemp(join(tmpdir(), "cairn-kh-forget-"));
-    const userData = await mkdtemp(join(tmpdir(), "cairn-kh-ud-"));
+    const ws = await makeTempDir("cairn-kh-forget-");
+    const userData = await makeTempDir("cairn-kh-ud-");
     const host = createKernelHost({
       workspaces: [ws],
       activeWorkspace: ws,

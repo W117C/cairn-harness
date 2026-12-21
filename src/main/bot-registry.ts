@@ -9,10 +9,10 @@ import {
   type TeamDefinition,
 } from "../agent/bots";
 import { writeFileAtomic } from "../atomic-write";
+import { isIsoTimestamp as isTimestamp, isSafeRegistryId as isSafeId } from "../is-iso-timestamp";
 import { isRecord } from "../is-record";
 
 const SCHEMA_VERSION = 1 as const;
-const MAX_ID_LENGTH = 128;
 const MAX_NAME_LENGTH = 160;
 
 interface BotRegistryState {
@@ -54,21 +54,6 @@ export interface UpsertTeamInput {
 export function defaultBotsRegistryPath(appDataDir?: string): string {
   const base = appDataDir ?? process.env.DSH_APPDATA ?? join(homedir(), ".config", "cairn");
   return join(resolve(base), "bots.json");
-}
-
-function isSafeId(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= MAX_ID_LENGTH &&
-    /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)
-  );
-}
-
-function isTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 64) return false;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value;
 }
 
 function assertNonEmptyText(value: unknown, field: string): asserts value is string {

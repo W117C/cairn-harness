@@ -30,15 +30,21 @@ export function useRunReadings(deps: RunReadingsDeps) {
   const runningActive = activeId !== null && runningSet.current.has(runKey(activeWorkspace, activeId));
   // 不再有每秒秒表（2026-12-18 业主：输入框不摆等待时间）。
   // runStartBySession 仍供 waitingForModel 判「是否已等太久」，但不再驱动每秒重渲染。
-  const pendingClarify = pendingClarifyOf(events);
-  const pendingPlan = pendingPlanOf(events);
+  const pendingClarify = useMemo(() => pendingClarifyOf(events), [events]);
+  const pendingPlan = useMemo(() => pendingPlanOf(events), [events]);
   // 只认当前会话那张卡（判定唯一处在 send-queue.askBelongsToSession）；归属未知落 "" 键，照旧显示。
   const askForActive = activeId !== null
     ? askBySid.get(activeId) ?? askBySid.get("") ?? null
     : askBySid.get("") ?? null;
-  const phase = deriveRunPhase(events, askForActive !== null, pendingClarify !== null, pendingPlan !== null);
+  const hasAsk = askForActive !== null;
+  const hasClarify = pendingClarify !== null;
+  const hasPlan = pendingPlan !== null;
+  const phase = useMemo(
+    () => deriveRunPhase(events, hasAsk, hasClarify, hasPlan),
+    [events, hasAsk, hasClarify, hasPlan],
+  );
   const stopped = activeId !== null && stoppedIds.has(activeId) && !runningActive;
-  const hasAnswerText = hasAssistantTextThisRun(events);
+  const hasAnswerText = useMemo(() => hasAssistantTextThisRun(events), [events]);
   const lastDelta = activeId !== null ? (lastDeltaAt.current.get(activeId) ?? 0) : 0;
   // 正文已停 >1.5s，run 还没回 ⇒ 主进程在跑收尾（Stop hook / 安全报告 / 记忆沉淀等），
   // 不是模型还在想。没有时间戳（如重载后接管在跑会话）就不猜，按生成中显示。
@@ -50,8 +56,8 @@ export function useRunReadings(deps: RunReadingsDeps) {
   const chosen = activeId !== null ? selections.current.get(runKey(activeWorkspace, activeId)) : undefined;
   const pickerValue = chosen !== undefined ? chosen : (providerInfo?.modelId ?? null);
   const chosenCtx = providerInfo?.models.find((model) => model.id === pickerValue)?.ctxWindow;
-  const steps = countToolSteps(events);
-  const runSteps = countRunSteps(events);
+  const steps = useMemo(() => countToolSteps(events), [events]);
+  const runSteps = useMemo(() => countRunSteps(events), [events]);
 
   const startedAt = runStartBySession.current.get(activeId ?? "");
   const blocked = askForActive !== null || pendingClarify !== null || pendingPlan !== null;

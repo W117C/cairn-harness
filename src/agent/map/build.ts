@@ -98,14 +98,24 @@ export async function scanSourceFilesAll(workspace: string): Promise<ScannedFile
       const ext = rel.includes(".") ? rel.slice(rel.lastIndexOf(".") + 1).toLowerCase() : "";
       return SUPPORTED_EXTS.includes(ext);
     });
+  const STAT_CONCURRENCY = 32;
   const out: ScannedFile[] = [];
-  for (const rel of rels) {
-    const abs = join(workspace, rel);
-    try {
-      const st = await stat(abs);
-      if (st.isFile()) out.push({ rel, abs, mtimeMs: st.mtimeMs, size: st.size });
-    } catch {
-      // stat 失败的文件跳过（ races / 坏链接）
+  for (let i = 0; i < rels.length; i += STAT_CONCURRENCY) {
+    const batch = rels.slice(i, i + STAT_CONCURRENCY);
+    const stats = await Promise.all(
+      batch.map(async (rel): Promise<ScannedFile | null> => {
+        const abs = join(workspace, rel);
+        try {
+          const st = await stat(abs);
+          return st.isFile() ? { rel, abs, mtimeMs: st.mtimeMs, size: st.size } : null;
+        } catch {
+          // stat 失败的文件跳过（ races / 坏链接）
+          return null;
+        }
+      }),
+    );
+    for (const entry of stats) {
+      if (entry !== null) out.push(entry);
     }
   }
   out.sort(compareCandidates);
@@ -158,7 +168,6 @@ async function readTagsCache(dir: string, f: ScannedFile): Promise<{ tags: Symbo
 
 async function writeTagsCache(dir: string, f: ScannedFile, tags: SymbolTag[], imports: ImportRef[], summary: string): Promise<void> {
   try {
-    await mkdir(dir, { recursive: true });
     const entry: TagsCacheEntry = { v: TAGS_EXTRACT_VERSION, mtimeMs: f.mtimeMs, size: f.size, tags, imports, summary };
     await writeFile(cacheFileFor(dir, f.abs), JSON.stringify(entry), "utf8");
   } catch (err) {
@@ -330,13 +339,28 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
         const inputs: FileTagsInput[] = [];
         let hits = 0;
         const misses: ScannedFile[] = [];
-        for (const f of files) {
-          const hit = await readTagsCache(dir, f);
-          if (hit) {
-            hits++;
-            inputs.push({ file: f.rel, tags: hit.tags, imports: hit.imports, summary: hit.summary });
-          } else {
-            misses.push(f);
+        const CACHE_READ_CONCURRENCY = 32;
+        for (let i = 0; i < files.length; i += CACHE_READ_CONCURRENCY) {
+          const batch = files.slice(i, i + CACHE_READ_CONCURRENCY);
+          const cachedHits = await Promise.all(batch.map((f) => readTagsCache(dir, f)));
+          for (let j = 0; j < batch.length; j++) {
+            const f = batch[j]!;
+            const hit = cachedHits[j];
+            if (hit) {
+              hits++;
+              inputs.push({ file: f.rel, tags: hit.tags, imports: hit.imports, summary: hit.summary });
+            } else {
+              misses.push(f);
+            }
+          }
+        }
+        let cacheDirReady = false;
+        if (misses.length > 0) {
+          try {
+            await mkdir(dir, { recursive: true });
+            cacheDirReady = true;
+          } catch (err) {
+            console.debug("[map] tags 缓存目录创建失败（忽略）:", err instanceof Error ? err.message : String(err));
           }
         }
         const sources = await Promise.all(
@@ -356,7 +380,9 @@ export function createMapBuilder(defaults: Partial<BuildMapOptions> = {}): MapBu
             const ext = s.f.rel.slice(s.f.rel.lastIndexOf(".") + 1).toLowerCase();
             const sym = await fileSymbols(s.src, ext);
             inputs.push({ file: s.f.rel, tags: sym.tags, imports: sym.imports, summary: sym.summary });
-            cacheWrites.push(writeTagsCache(dir, s.f, sym.tags, sym.imports, sym.summary).catch(() => {})); // 竞态修复：收集，返回前统一 await（见循环后）
+            if (cacheDirReady) {
+              cacheWrites.push(writeTagsCache(dir, s.f, sym.tags, sym.imports, sym.summary).catch(() => {})); // 竞态修复：收集，返回前统一 await（见循环后）
+            }
           } catch (err) {
             if (err instanceof TreeSitterUnavailableError) throw err; // 环境级：整图降级
             console.debug(`[map] 单文件解析失败（跳过）: ${s.f.rel}`, err instanceof Error ? err.message : String(err));

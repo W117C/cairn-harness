@@ -21,6 +21,7 @@
 // 老 sidecar（本次改动之前写的）原样加载，新字段**保持缺席**（不补默认值）——`SCHEMA_VERSION` 不动。
 import { readFile } from "node:fs/promises";
 import { writeFileAtomic } from "../atomic-write";
+import { isIsoTimestamp as isTimestamp } from "../is-iso-timestamp";
 import { isRecord } from "../is-record";
 import { isSessionId } from "./session-id";
 
@@ -98,12 +99,6 @@ function isProjectId(value: unknown): value is string {
 export function isSessionPreferenceString(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= max
     && value.trim() === value && !/[\u0000-\u001f\u007f]/.test(value);
-}
-
-function isTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 64) return false;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value;
 }
 
 function assertSessionId(value: unknown): asserts value is string {

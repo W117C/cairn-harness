@@ -213,7 +213,7 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
 
   it("面板立即展开，减少动态偏好下专注模式不等过渡", () => {
     expect(appSrc).not.toContain("}, expandDelay);");
-    expect(appSrc).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240');
+    expect(appSrc).toContain('shouldReduceMotion() ? 0 : 240');
   });
 
   it("timeline 跳转锚（data-event-id → scrollIntoView）与快照撤销接线", () => {

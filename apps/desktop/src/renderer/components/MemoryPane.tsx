@@ -1,6 +1,6 @@
 // 记忆系统页（2026-11-05 重做：内容前置卡片网格 —— Mem0/Letta 的开源记忆 UI 语言：
 // 正文前两行直接上卡，元信息退为卡脚；层别徽标随卡走。搜索/筛选/排序/导出/详情抽屉/删除全保留）。
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { BookOpen, Brain } from "lucide-react";
 import type { MemorySnapshot, MemoryTopicPayload } from "../../../../../src/main/ipc-protocol";
 import { renderInline } from "../markdown";
@@ -85,11 +85,25 @@ export function MemoryPane(props: {
   const [topicAsk, setTopicAsk] = useState<{ layer: "project" | "global"; topic: string } | null>(null);
   const filter = props.filter ?? localFilter;
   const setFilter = props.onFilter ?? setLocalFilter;
-  const sorted = memoryRows(memory, query, filter, sortByName);
+  const sorted = useMemo(
+    () => memoryRows(memory, query, filter, sortByName),
+    [memory, query, filter, sortByName],
+  );
+  const groupCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of sorted) {
+      const g = memorySemanticGroup(row.topic);
+      counts.set(g, (counts.get(g) ?? 0) + 1);
+    }
+    return counts;
+  }, [sorted]);
   // 「全部」下按语义分组：同类主题挨在一起，层别仍由卡片徽标表达；筛选到单层时不重复组头。
   const grouped = filter === "all";
   const [selLayer, selTopic] = sel === null ? [null, null] : [sel.slice(0, sel.indexOf(":")), sel.slice(sel.indexOf(":") + 1)];
-  const selected = sorted.find((row) => row.layer === selLayer && row.topic.topic === selTopic)?.topic ?? null;
+  const selected = useMemo(
+    () => sorted.find((row) => row.layer === selLayer && row.topic.topic === selTopic)?.topic ?? null,
+    [sorted, selLayer, selTopic],
+  );
   const selectedLayer = selLayer === "project" ? memory.project : memory.global;
   useEffect(() => {
     if (sel !== null && selected === null) setSel(null);
@@ -185,7 +199,7 @@ export function MemoryPane(props: {
             <Fragment key={`${r.layer}:${r.topic.topic}`}>
               {grouped && (index === 0 || memorySemanticGroup(sorted[index - 1]!.topic) !== memorySemanticGroup(r.topic)) && (
                 <div className="ap-group-label memory-grid-label">
-                  {memorySemanticGroup(r.topic)} · {String(sorted.filter((x) => memorySemanticGroup(x.topic) === memorySemanticGroup(r.topic)).length)}
+                  {memorySemanticGroup(r.topic)} · {String(groupCounts.get(memorySemanticGroup(r.topic)) ?? 0)}
                 </div>
               )}
               {/* 内容前置卡（Mem0 语言）：正文前两行直接上卡，元信息退为卡脚——点开才有详情。 */}

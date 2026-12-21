@@ -34,7 +34,7 @@ import {
   updateStats,
   withExternalRefDecision,
   rootFilePath,
-  listTopics,
+  loadTopicsWithBodies,
   isCompliantTopic,
   parseIndex,
   type ExternalRefState,
@@ -298,6 +298,7 @@ async function recallSection(args: {
   stats: Record<string, import("./strength.js").MemoryStat>;
   limit: number;
   nowISO: string;
+  topicBodies?: ReadonlyMap<string, string>;
   embedding?: { provider: EmbeddingProvider; signal?: AbortSignal };
 }): Promise<{
   section: Section | null;
@@ -339,7 +340,9 @@ async function recallSection(args: {
     // selectRecall 按「无正文不注」跳过那一条（与 lessons 的 splitLessonCandidates 同一道门）。
     let body: string | null = null;
     try {
-      body = await readTopicBody(args.dir, e.topic);
+      body = isCompliantTopic(e.topic) && args.topicBodies?.has(e.topic)
+        ? (args.topicBodies.get(e.topic) ?? null)
+        : await readTopicBody(args.dir, e.topic);
     } catch {
       body = null;
     }
@@ -529,6 +532,7 @@ async function lessonsSection(
   queryText: string | undefined,
   indexRaw: string | null,
   topics: readonly TopicEntry[],
+  topicBodies?: ReadonlyMap<string, string>,
 ): Promise<{ section: Section | null; hits: LessonHitMeta[] }> {
   const lessons = topics.filter(
     (t) =>
@@ -566,7 +570,9 @@ async function lessonsSection(
     if (lines.length >= limit) break;
     let body: string | null = null;
     try {
-      body = await readTopicBody(dir, t.topic);
+      body = topicBodies?.has(t.topic)
+        ? (topicBodies.get(t.topic) ?? null)
+        : await readTopicBody(dir, t.topic);
     } catch {
       body = null;
     }
@@ -712,14 +718,16 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   const nowISO = new Date().toISOString();
   // 强度账与两层索引原文各读一次：休眠过滤（索引段）与 RECALL 选材共用同一份视图，
   // 分开读会出现「索引里看见、RECALL 里休眠」的两端口径。
-  const [projStats, globStats, projIndexRaw, globIndexRaw, projTopics, globTopics] = await Promise.all([
+  const [projStats, globStats, projIndexRaw, globIndexRaw, projLoaded, globLoaded] = await Promise.all([
     readStats(projDir),
     readStats(globDir),
     readTextOrNull(projDir + "/" + MEMORY_INDEX),
     readTextOrNull(globDir + "/" + MEMORY_INDEX),
-    listTopics(projDir),
-    listTopics(globDir),
+    loadTopicsWithBodies(projDir),
+    loadTopicsWithBodies(globDir),
   ]);
+  const projTopics = projLoaded.topics;
+  const globTopics = globLoaded.topics;
 
   const projInactiveTopics = new Set(
     projTopics.filter((t) => t.status === "paused" || t.status === "revoked").map((t) => t.topic),
@@ -741,12 +749,14 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     dir: projDir, label: "项目层", queryText: opts.queryText, indexRaw: projIndexRaw,
     excludedTopics: new Set([...projectFeedbackLessons, ...projInactiveTopics]),
     stats: projStats, limit: recallLimit, nowISO,
+    topicBodies: projLoaded.bodies,
     ...(opts.embedding ? { embedding: opts.embedding } : {}),
   });
   const recallGlob = await recallSection({
     dir: globDir, label: "全局层", queryText: opts.queryText, indexRaw: globIndexRaw,
     excludedTopics: globInactiveTopics,
     stats: globStats, limit: recallLimit, nowISO,
+    topicBodies: globLoaded.bodies,
     ...(opts.embedding ? { embedding: opts.embedding } : {}),
   });
 
@@ -766,6 +776,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
     opts.queryText,
     projIndexRaw,
     projTopics,
+    projLoaded.bodies,
   );
   const lessonsWrapped = await wrap(lessons.section);
   const sessionWrapped = await wrap(sessionNotesSection(opts.sessionNotes));
@@ -862,7 +873,7 @@ export async function buildMemoryInjection(opts: MemoryInjectionOptions): Promis
   }
   const hasSurvivingBlock = keptProject.length > 0 || keptGlobal.length > 0;
   const charsCurrent = hasSurvivingBlock ? totalChars() : 0;
-  const tokensCurrent = hasSurvivingBlock ? Math.ceil(totalWeight()) : 0;
+  const tokensCurrent = hasSurvivingBlock ? Math.ceil(truncated ? totalWeight() : runningWeight) : 0;
   const fallbackReason = recallProj.mode === "hybrid-fallback"
     ? recallProj.reason
     : recallGlob.mode === "hybrid-fallback"

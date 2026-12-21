@@ -110,22 +110,28 @@ export interface SurfaceBudgetInput {
 }
 
 export function accountModelSurface(input: SurfaceBudgetInput): ModelSurfaceAccount {
-  const toolSpecChars = surfaceSpecChars(input.specs);
+  const lastIdx = input.specs.length - 1;
+  let toolSpecChars = input.specs.length === 0 ? 2 : 0;
+  const specPieces: SurfacePieceAccount[] = input.specs.map((s, i) => {
+    // 数组的方括号与逗号按位置计入首/末项 ⇒ 逐件相加恰等于序列化总数
+    // （与 `rankToolSpecs` 同一手法：排行对得上账，才敢拿它决定砍谁）。
+    const chars = JSON.stringify(s).length +
+      (i === 0 ? 1 : 0) +
+      (i === lastIdx ? 1 : 0) +
+      (i < lastIdx ? 1 : 0);
+    toolSpecChars += chars;
+    return {
+      name: s.function.name,
+      chars,
+      tier: surfaceTierOf(s.function.name, input.coreNames),
+    };
+  });
   const fixedChars = input.systemChars + toolSpecChars;
   const volatileChars = input.volatileChars ?? 0;
   const limitChars = input.limitChars ?? MODEL_SURFACE_TOTAL_CHAR_LIMIT;
   const pieces: SurfacePieceAccount[] = [
     { name: "system:base", chars: input.systemChars, tier: "system" },
-    ...input.specs.map((s, i) => ({
-      name: s.function.name,
-      // 数组的方括号与逗号按位置计入首/末项 ⇒ 逐件相加恰等于序列化总数
-      // （与 `rankToolSpecs` 同一手法：排行对得上账，才敢拿它决定砍谁）。
-      chars: JSON.stringify(s).length +
-        (i === 0 ? 1 : 0) +
-        (i === input.specs.length - 1 ? 1 : 0) +
-        (i < input.specs.length - 1 ? 1 : 0),
-      tier: surfaceTierOf(s.function.name, input.coreNames),
-    })),
+    ...specPieces,
   ];
   const totalChars = fixedChars + volatileChars;
   return {

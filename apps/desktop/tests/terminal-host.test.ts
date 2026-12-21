@@ -5,9 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { TerminalHost, type TerminalPush } from "../src/main/terminal-host";
+import { removeTempDir } from "./helpers/temp-dir";
 
 const hosts: TerminalHost[] = [];
-afterEach(() => { for (const h of hosts) h.killAll(); hosts.length = 0; });
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const h of hosts) h.killAll();
+  hosts.length = 0;
+  for (const d of tempDirs.splice(0)) removeTempDir(d);
+});
 
 function makeHost(): { host: TerminalHost; events: TerminalPush[] } {
   const events: TerminalPush[] = [];
@@ -38,6 +44,7 @@ describe("TerminalHost", () => {
 
   it.runIf(process.platform === "darwin")("真起 PTY：echo 标记经推送回来；kill 后不再有输出", async () => {
     const dir = await mkdtemp(join(tmpdir(), "cairn-term-"));
+    tempDirs.push(dir);
     const { host, events } = makeHost();
     const r = await host.start(dir);
     expect(r.ok).toBe(true);

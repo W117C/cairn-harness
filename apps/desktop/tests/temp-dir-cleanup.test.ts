@@ -13,9 +13,20 @@ describe("临时目录清理（第 948 页）", () => {
     const dir = mkdtempSync(join(tmpdir(), "cairn-cleanup-"));
     // 模拟登录 shell 的收尾写入：持续造文件，直到被杀。
     const child = spawn("/bin/sh", ["-c", `i=0; while [ $i -lt 400 ]; do : > ${dir}/f$i; i=$((i+1)); done`], { stdio: "ignore" });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(() => { removeTempDir(dir); }).not.toThrow();
-    child.kill("SIGKILL");
+    try {
+      await new Promise((r) => setTimeout(r, 20));
+      expect(() => { removeTempDir(dir); }).not.toThrow();
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = new Promise<void>((resolve) => {
+          child.once("close", () => resolve());
+          child.once("error", () => resolve());
+        });
+        child.kill("SIGKILL");
+        await exited;
+      }
+      removeTempDir(dir);
+    }
   });
 
   it("目录不存在也不抛（幂等）", () => {

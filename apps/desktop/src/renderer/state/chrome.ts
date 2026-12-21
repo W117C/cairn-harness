@@ -15,6 +15,7 @@ import type { TextSizeSetting, UiSizeSetting } from "../../../../../src/main/set
 // 预览状态是**类型**导入（值面留在主进程：project-preview 拖 node:http/child_process，
 // 渲染层只消费推送快照；文案在渲染层按 status 组合）。
 import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
+import { shouldReduceMotion } from "./motion-pref";
 import { initialInspectorOpen } from "../inspector-pref";
 import { previewFailureError } from "../preview-failure";
 import type { SurfaceError } from "../surface-error";
@@ -141,8 +142,9 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     try { window.localStorage.setItem("cairn.sidebar.width", String(clamped)); } catch { /* 存不下则本会话内生效 */ }
   }, []);
   const startSidebarDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
-    const startX = e.clientX;
+    const { pointerId, clientX: startX } = e;
     const startW = sidebarWidthRef.current;
     let last = startW;
     // 拖拽期间关掉宽度过渡（2026-10-18）：.side-wrap 上挂着 `transition: width var(--t-fast)`
@@ -150,17 +152,23 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     // 把手肉眼可见地落后于光标、松手又补一段。收/开要过渡、拖拽要即时，靠 data-resizing 分流。
     document.body.dataset.resizing = "sidebar";
     const onMove = (ev: PointerEvent): void => {
+      if (ev.pointerId !== pointerId) return;
       last = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startW + (ev.clientX - startX)));
       setSidebarWidth(last);
     };
-    const onUp = (): void => {
+    const onUp = (ev: PointerEvent | FocusEvent): void => {
+      if ("pointerId" in ev && ev.pointerId !== pointerId) return;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onUp);
       delete document.body.dataset.resizing;
       try { window.localStorage.setItem("cairn.sidebar.width", String(last)); } catch { /* 同上 */ }
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("blur", onUp);
   }, []);
 
   // 主题（设计规范 §4.6）：settings.theme 单一持有 → data-theme 属性（tokens.css 消费）。
@@ -287,7 +295,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
           setInspectorCollapsed(false);
           // 宽度也回到进入前（展开是百分比口径，侧栏同时回开时会重新分配）；等侧栏过渡落定再钉宽。
           if (width !== null) {
-            const restoreDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
+            const restoreDelay = shouldReduceMotion() ? 0 : 240;
             window.setTimeout(() => { ref?.resize(width); }, restoreDelay);
           }
         });

@@ -225,16 +225,16 @@ describe("批 6：模型与 Provider 三段", () => {
   });
 
   it("快捷键页渲染完整分组表（与 ⌘/ 弹层同源），不是 13 条精简版（2026-11-02）", () => {
-    const src = readFileSync(new URL("../src/renderer/components/settings-sections.tsx", import.meta.url), "utf8");
+    const src = readFileSync(new URL("../src/renderer/components/settings/AboutSection.tsx", import.meta.url), "utf8");
     // 分组表由 SHORTCUT_GROUPS 驱动；核心键 SHORTCUTS 只承担 tooltip 取键。
     expect(src).toContain("SHORTCUT_GROUPS.map");
-    expect(src).not.toContain("SHORTCUTS.map");
+    expect(readAppSurface()).not.toMatch(/(?<![A-Z_])SHORTCUTS\.map/);
     // 分组标题要出现在设置页（与弹层同一份标题族）。
     expect(src).toContain("{g.title}");
   });
 
   it("关于页版本行：构建信息单独一行且可折行；冒烟状态说人话（2026-11-02 真机）", () => {
-    const src = readFileSync(new URL("../src/renderer/components/settings-sections.tsx", import.meta.url), "utf8");
+    const src = readFileSync(new URL("../src/renderer/components/settings/AboutSection.tsx", import.meta.url), "utf8");
     const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
     // 版本号与构建信息分两行（此前挤在一行，右侧被裁成「已过」）。
     expect(src).toContain('className="ss-inline ss-version"');
@@ -242,7 +242,7 @@ describe("批 6：模型与 Provider 三段", () => {
     expect(css).toMatch(/\.ss-version\s*\{[^}]*flex-direction:\s*column/s);
     expect(css).toMatch(/\.ss-version-meta\s*\{[^}]*overflow-wrap:\s*anywhere/s);
     // 非 passed 不许原文打印；统一读「未通过」。
-    expect(src).not.toContain('? "已过" : props.build.packagedSmoke');
+    expect(readAppSurface()).not.toContain('? "已过" : props.build.packagedSmoke');
     expect(src).toContain('? "已通过" : "未通过"');
   });
 
@@ -497,7 +497,7 @@ describe("licenseExpiryHint（到期摘要）", () => {
 
 describe("关于页构建信息", () => {
   it("build-info 存在时版本行显示构建日期 / 签名 / 冒烟凭据", () => {
-    const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings-sections.tsx", import.meta.url)), "utf8");
+    const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/AboutSection.tsx", import.meta.url)), "utf8");
     expect(src).toContain("props.build.createdAt.slice(0, 10)");
     expect(src).toContain("props.build.signature");
     expect(src).toContain("props.build.packagedSmoke");

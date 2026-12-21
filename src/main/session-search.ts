@@ -31,6 +31,7 @@ import { basename, dirname, join } from "node:path";
 import { readSessionView, resolveSessionChain, type AgentEvent, type EventRef, type SessionRef } from "../events";
 import type { SessionMetadataRecord } from "./session-metadata";
 import { isSessionLogAt } from "./sessions";
+import { errorText } from "../error-text.js";
 
 // ---- 语料口径：可见事件种类（唯一事实源）----
 /** 进语料的事件种类。**除这三种以外的一切事件都不进语料**（含 thinking_delta）。 */
@@ -172,11 +173,15 @@ export function keywordsOf(query: string): string[] {
 
 /** 文本命中的关键词（大小写不敏感；返回原样的关键词，摘录要用）。 */
 export function matchKeywords(text: string, keywords: readonly string[]): string[] {
+  return matchKeywordsPrepared(text, keywords, keywords.map((k) => k.toLowerCase()));
+}
+
+function matchKeywordsPrepared(text: string, keywords: readonly string[], lowerKeywords: readonly string[]): string[] {
   const lower = text.toLowerCase();
   const hits: string[] = [];
-  for (const keyword of keywords) {
-    const needle = keyword.toLowerCase();
-    if (needle !== "" && lower.includes(needle)) hits.push(keyword);
+  for (let i = 0; i < keywords.length; i += 1) {
+    const needle = lowerKeywords[i]!;
+    if (needle !== "" && lower.includes(needle)) hits.push(keywords[i]!);
   }
   return hits;
 }
@@ -303,6 +308,7 @@ export async function searchSessions(opts: SessionSearchOptions): Promise<Sessio
     // 空查询 = 没有可匹配的词。**这不是「没有匹配」**（那是扫完才知道的），是没量。
     return { kind: "unavailable", reason: "empty-query", detail: "查询里没有任何关键词" };
   }
+  const lowerKeywords = keywords.map((k) => k.toLowerCase());
   const budgetBytes = clampBudget(opts.budgetBytes);
   const maxSessions = clampCount(opts.maxSessions, DEFAULT_SEARCH_MAX_SESSIONS);
   const maxSnippets = clampCount(opts.maxSnippetsPerSession, DEFAULT_SEARCH_MAX_SNIPPETS);
@@ -373,9 +379,10 @@ export async function searchSessions(opts: SessionSearchOptions): Promise<Sessio
       break;
     }
     const sessionRef: SessionRef = { workspace, sessionId: candidate.id };
-    const outcome = await hasForkHead(candidate.path)
-      ? await scanSessionView(opts.root, sessionRef, budgetBytes - scannedBytes)
-      : await scanSessionFile(candidate.path, budgetBytes - scannedBytes, sessionRef);
+    let outcome = await scanSessionFile(candidate.path, budgetBytes - scannedBytes, sessionRef);
+    if (outcome.kind === "fork") {
+      outcome = await scanSessionView(opts.root, sessionRef, budgetBytes - scannedBytes);
+    }
     if (outcome.kind === "error") {
       unreadableSessions += 1;
       continue;
@@ -393,7 +400,7 @@ export async function searchSessions(opts: SessionSearchOptions): Promise<Sessio
       // 被字节帽切断：这个会话的命中数只是下界。
       truncatedSessions.push(candidate.id);
     }
-    const hit = aggregateMatch(sessionRef, outcome, keywords, maxSnippets, opts.metadataById);
+    const hit = aggregateMatch(sessionRef, outcome, keywords, lowerKeywords, maxSnippets, opts.metadataById);
     if (hit !== null) matches.push(hit);
     if (!outcome.complete) {
       // 预算在这一份上用完了：后面的一律没扫。
@@ -433,7 +440,7 @@ interface FileScanOk {
   /** 这是 UI sidecar（不是会话）。 */
   sidecar: boolean;
 }
-type FileScan = FileScanOk | { kind: "error"; error: string };
+type FileScan = FileScanOk | { kind: "error"; error: string } | { kind: "fork" };
 
 async function scanSessionFile(path: string, maxBytes: number, ref: SessionRef): Promise<FileScan> {
   let fh;
@@ -467,19 +474,22 @@ async function scanSessionFile(path: string, maxBytes: number, ref: SessionRef):
       position += bytesRead;
       bytes += bytesRead;
       pending += decoder.decode(buf.subarray(0, bytesRead), { stream: true });
-      let nl = pending.indexOf("\n");
+      let start = 0;
+      let nl = pending.indexOf("\n", start);
       while (nl >= 0) {
-        const line = pending.slice(0, nl);
-        pending = pending.slice(nl + 1);
+        const line = pending.slice(start, nl);
+        start = nl + 1;
         lineNo += 1;
         const verdict = consumeLine(line, contentLines, corpus, { workspace: ref.workspace, sessionId: ref.sessionId, eventId: lineNo });
+        if (verdict === "fork") return { kind: "fork" };
         if (verdict === "sidecar") {
           return { kind: "ok", messages: [], bytes, complete: false, badLines, sidecar: true };
         }
         if (verdict === "bad") badLines += 1;
         if (verdict !== "empty") contentLines += 1;
-        nl = pending.indexOf("\n");
+        nl = pending.indexOf("\n", start);
       }
+      if (start > 0) pending = pending.slice(start);
       if (bytesRead < want) break; // 短读 = 读到文件尾
     }
     if (!truncated) {
@@ -487,6 +497,7 @@ async function scanSessionFile(path: string, maxBytes: number, ref: SessionRef):
       const tail = pending + decoder.decode();
       lineNo += 1;
       const verdict = consumeLine(tail, contentLines, corpus, { workspace: ref.workspace, sessionId: ref.sessionId, eventId: lineNo });
+      if (verdict === "fork") return { kind: "fork" };
       if (verdict === "bad") badLines += 1;
     }
     return { kind: "ok", messages: corpus.finish(), bytes, complete: !truncated, badLines, sidecar: false };
@@ -503,7 +514,7 @@ function consumeLine(
   contentLinesBefore: number,
   corpus: VisibleCorpus,
   ref: EventRef,
-): "empty" | "ok" | "bad" | "sidecar" {
+): "empty" | "ok" | "bad" | "sidecar" | "fork" {
   const line = rawLine.trim();
   if (line === "") return "empty";
   let parsed: unknown;
@@ -514,6 +525,7 @@ function consumeLine(
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return "bad";
   const record = parsed as Record<string, unknown>;
+  if (ref.eventId === 1 && record["type"] === "session_meta" && record["fork"] !== undefined) return "fork";
   if (typeof record["type"] !== "string") {
     // 没有事件类型 ⇒ 不是事件行。UI sidecar（pins/feedback）就长这样：
     // 首行是这种形状 ⇒ 整个文件不是会话（与会话同扩展名，靠**首行形状**区分，不靠文件名）。
@@ -538,6 +550,7 @@ function aggregateMatch(
   session: SessionRef,
   scan: FileScanOk,
   keywords: readonly string[],
+  lowerKeywords: readonly string[],
   maxSnippets: number,
   metadataById: ReadonlyMap<string, SessionMetadataRecord> | undefined,
 ): SessionSearchMatch | null {
@@ -545,7 +558,7 @@ function aggregateMatch(
   let matchCount = 0;
   const snippets: SessionSearchSnippet[] = [];
   scan.messages.forEach((message, index) => {
-    const hits = matchKeywords(message.text, keywords);
+    const hits = matchKeywordsPrepared(message.text, keywords, lowerKeywords);
     if (hits.length === 0) return;
     matchCount += 1;
     if (snippets.length >= maxSnippets) return;
@@ -574,25 +587,8 @@ function workspaceOfSearchRoot(root: string): string {
   return basename(root) === "sessions" && basename(dirname(root)) === ".agent" ? dirname(dirname(root)) : root;
 }
 
-/** 首行是不是指针分叉的 session_meta（只读首块，不整份读）。 */
-async function hasForkHead(path: string): Promise<boolean> {
-  const fh = await open(path, "r").catch(() => null);
-  if (fh === null) return false;
-  try {
-    const buf = Buffer.alloc(4096);
-    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    const first = buf.subarray(0, bytesRead).toString("utf8").split("\n")[0] ?? "";
-    try {
-      const value = JSON.parse(first) as { type?: unknown; fork?: unknown };
-      return value.type === "session_meta" && value.fork !== undefined;
-    } catch { return false; }
-  } finally {
-    await fh.close().catch(() => undefined);
-  }
-}
-
 /** 分叉会话：按来源视图取料（父前缀 + 本地有效历史），预算按整条链的 raw 字节记。 */
-async function scanSessionView(root: string, session: SessionRef, maxBytes: number): Promise<FileScan | FileScanOk> {
+async function scanSessionView(root: string, session: SessionRef, maxBytes: number): Promise<FileScanOk | { kind: "error"; error: string }> {
   let chain;
   try {
     chain = await resolveSessionChain(join(root, session.sessionId + ".jsonl"), undefined, root);
@@ -624,8 +620,4 @@ function clampBudget(value: number | undefined): number {
 function clampCount(value: number | undefined, fallback: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return Math.max(1, Math.floor(value));
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

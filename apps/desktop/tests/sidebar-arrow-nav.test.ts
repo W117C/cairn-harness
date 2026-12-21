@@ -9,6 +9,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
+
+const appSurface = readAppSurface();
 
 const sidebar = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
 
@@ -58,7 +61,7 @@ describe("↑↓ 在会话之间移动焦点", () => {
     expect(sidebar).toContain('.querySelectorAll<HTMLElement>(".session")');
     expect(sidebar).toContain("el.getClientRects().length > 0");
     // 反向：不能用 [inert] 判（折叠组用的是 visibility:hidden，不是 inert）
-    expect(sidebar).not.toContain('".session:not([inert])"');
+    expect(appSurface).not.toContain('".session:not([inert])"');
   });
 
   it("Shift+F10 / ContextMenu 可从键盘打开行菜单（右键等价）", () => {
@@ -78,7 +81,7 @@ describe("↑↓ 在会话之间移动焦点", () => {
   it("到边界不环绕（rows[at±1] 为 undefined 时静默不动）", () => {
     expect(sidebar).toContain("next?.focus()");
     // 没有取模 ⇒ 首行按 ↑、末行按 ↓ 都是 no-op，不跳到另一端
-    expect(sidebar).not.toMatch(/rows\[\(at \+ [^)]*\) % rows\.length\]/);
+    expect(appSurface).not.toMatch(/rows\[\(at \+ [^)]*\) % rows\.length\]/);
   });
 
   it("行内「…」按钮的方向键不冒泡触发行移动（只在宿主聚焦时处理）", () => {

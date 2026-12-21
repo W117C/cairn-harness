@@ -3,14 +3,20 @@
 // （字节超门槛、字符数 ≤ 4096）走的是 shapeDoc 第一行 `output.length <= maxChars ⇒ 逐字返回`：
 // 整份原文注进去，块首还写着「原文 N 字节 > 4KB，按需 read_file」——那句对模型是假话，
 // 而「只注大纲」正是这条预算的第一道省法。实测：5030 字节 / 1910 字符 → 注入 2114 字符、无 [大纲] 标记。
-import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
 
+const tempDirs: string[] = [];
+afterAll(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
+
 function wsOf(arch: string): string {
   const ws = mkdtempSync(join(tmpdir(), "mem-arch-"));
+  tempDirs.push(ws);
   mkdirSync(join(ws, ".agent", "memory"), { recursive: true });
   writeFileSync(join(ws, ".agent", "ARCHITECTURE.md"), arch, "utf8");
   const empty = join(ws, "global");

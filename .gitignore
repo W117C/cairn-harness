@@ -180,3 +180,16 @@ fixtures/gym/drafts/
 /outputs/
 /apps/desktop/outputs/
 /工作区/
+
+# 外部 AI 工具的项目级运行态（2026-12-20 实测）：`git check-ignore` 四支全部**不命中** ⇒ 它们一直以
+# untracked 身份挂在 `git status` 里，任何 `git add -A` 会整包扫走。口径与 `.agent/memory/`、
+# `.serena/`、`.qoder/` 那一族相同——**只掐掉「随仓库分发」这一条通路**，工具照常用。
+# · `.claude-flow/`：claude-flow 的 daemon 状态、模块 metrics、console 事件流。
+# · `.swarm/`：同一族的 agentdb 记忆库（memory.db / agentdb-memory.db 及 WAL）。
+# · `.agentic-qe/`：QE 工具的 memory.db 与 witness-keys（私钥！`*.key`/`*.pem` 已在上方忽略，
+#   但目录整体也该挡住，别让同目录的明文状态漏出去）。
+# · `agentdb.db`：散落在**仓库根**的同一族 SQLite 库，不是源码。
+.claude-flow/
+.swarm/
+.agentic-qe/
+/agentdb.db

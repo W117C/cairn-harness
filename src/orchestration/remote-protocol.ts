@@ -102,12 +102,12 @@ export interface RemoteErrorResponse {
   };
 }
 
-function hash(value: unknown): string {
+export function sha256Json(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
 export function remoteContractDigest(task: FlowTask, spec: AgentSpec): string {
-  return hash([task, spec]);
+  return sha256Json([task, spec]);
 }
 
 export function remoteIdempotencyKey(input: {
@@ -118,7 +118,7 @@ export function remoteIdempotencyKey(input: {
   contract_idempotency_key?: string;
 }): string {
   return input.contract_idempotency_key ??
-    hash([input.plan_id, input.version, input.task_id, input.run_id]);
+    sha256Json([input.plan_id, input.version, input.task_id, input.run_id]);
 }
 
 function scopeCovers(grant: string, requested: string): boolean {

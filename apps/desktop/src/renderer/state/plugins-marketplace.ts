@@ -1,3 +1,4 @@
+import { errorText } from "../../../../../src/error-text";
 import {
   useCallback,
   useEffect,
@@ -327,10 +328,6 @@ function browserFavorites(): PluginFavoriteStorage {
     return { getItem: () => null, setItem: () => undefined };
   }
   return window.localStorage;
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function wait(ms: number): Promise<void> {

@@ -43,26 +43,33 @@ function listSourceFiles(dir: string, base: string, out: string[]): void {
   }
 }
 
+let cachedSurfaceFiles: string[] | null = null;
+const cachedFileContents = new Map<string, string>();
+
 /** 面的文件清单（相对 renderer 根，POSIX 斜杠）：App.tsx 在最前，其余按路径排序。 */
 export function appSurfaceFiles(): string[] {
+  if (cachedSurfaceFiles !== null) return [...cachedSurfaceFiles];
   const rels: string[] = [];
   listSourceFiles(RENDERER_DIR, RENDERER_DIR, rels);
   rels.sort();
   const out = rels.filter((r) => r !== "App.tsx");
   if (rels.includes("App.tsx")) out.unshift("App.tsx");
-  return out;
-}
-
-/** 应用外壳面 = 全部渲染层源文件的源码拼接（顺序固定，见 appSurfaceFiles）。 */
-export function readAppSurface(): string {
-  return appSurfaceFiles()
-    .map((rel) => readFileSync(join(RENDERER_DIR, rel), "utf8"))
-    .join("\n");
+  cachedSurfaceFiles = out;
+  return [...out];
 }
 
 /** 读渲染层里的**单个**文件（相对 renderer 根）——位置敏感断言用这个，不用面。 */
 export function readRendererFile(rel: string): string {
-  return readFileSync(join(RENDERER_DIR, rel), "utf8");
+  const hit = cachedFileContents.get(rel);
+  if (hit !== undefined) return hit;
+  const content = readFileSync(join(RENDERER_DIR, rel), "utf8");
+  cachedFileContents.set(rel, content);
+  return content;
+}
+
+/** 应用外壳面 = 全部渲染层源文件的源码拼接（顺序固定，见 appSurfaceFiles）。 */
+export function readAppSurface(): string {
+  return appSurfaceFiles().map(readRendererFile).join("\n");
 }
 
 /** 编排层自己的目录（组成 root 的那几层）。 */
@@ -82,7 +89,7 @@ export function readAppShell(): string {
   const files = appSurfaceFiles().filter(
     (rel) => rel === "App.tsx" || SHELL_DIRS.some((d) => rel.startsWith(d)),
   );
-  return files.map((rel) => readFileSync(join(RENDERER_DIR, rel), "utf8")).join("\n");
+  return files.map(readRendererFile).join("\n");
 }
 
 const APP_PAGE_FILES = new Set([
@@ -100,5 +107,5 @@ export function readAppPageSurface(): string {
   const files = appSurfaceFiles().filter(
     (rel) => APP_PAGE_FILES.has(rel) || rel.startsWith("components/plugins/"),
   );
-  return files.map((rel) => readFileSync(join(RENDERER_DIR, rel), "utf8")).join("\n");
+  return files.map(readRendererFile).join("\n");
 }

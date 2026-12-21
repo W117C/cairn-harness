@@ -3,6 +3,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
+
+const appSurface = readAppSurface();
 
 const css = readFileSync(fileURLToPath(new URL("../src/renderer/styles.css", import.meta.url)), "utf8");
 
@@ -25,7 +28,7 @@ describe("动效批", () => {
     const sidebar = readFileSync(fileURLToPath(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url)), "utf8");
     expect(sidebar).toContain('className="group-body-inner"');
     // 归档组同批接入：不再条件渲染（常驻 + inner 才能过渡）
-    expect(sidebar).not.toContain('!collapsed.has("\\u0000archived") &&');
+    expect(appSurface).not.toContain('!collapsed.has("\\u0000archived") &&');
   });
 
   it("输入类控件只走全局三层 box-shadow 焦点环，不再叠 outline 双环", () => {

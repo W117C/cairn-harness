@@ -80,8 +80,8 @@ const SETTINGS_DENSITY: Readonly<Record<SectionId, "single" | "table" | "compact
   plugins: "table",
   automation: "table",
   memory: "table",
-  skills: "compact",
-  worktrees: "compact",
+  skills: "single",
+  worktrees: "single",
 };
 
 /* ── 更新区（P1 修复 · 2026-10-22）：「发现新版本」不能是一句死胡同 ────────────────

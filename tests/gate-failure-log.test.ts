@@ -5,8 +5,8 @@
 // 一门红而不可定位，等于把验证闭环的"修正"那一半交给一次 17 分钟的复跑。
 //
 // 落盘是**侧信道**：写失败只出声，绝不改变任何一道门的结论或退出码（同 gates.ts 耗时账本的口径）。
-import { describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -63,8 +63,18 @@ describe("failureFilePath / failureFooter：路径要说出口", () => {
 });
 
 describe("writeFailureLog：真写，且写的是全量", () => {
+  const dirs: string[] = [];
+  const makeDir = (prefix: string): string => {
+    const d = mkdtempSync(join(tmpdir(), prefix));
+    dirs.push(d);
+    return d;
+  };
+  afterAll(() => {
+    while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
+  });
+
   it("200 行输出落盘后行数不减（截断只许发生在打印，不许发生在盘上）", () => {
-    const root = mkdtempSync(join(tmpdir(), "gate-fail-"));
+    const root = makeDir("gate-fail-");
     const output = Array.from({ length: 200 }, (_, i) => "line " + String(i)).join("\n");
     const r = writeFailureLog(root, "docs-check", output);
     expect(r.error).toBeUndefined();
@@ -73,14 +83,14 @@ describe("writeFailureLog：真写，且写的是全量", () => {
   });
 
   it("空输出也要留下文件：门红了却一个字没输出，正是要查的形状（静默绿的那一族的反面）", () => {
-    const root = mkdtempSync(join(tmpdir(), "gate-fail-empty-"));
+    const root = makeDir("gate-fail-empty-");
     const r = writeFailureLog(root, "gate-check", "");
     expect(existsSync(r.path)).toBe(true);
     expect(readFileSync(r.path, "utf8")).toBe("");
   });
 
   it("同一道门连红两次：后一次覆盖前一次，文件里只剩一份（不追加成长尾）", () => {
-    const root = mkdtempSync(join(tmpdir(), "gate-fail-twice-"));
+    const root = makeDir("gate-fail-twice-");
     writeFailureLog(root, "tools-check", "first");
     const r = writeFailureLog(root, "tools-check", "second");
     expect(readFileSync(r.path, "utf8")).toBe("second");
@@ -88,7 +98,7 @@ describe("writeFailureLog：真写，且写的是全量", () => {
 
   it("写不进去只出声，不抛：抛出去会把一次红变成整表崩溃，门的结论就不属于门了", () => {
     // root 指着一个**普通文件**：mkdir 必然失败（ENOTDIR），这里要的是"出错但没炸"。
-    const tmp = mkdtempSync(join(tmpdir(), "gate-fail-bad-"));
+    const tmp = makeDir("gate-fail-bad-");
     const notADir = join(tmp, "afile");
     writeFileSync(notADir, "x");
     const r = writeFailureLog(notADir, "docs-check", "boom");

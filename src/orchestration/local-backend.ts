@@ -287,8 +287,14 @@ export function createLocalBackend(options: LocalBackendOptions): ExecutionBacke
     } finally { await log.close?.(); }
     // 真实 provider 只发 assistant_delta；assistant_message 是 mock/脚本通道的聚合形态。
     // 只取最后一轮（最后一个 callId）的增量，避免把工具调用前的旁白并进交付摘要。
-    const lastMessage = [...events].reverse().find((event) => event.type === "assistant_message");
-    const lastDeltaCallId = [...events].reverse().find((event) => event.type === "assistant_delta")?.callId;
+    let lastMessage: Extract<AgentEvent, { type: "assistant_message" }> | undefined;
+    let lastDeltaCallId: string | undefined;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const event = events[i]!;
+      if (lastMessage === undefined && event.type === "assistant_message") lastMessage = event;
+      if (lastDeltaCallId === undefined && event.type === "assistant_delta") lastDeltaCallId = event.callId;
+      if (lastMessage !== undefined && lastDeltaCallId !== undefined) break;
+    }
     const deltaText = lastDeltaCallId === undefined
       ? ""
       : mergeAssistantDeltas(events.filter((event): event is Extract<AgentEvent, { type: "assistant_delta" }> => event.type === "assistant_delta"), lastDeltaCallId);

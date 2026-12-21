@@ -3,7 +3,7 @@
 // 旧两视图（思考面 × 换模型面）作废：一屏说全——上列表、下思考段，少一次翻面。
 // 触发条 = 单芯片形态：`deepseek-chat · 思考 关 ⌄`（档词 = 关/低/中/强/最高；未声明支持不带思考段）。
 // 数据面不变（唯一事实源仍是 `getProviderInfo()`，本层不造第二份）；文案全出处 STR。
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Eye, Info, Search, Settings, SlidersHorizontal, X } from "lucide-react";
 import type { ProviderInfo } from "../../../../../src/main/ipc-protocol";
 import { formatTokens } from "../derived/format-tokens";
@@ -354,12 +354,15 @@ export function ModelPicker(props: {
     lastOpenSeq.current = step.baseline;
     if (step.open && props.disabled !== true) setOpen(true);
   }, [props.openSeq, props.disabled]);
-  const allOptions = flattenModels(props.infos);
-  const options = props.configuredProviders === undefined
-    ? allOptions
-    : allOptions.filter((o) => o.provider !== null && props.configuredProviders!.has(o.provider));
+  const allOptions = useMemo(() => flattenModels(props.infos), [props.infos]);
+  const options = useMemo(
+    () => props.configuredProviders === undefined
+      ? allOptions
+      : allOptions.filter((o) => o.provider !== null && props.configuredProviders!.has(o.provider)),
+    [allOptions, props.configuredProviders],
+  );
   // 组头显示人话标签（「DeepSeek」而不是「deepseek」）——标签表随 infos 一路带下来。
-  const providerLabels = providerLabelMap(props.infos);
+  const providerLabels = useMemo(() => providerLabelMap(props.infos), [props.infos]);
   const info = props.infos[0] ?? null;
   const notice = pickerKeyNotice(info);
   // 当前选中模型**自己声明**的思考档（缺席 = 该模型不支持思考）。
@@ -516,9 +519,12 @@ export function ModelMenu(props: {
   const effortCellRef = useRef<HTMLButtonElement | null>(null);
   // DeepSeek 规则：目录 >4 个模型才出搜索；更短的目录不需要搜。
   const showSearch = props.options.length > 4;
-  const filtered = filterModelOptions(props.options, showSearch ? query : "");
-  const groups = groupModels(filtered);
-  const flat: ModelOption[] = groups.flatMap((g) => g.models);
+  const filtered = useMemo(
+    () => filterModelOptions(props.options, showSearch ? query : ""),
+    [props.options, showSearch, query],
+  );
+  const groups = useMemo(() => groupModels(filtered), [filtered]);
+  const flat = useMemo<ModelOption[]>(() => groups.flatMap((g) => g.models), [groups]);
   const warn = props.keyNotice !== undefined && props.keyNotice !== null;
   const modelsDisabled = props.running === true;
   const supported = props.thinkingSupported === true;

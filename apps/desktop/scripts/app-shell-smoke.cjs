@@ -426,7 +426,26 @@ async function main() {
     } : null;
   })()`);
   check("settings skills keeps its filter visible without page context", skillsFilter?.display !== "none" && skillsFilter?.inline === true, skillsFilter);
+  const skills = ".sp-body .page-frame";
+  await waitFor(() => isVisible(skills + " [data-enabled]"), "graduated skills");
+  check("graduated skills replace the empty state", await js(`!document.querySelector('.sp-body .ss-empty') && document.querySelector('.graduated-skills').innerText.includes('Release Checklist')`));
   await shot("09-settings-skills-inline");
+  await js(`document.querySelector('.sp-body input[aria-label="搜索技能"]').focus()`);
+  await typeText("no-skill-match");
+  check("search excludes unrelated graduated skills", await js(`!document.querySelector('.graduated-skills') && document.querySelector('.sp-body').innerText.includes('没有匹配的技能')`));
+  await js(`document.querySelector('.sp-body input[aria-label="搜索技能"]').select()`);
+  await typeText("checklist");
+  check("search restores matching graduated skills", await isVisible(skills + " [data-enabled]"));
+  for (const value of ["trusted", "graduated"]) {
+    await js(`(() => {
+      const filter = document.querySelector('.sp-body .page-frame-filter');
+      filter.value = "${value}";
+      filter.dispatchEvent(new Event("change", {bubbles: true}));
+    })()`);
+    await pause(100);
+    check("skills respect " + value + " filter", await js(`document.querySelector('.sp-body .page-frame-filter').value === "${value}"`)
+      && await isVisible(skills + " [data-enabled]") === (value === "graduated"));
+  }
   await pressKey("Escape");
   check("renderer produced no console errors", errors.length === 0, errors);
 

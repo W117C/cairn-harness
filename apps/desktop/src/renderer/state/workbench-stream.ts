@@ -66,7 +66,7 @@ export function useWorkbenchStream(deps: WorkbenchStreamDeps) {
     openPreview,
   } = deps;
 
-  const usage = usageAggregate(events);
+  const usage = useMemo(() => usageAggregate(events), [events]);
   const usageStats = useMemo(() => usageSummary(events), [events]);
   const fileCount = useMemo(() => changedFileCount(events), [events]);
 
@@ -112,7 +112,10 @@ export function useWorkbenchStream(deps: WorkbenchStreamDeps) {
     () => streamRows.some((r) => r.kind === "assistant" && r.thinking !== undefined && r.thinking !== ""),
     [streamRows],
   );
-  const sessionTitle = activeId === null ? "" : (findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId);
+  const sessionTitle = useMemo(
+    () => (activeId === null ? "" : (findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId)),
+    [sessions, activeId, activeWorkspace],
+  );
 
   const deliveries = useMemo(() => turnDelivery(events), [events]);
   const lastDeliveryRound = deliveries.length > 0 ? deliveries[deliveries.length - 1]?.round : undefined;

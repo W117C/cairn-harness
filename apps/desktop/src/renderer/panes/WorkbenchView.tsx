@@ -295,7 +295,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           onLayoutChanged={(layout, meta) => { if (meta.isUserInteraction) rememberWidth(layout.inspector); }}
         >
           <Panel minSize={overlay ? 0 : 420}>
-            <main className="main" inert={covering} data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"}>
+            <main className="main" inert={covering} data-dsh-claude-part="center-column" data-empty={showEmpty ? "true" : "false"}
+              data-gate={askForActive !== null || pendingClarify !== null || pendingPlan !== null ? "true" : undefined}>
               <FindBar
                 ref={findRef}
                 open={findOpen && !showEmpty}

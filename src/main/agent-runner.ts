@@ -1387,6 +1387,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // 反思位（闭环 v2 · 批次 A2）的构造口：modelSelection / pipeline 等只在 try 内可见，
   // 而收束读数在 finally 之后调——所以闭包在 try 内赋值、在 try 外消费（同 mainUsageModel 的形状）。
   let reflectProviderFor: ((instruction: string) => Provider) | undefined;
+  let allEventsForTail: AgentEvent[] | undefined;
+  let removeRunAbort: (() => void) | undefined;
   try {
     // 上一场（同日志）的尾工（收尾沉淀）若还在写，先在已占位状态下等它让位收束再动笔——同一份 JSONL 不并发写。
     // 绝不 reject（见 awaitSessionTailWork），且放在 try 内保证任何后续分支必经 finally 解锁。
@@ -1492,7 +1494,10 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     // 继续跑并继续往同一 JSONL 写（父 run 收束后仍 append）。cancelAll 在此之前**生产代码零调用**。
     const onRunAbort = (): void => { runOrchestrator.cancelAll(); };
     if (signal.aborted) onRunAbort();
-    else signal.addEventListener("abort", onRunAbort, { once: true });
+    else {
+      signal.addEventListener("abort", onRunAbort, { once: true });
+      removeRunAbort = () => signal.removeEventListener("abort", onRunAbort);
+    }
     if (interactive) activeOrchestrator = runOrchestrator; // H3 D-2：unattended 不抢交互面的审批路由
     // M2e：插件运行时（会话启动静态扫描产加载清单，不新增事件类型）。
     // 零插件环境（无 .agent/plugins、无 M2E_USER_PLUGINS/M2E_LOOSE_SKILLS）= 空清单 = 零行为。
@@ -2204,9 +2209,14 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // 尾工自己的取消通道：run 的 signal 中止（用户停止）时随行，下一场 run 让位时也走这里
       // （不能直接 abort run 的 signal——那是调用方的）。
       const tailAbort = new AbortController();
+      let removeTailAbort: (() => void) | undefined;
       if (signal !== undefined) {
         if (signal.aborted) tailAbort.abort(signal.reason);
-        else signal.addEventListener("abort", () => tailAbort.abort(signal.reason), { once: true });
+        else {
+          const onTailAbort = (): void => { tailAbort.abort(signal.reason); };
+          signal.addEventListener("abort", onTailAbort, { once: true });
+          removeTailAbort = () => signal.removeEventListener("abort", onTailAbort);
+        }
       }
       registerSessionTailWork(opts.logPath, (async (): Promise<void> => {
         // 沉淀轮的 provider 要与主会话**用同一份前缀**（2026-09-30 实测的账）：
@@ -2233,16 +2243,6 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
               ...pluginOptions,
               ephemeralUserTurn: instruction,
             }),
-            // 脚本化通道（M0A_MOCK_DELTA 之外的暗卷路径）仍要一份 provider：它读 messages 入参，
-            // 与 providerFor 二选一——`providerFor` 优先，这条只是不破坏既有脚本路径。
-          provider: createProvider(promptText, sessionSystem, modelSelection, {
-              logPath: opts.logPath,
-              workspace: opts.workspace,
-              emit: pipeline,
-              promptCache: providerSettings.promptCache,
-              requestFace: () => sessionToolFace(rt, faceArgs),
-              ...pluginOptions,
-            }),
             signal: tailAbort.signal, // 尾工专用通道：run 停止/下一场让位都经它收束（fail-closed）
             rememberTool: remember, // 未加门的工具本体：项目层免批 / 全局层合并审批即本轮权限门（见 mergedApproval）
             emit: pipeline,
@@ -2268,6 +2268,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           if (outcome.kind !== "disabled") console.log("[memory] 会话结束沉淀:", JSON.stringify(outcome));
         } catch (err) {
           console.warn("[memory] 沉淀轮失败:", err instanceof Error ? err.message : String(err));
+        } finally {
+          removeTailAbort?.();
         }
       })(), (reason?: unknown) => tailAbort.abort(reason));
     } catch (err) {
@@ -2299,11 +2301,14 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     }
     throw err;
   } finally {
+    removeRunAbort?.();
     parentFinished = true;
     // 异常、取消或审批等待超时可能绕过 runLoop 的收束段；最终检查只看最后一条 user_message 之后的本轮。
+    const qBeforeGuard = eventQueue;
     try {
       await eventQueue;
-      const seen = eventsForCurrentRun(await replay(opts.logPath));
+      const replayed = await replay(opts.logPath);
+      const seen = eventsForCurrentRun(replayed);
       const already = seen.some((e) => e.type === "tool_result" && e.callId === DELIVERY_GUARD_CALL_ID);
       const phantom = already ? null : findPhantomDelivery(seen, opts.workspace);
       if (phantom !== null) {
@@ -2320,6 +2325,8 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
           await fallbackLog.append(guardEvent);
           if (!log) await fallbackLog.close?.();
         }
+      } else {
+        allEventsForTail = replayed;
       }
     } catch (err) {
       // 断言自己绝不能把 run 拖崩：它的全部价值是留下一条证据，不是保证留得下。
@@ -2327,9 +2334,10 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
     }
     // Same queue as retained orchestrator pipeline, so no close/write race.
     await eventQueue;
+    if (eventQueue !== qBeforeGuard) allEventsForTail = undefined;
     await log?.close?.();
     if (solpi) {
-      try { await solpi.finish(await replay(opts.logPath)); }
+      try { await solpi.finish(allEventsForTail ?? await replay(opts.logPath)); }
       catch (err) { console.warn("[solpi] report persistence failed:", err instanceof Error ? err.message : String(err)); }
     }
     unmarkSessionRunLive(opts.logPath);
@@ -2369,9 +2377,14 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
   // 尾工由下一场 run 入口让位（awaitSessionTailWork）或自然落完。反思自身另有限时+让位双保险。
   {
     const tailAbort = new AbortController();
+    let removeTailAbort: (() => void) | undefined;
     if (signal !== undefined) {
       if (signal.aborted) tailAbort.abort(signal.reason);
-      else signal.addEventListener("abort", () => tailAbort.abort(signal.reason), { once: true });
+      else {
+        const onTailAbort = (): void => { tailAbort.abort(signal.reason); };
+        signal.addEventListener("abort", onTailAbort, { once: true });
+        removeTailAbort = () => signal.removeEventListener("abort", onTailAbort);
+      }
     }
     const readingsDone = emitPostRunReadings({
       logPath: opts.logPath,
@@ -2380,8 +2393,13 @@ export async function runAgent(opts: RunOptions): Promise<AgentEvent[]> {
       // 反思位（闭环 v2 · 批次 A2）：try 内造好的一次性反思 provider（见上面 reflectProviderFor 赋值处）。
       // 与沉淀轮同款形态。失败/产出全拒/限时到点 ⇒ runEvolution 内 fail-open 回规则 note，这里不救。
       ...(reflectProviderFor !== undefined ? { reflectProviderFor } : {}),
+      ...(allEventsForTail !== undefined ? { preloadedEvents: allEventsForTail } : {}),
       signal: tailAbort.signal,
     });
+    if (removeTailAbort !== undefined) {
+      const cleanup = removeTailAbort;
+      void readingsDone.then(cleanup, cleanup);
+    }
     // 帽 2.5s：只兜「反射 LLM 往返」这一种慢源；本地读数在普通判卷机上是毫秒级。
     await Promise.race([readingsDone, new Promise<void>((resolve) => {
       const t = setTimeout(resolve, 2_500);

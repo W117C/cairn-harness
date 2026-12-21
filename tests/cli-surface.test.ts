@@ -5,7 +5,7 @@
 //
 // 刻意不做的：不 mock `runAgent` 去测「模型跑得好不好」——那是 e2e 的活（scripts/e2e.ts）。
 // 这里钉的是「没人能用」这个缺陷本身：没有 bin、没有 README、没有可执行的产品面。
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,15 +18,22 @@ import type { AgentEvent } from "../src/events";
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const BIN = join(ROOT, "bin", "cairn.mjs");
 
-/** 真跑 CLI。`noKeys` 抹掉全部 provider key，让 provider 推断走「一个都没配」那一支；
- *  `keys` 在抹完**之后**注入假 key（值是探针，专测「报在位但值绝不入报告」）。 */
-function runCli(args: string[], opts: { noKeys?: boolean; env?: Record<string, string>; keys?: Record<string, string>; timeout?: number; isolate?: boolean } = {}): { status: number | null; out: string } {
+type RunCliOpts = { noKeys?: boolean; env?: Record<string, string>; keys?: Record<string, string>; timeout?: number; isolate?: boolean };
+
+function buildCliEnv(opts: RunCliOpts): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1", ...opts.env };
   if (opts.noKeys !== false) {
     for (const k of ["CAIRN_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"]) delete env[k];
     delete env.M0A_PROVIDER;
   }
   Object.assign(env, opts.keys ?? {});
+  return env;
+}
+
+/** 真跑 CLI。`noKeys` 抹掉全部 provider key，让 provider 推断走「一个都没配」那一支；
+ *  `keys` 在抹完**之后**注入假 key（值是探针，专测「报在位但值绝不入报告」）。 */
+function runCli(args: string[], opts: RunCliOpts = {}): { status: number | null; out: string } {
+  const env = buildCliEnv(opts);
   const cwd = opts.isolate === true ? mkdtempSync(join(tmpdir(), "cairn-cli-surface-")) : ROOT;
   try {
     const r = spawnSync(process.execPath, [BIN, ...args], {
@@ -42,7 +49,50 @@ function runCli(args: string[], opts: { noKeys?: boolean; env?: Record<string, s
   }
 }
 
-describe("cairn CLI：产品面存在且可执行", () => {
+const CLI_MAX_CONCURRENCY = 3;
+let activeCli = 0;
+const cliWaiters: Array<() => void> = [];
+
+async function runCliAsync(args: string[], opts: RunCliOpts = {}): Promise<{ status: number | null; out: string }> {
+  if (activeCli >= CLI_MAX_CONCURRENCY) {
+    await new Promise<void>((resolve) => { cliWaiters.push(resolve); });
+  }
+  activeCli++;
+  const env = buildCliEnv(opts);
+  const cwd = opts.isolate === true ? mkdtempSync(join(tmpdir(), "cairn-cli-surface-")) : ROOT;
+  try {
+    return await new Promise<{ status: number | null; out: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [BIN, ...args], {
+        cwd,
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      let out = "";
+      child.stdout?.on("data", (chunk: string) => { out += chunk; });
+      child.stderr?.on("data", (chunk: string) => { out += chunk; });
+      child.stdin?.end();
+      const timer = opts.timeout === undefined
+        ? null
+        : setTimeout(() => { child.kill("SIGKILL"); }, opts.timeout);
+      child.once("error", (err) => {
+        if (timer !== null) clearTimeout(timer);
+        reject(err);
+      });
+      child.once("close", (status) => {
+        if (timer !== null) clearTimeout(timer);
+        resolve({ status, out });
+      });
+    });
+  } finally {
+    if (cwd !== ROOT) rmSync(cwd, { recursive: true, force: true });
+    activeCli--;
+    cliWaiters.shift()?.();
+  }
+}
+
+describe.concurrent("cairn CLI：产品面存在且可执行", () => {
   it("bin/cairn.mjs 在盘上且带 shebang（npm bin 的硬要求）", () => {
     expect(existsSync(BIN)).toBe(true);
     expect(readFileSync(BIN, "utf8").startsWith("#!/usr/bin/env node")).toBe(true);
@@ -53,8 +103,8 @@ describe("cairn CLI：产品面存在且可执行", () => {
     expect(pkg.bin?.cairn).toBe("./bin/cairn.mjs");
   });
 
-  it("真跑：--help 打印用法并 exit 0（走真 bin shim，不是 import src）", () => {
-    const r = runCli(["--help"]);
+  it("真跑：--help 打印用法并 exit 0（走真 bin shim，不是 import src）", async () => {
+    const r = await runCliAsync(["--help"]);
     expect(r.status).toBe(0);
     expect(r.out).toContain("用法：");
     expect(r.out).toContain("--mode");
@@ -62,18 +112,18 @@ describe("cairn CLI：产品面存在且可执行", () => {
     expect(r.out).toContain("--doctor");
   });
 
-  it("真跑：--version 打印 cairn <version>，与 package.json 同源（单一事实源），exit 0", () => {
-    const r = runCli(["--version"]);
+  it("真跑：--version 打印 cairn <version>，与 package.json 同源（单一事实源），exit 0", async () => {
+    const r = await runCliAsync(["--version"]);
     expect(r.status).toBe(0);
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
     expect(r.out.trim()).toBe("cairn " + pkg.version);
   });
 
-  it("真跑：--doctor 逐项报告＋总档；假 key 只报在位、值绝不出现；本机 node 满足 engines ⇒ exit 0", () => {
+  it("真跑：--doctor 逐项报告＋总档；假 key 只报在位、值绝不出现；本机 node 满足 engines ⇒ exit 0", async () => {
     // 探针值刻意不带任何真实 key 的形态（Mimosa 会把 sk- 前缀当真凭据拦）——
     // 它只要「在 env 里有、在报告里没有」就够钉死脱敏。
     const PROBE = "probe-key-value-NOT-A-REAL-CREDENTIAL";
-    const r = runCli(["--doctor"], { noKeys: true, keys: { OPENAI_API_KEY: PROBE } });
+    const r = await runCliAsync(["--doctor"], { noKeys: true, keys: { OPENAI_API_KEY: PROBE } });
     expect(r.status).toBe(0);
     expect(r.out).toContain("✓ node");
     expect(r.out).toContain("OPENAI_API_KEY 在位");
@@ -82,92 +132,98 @@ describe("cairn CLI：产品面存在且可执行", () => {
   });
 });
 
-describe("cairn CLI：退出码 0 / 1 / 2（照 scripts/gym-run.ts 的口径）", () => {
-  it("缺任务描述 ⇒ exit 2 且说清怎么用", () => {
-    const r = runCli([]);
+describe.concurrent("cairn CLI：退出码 0 / 1 / 2（照 scripts/gym-run.ts 的口径）", () => {
+  it("缺任务描述 ⇒ exit 2 且说清怎么用", async () => {
+    const r = await runCliAsync([]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("任务描述");
   });
 
-  it("flag 给了却没带值 ⇒ exit 2（静默按缺省跑会让打错的 flag 假装生效）", () => {
-    const r = runCli(["--mode"]);
+  it("flag 给了却没带值 ⇒ exit 2（静默按缺省跑会让打错的 flag 假装生效）", async () => {
+    const r = await runCliAsync(["--mode"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--mode 需要一个值");
   });
 
-  it("未知 --mode ⇒ exit 2 且列出合法档位", () => {
-    const r = runCli(["--mode", "bogus", "做点事"]);
+  it("未知 --mode ⇒ exit 2 且列出合法档位", async () => {
+    const r = await runCliAsync(["--mode", "bogus", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("未知 --mode");
     expect(r.out).toContain("read-only");
   });
 
-  it("位置参数超过两个 ⇒ exit 2（不猜哪个是工作区）", () => {
-    const r = runCli(["a", "b", "c"]);
+  it("位置参数超过两个 ⇒ exit 2（不猜哪个是工作区）", async () => {
+    const r = await runCliAsync(["a", "b", "c"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("位置参数最多两个");
   });
 
-  it("--bot 与 --team 同时给 ⇒ exit 2（一条派发只能定向到一个目标）", () => {
-    const r = runCli(["--bot", "coder", "--team", "alpha", "做点事"]);
+  it("--bot 与 --team 同时给 ⇒ exit 2（一条派发只能定向到一个目标）", async () => {
+    const r = await runCliAsync(["--bot", "coder", "--team", "alpha", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("一条派发只能定向到一个目标");
   });
 });
 
-describe("cairn CLI：打错的旗标不许静默变成位置参数", () => {
-  it("未知 -- 选项 ⇒ exit 2 且点名；不会被读成「工作区 + 任务」", () => {
-    const r = runCli(["--sessoin", "s1", "做点事"]);
+describe.concurrent("cairn CLI：打错的旗标不许静默变成位置参数", () => {
+  it("未知 -- 选项 ⇒ exit 2 且点名；不会被读成「工作区 + 任务」", async () => {
+    const r = await runCliAsync(["--sessoin", "s1", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("未知选项：--sessoin");
     expect(r.out).not.toContain("位置参数最多两个");
     expect(r.out).not.toContain("事件日志：");
   }, 15_000);
 
-  it("取值型旗标缺值 ⇒ 点名那枚旗标（--session 不再被误报成缺任务描述）", () => {
-    const r = runCli(["--session"]);
+  it("取值型旗标缺值 ⇒ 点名那枚旗标（--session 不再被误报成缺任务描述）", async () => {
+    const r = await runCliAsync(["--session"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--session 需要一个值");
   }, 15_000);
 
-  it("只在探测面生效的旗标脱离 --discover ⇒ 拒，不静默忽略", () => {
-    const r = runCli(["--label", "x", "做点事"]);
+  it("只在探测面生效的旗标脱离 --discover ⇒ 拒，不静默忽略", async () => {
+    const r = await runCliAsync(["--label", "x", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--label 只配合 --discover 用");
     // 那句「单独给会被拒绝」的边界由这一格判：不是只摆一句文案，是真退 2。
     expect(r.out).toContain("单独给会被拒绝");
   }, 15_000);
 
-  it("工作区路径上挡着普通文件 ⇒ 归因为工作区不可用，不是 providers.json 配置错", () => {
+  it("工作区路径上挡着普通文件 ⇒ 归因为工作区不可用，不是 providers.json 配置错", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cairn-cli-ws-"));
     const blocker = join(dir, "blocker");
     writeFileSync(blocker, "not a directory", "utf8");
-    const r = runCli(["--provider", "demo", "--workspace", join(blocker, "sub"), "做点事"]);
-    rmSync(dir, { recursive: true, force: true });
-    expect(r.status).toBe(2);
-    expect(r.out).toContain("工作区路径不可用");
-    expect(r.out).not.toContain("providers.json 配置有问题");
+    try {
+      const r = await runCliAsync(["--provider", "demo", "--workspace", join(blocker, "sub"), "做点事"]);
+      expect(r.status).toBe(2);
+      expect(r.out).toContain("工作区路径不可用");
+      expect(r.out).not.toContain("providers.json 配置有问题");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 20_000);
 
-  it("工作区直接指向普通文件 ⇒ 同一句话，且不抛原始堆栈", () => {
+  it("工作区直接指向普通文件 ⇒ 同一句话，且不抛原始堆栈", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cairn-cli-ws-"));
     const file = join(dir, "a-file");
     writeFileSync(file, "x", "utf8");
-    const r = runCli(["--provider", "demo", "--workspace", file, "做点事"]);
-    rmSync(dir, { recursive: true, force: true });
-    expect(r.status).toBe(2);
-    expect(r.out).toContain("不是目录");
-    expect(r.out).not.toContain("at async main");
+    try {
+      const r = await runCliAsync(["--provider", "demo", "--workspace", file, "做点事"]);
+      expect(r.status).toBe(2);
+      expect(r.out).toContain("不是目录");
+      expect(r.out).not.toContain("at async main");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 20_000);
 });
 
-describe("cairn CLI：设置文件坏了不许静默用缺省", () => {
-  it("坏 settings.json ⇒ 明说「设置文件未生效」并给出路，仍按缺省跑完整性检查", () => {
+describe.concurrent("cairn CLI：设置文件坏了不许静默用缺省", () => {
+  it("坏 settings.json ⇒ 明说「设置文件未生效」并给出路，仍按缺省跑完整性检查", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-bad-settings-"));
     mkdirSync(join(ws, ".agent"), { recursive: true });
     writeFileSync(join(ws, ".agent", "settings.json"), "{ 不是 JSON", "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "做点事"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "做点事"], { timeout: 60_000 });
       expect(r.out).toContain("设置文件未生效");
       expect(r.out).toContain("按缺省设置继续");
       expect(r.out).toContain("JSON 解析失败");
@@ -178,12 +234,12 @@ describe("cairn CLI：设置文件坏了不许静默用缺省", () => {
     }
   }, 60_000);
 
-  it("设置文件不存在或正常 ⇒ 没有这句警告", () => {
+  it("设置文件不存在或正常 ⇒ 没有这句警告", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-good-settings-"));
     mkdirSync(join(ws, ".agent"), { recursive: true });
     writeFileSync(join(ws, ".agent", "settings.json"), JSON.stringify({ theme: "dark" }), "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "做点事"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "做点事"], { timeout: 60_000 });
       expect(r.out).not.toContain("设置文件未生效");
     } finally {
       rmSync(ws, { recursive: true, force: true });
@@ -191,7 +247,7 @@ describe("cairn CLI：设置文件坏了不许静默用缺省", () => {
   }, 60_000);
 });
 
-describe("cairn CLI：`--` 之后的 token 一律按位置参数（任务以破折号开头时）", () => {
+describe.concurrent("cairn CLI：`--` 之后的 token 一律按位置参数（任务以破折号开头时）", () => {
   const firstUserMessage = (ws: string): string | null => {
     const dir = join(ws, ".agent", "sessions");
     const file = readdirSync(dir).find((f) => f.endsWith(".jsonl"));
@@ -200,11 +256,11 @@ describe("cairn CLI：`--` 之后的 token 一律按位置参数（任务以破�
     return first.type === "user_message" && typeof first.content === "string" ? first.content : null;
   };
 
-  it("`--` 后的破折号任务真的作为任务正文落进会话", () => {
+  it("`--` 后的破折号任务真的作为任务正文落进会话", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-dash-task-"));
     try {
       const task = "--以两个破折号开头的任务";
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--", task], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--", task], { timeout: 60_000 });
       expect(r.out, "破折号任务被当成了旗标/用法错：" + r.out).not.toContain("未知选项");
       expect(r.status).not.toBe(2);
       expect(firstUserMessage(ws), "任务正文没有原样落进会话").toBe(task);
@@ -213,10 +269,10 @@ describe("cairn CLI：`--` 之后的 token 一律按位置参数（任务以破�
     }
   }, 60_000);
 
-  it("`--` 后的 --help 是任务文本，不是帮助命令", () => {
+  it("`--` 后的 --help 是任务文本，不是帮助命令", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-dash-help-"));
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--", "--help"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--", "--help"], { timeout: 60_000 });
       expect(r.out).not.toContain("用法：cairn <任务描述>");
       expect(firstUserMessage(ws)).toBe("--help");
     } finally {
@@ -224,24 +280,24 @@ describe("cairn CLI：`--` 之后的 token 一律按位置参数（任务以破�
     }
   }, 60_000);
 
-  it("分隔符之前的未知旗标照样拒（`--` 不是绕过闸的后门）", () => {
-    const r = runCli(["--nonsense", "--", "做点事"]);
+  it("分隔符之前的未知旗标照样拒（`--` 不是绕过闸的后门）", async () => {
+    const r = await runCliAsync(["--nonsense", "--", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("未知选项：--nonsense");
   }, 15_000);
 
-  it("帮助里写明分隔符的用法（没进 help 的规则等于不存在）", () => {
-    expect(runCli(["--help"]).out).toContain("之后的 token 一律按位置参数");
+  it("帮助里写明分隔符的用法（没进 help 的规则等于不存在）", async () => {
+    expect((await runCliAsync(["--help"])).out).toContain("之后的 token 一律按位置参数");
   }, 15_000);
 });
 
-describe("cairn CLI：--serve 常驻调度（不需任务描述）", () => {
-  it("--serve 不带任务即可启动；坏 automations.json 的警告会上屏", () => {
+describe.concurrent("cairn CLI：--serve 常驻调度（不需任务描述）", () => {
+  it("--serve 不带任务即可启动；坏 automations.json 的警告会上屏", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-serve-"));
     mkdirSync(join(ws, ".agent", "schedules"), { recursive: true });
     writeFileSync(join(ws, ".agent", "schedules", "automations.json"), "{oops", "utf8");
     try {
-      const r = runCli(["--provider", "demo", "--workspace", ws, "--serve"], { timeout: 8000 });
+      const r = await runCliAsync(["--provider", "demo", "--workspace", ws, "--serve"], { timeout: 8000 });
       expect(r.out, "serve 被任务描述闸拦住：" + r.out).not.toContain("需要一个任务描述");
       expect(r.out).toContain("调度器已启动");
       expect(r.out, "坏档警告没有上屏（onWarn 没接）").toMatch(/调度任务文件损坏/);
@@ -253,7 +309,7 @@ describe("cairn CLI：--serve 常驻调度（不需任务描述）", () => {
     }
   }, 20_000);
 
-  it("--serve 启动行报出已装载任务数（有任务时不再是「还没有」）", () => {
+  it("--serve 启动行报出已装载任务数（有任务时不再是「还没有」）", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-serve-count-"));
     mkdirSync(join(ws, ".agent", "schedules"), { recursive: true });
     const def = validateAutomation({
@@ -263,7 +319,7 @@ describe("cairn CLI：--serve 常驻调度（不需任务描述）", () => {
     if (!def.ok) throw new Error("fixture invalid: " + def.errors.join("；"));
     writeFileSync(join(ws, ".agent", "schedules", "automations.json"), JSON.stringify({ version: 1, tasks: [def.value] }), "utf8");
     try {
-      const r = runCli(["--provider", "demo", "--workspace", ws, "--serve"], { timeout: 8000 });
+      const r = await runCliAsync(["--provider", "demo", "--workspace", ws, "--serve"], { timeout: 8000 });
       expect(r.out).toContain("已装载 1 个任务");
       expect(r.out).not.toContain("本工作区还没有定时任务");
     } finally {
@@ -271,14 +327,14 @@ describe("cairn CLI：--serve 常驻调度（不需任务描述）", () => {
     }
   }, 20_000);
 
-  it("--serve 带任务描述仍按互斥拒绝（豁免没把互斥表吞掉）", () => {
-    const r = runCli(["--provider", "demo", "--serve", "做点事"], { timeout: 15_000 });
+  it("--serve 带任务描述仍按互斥拒绝（豁免没把互斥表吞掉）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--serve", "做点事"], { timeout: 15_000 });
     expect(r.status).toBe(2);
     expect(r.out).toContain("--serve 是常驻调度模式");
   }, 20_000);
 });
 
-describe("cairn CLI：会话目录不可写", () => {
+describe.concurrent("cairn CLI：会话目录不可写", () => {
   /** 只读目录夹具：先建好再 0500。finally 里 chmod 回 0700 才删得掉。 */
   function sessionsFixture(): { ws: string; sessions: string } {
     const ws = mkdtempSync(join(tmpdir(), "cairn-ro-sessions-"));
@@ -287,11 +343,11 @@ describe("cairn CLI：会话目录不可写", () => {
     return { ws, sessions };
   }
 
-  it("运行：exit 2 且给产品话，不是一条裸 EACCES … .lock", () => {
+  it("运行：exit 2 且给产品话，不是一条裸 EACCES … .lock", async () => {
     const { ws, sessions } = sessionsFixture();
     chmodSync(sessions, 0o500);
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "做点事"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "做点事"], { timeout: 60_000 });
       expect(r.status, "输出：" + r.out).toBe(2);
       expect(r.out).toMatch(/会话目录不可写/);
       expect(r.out).toContain(sessions);
@@ -302,12 +358,12 @@ describe("cairn CLI：会话目录不可写", () => {
     }
   }, 60_000);
 
-  it("--compact 同样在写锁之前就被拦下", () => {
+  it("--compact 同样在写锁之前就被拦下", async () => {
     const { ws, sessions } = sessionsFixture();
     writeFileSync(join(sessions, "ro.jsonl"), JSON.stringify({ type: "user_message", content: "hi" }) + "\n", "utf8");
     chmodSync(sessions, 0o500);
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--session", "ro", "--compact"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--session", "ro", "--compact"], { timeout: 60_000 });
       expect(r.status).toBe(2);
       expect(r.out).toMatch(/会话目录不可写/);
     } finally {
@@ -316,12 +372,12 @@ describe("cairn CLI：会话目录不可写", () => {
     }
   }, 60_000);
 
-  it("--replay 是只读面：会话目录不可写也照常回放（不许一刀切拒读）", () => {
+  it("--replay 是只读面：会话目录不可写也照常回放（不许一刀切拒读）", async () => {
     const { ws, sessions } = sessionsFixture();
     writeFileSync(join(sessions, "ro.jsonl"), JSON.stringify({ type: "user_message", content: "只读回放" }) + "\n", "utf8");
     chmodSync(sessions, 0o500);
     try {
-      const r = runCli(["--workspace", ws, "--replay", "ro"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--replay", "ro"], { timeout: 60_000 });
       expect(r.status, "输出：" + r.out).toBe(0);
       expect(r.out).toContain("只读回放");
       expect(r.out).not.toContain("会话目录不可写");
@@ -332,11 +388,11 @@ describe("cairn CLI：会话目录不可写", () => {
   }, 60_000);
 });
 
-describe("cairn CLI：`--flag=value` 等号形式（值可带前导破折号）", () => {
-  it("等号形式照常解析（--provider=demo --mode=auto --workspace=…）", () => {
+describe.concurrent("cairn CLI：`--flag=value` 等号形式（值可带前导破折号）", () => {
+  it("等号形式照常解析（--provider=demo --mode=auto --workspace=…）", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-eq-"));
     try {
-      const r = runCli([`--provider=demo`, `--mode=auto`, `--workspace=${ws}`, "做点事"], { timeout: 60_000 });
+      const r = await runCliAsync([`--provider=demo`, `--mode=auto`, `--workspace=${ws}`, "做点事"], { timeout: 60_000 });
       expect(r.out, "等号形式被当成了未知选项：" + r.out).not.toContain("未知选项");
       expect(r.status).not.toBe(2);
       expect(readdirSync(join(ws, ".agent", "sessions")).filter((f) => f.endsWith(".jsonl")).length).toBe(1);
@@ -345,11 +401,11 @@ describe("cairn CLI：`--flag=value` 等号形式（值可带前导破折号）"
     }
   }, 60_000);
 
-  it("--message=--差量：等号值允许前导破折号，原样落进会话", () => {
+  it("--message=--差量：等号值允许前导破折号，原样落进会话", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-eq-msg-"));
     try {
       const task = "--以破折号开头的任务";
-      const r = runCli([`--provider=demo`, `--mode=auto`, `--workspace=${ws}`, `--message=${task}`], { timeout: 60_000 });
+      const r = await runCliAsync([`--provider=demo`, `--mode=auto`, `--workspace=${ws}`, `--message=${task}`], { timeout: 60_000 });
       expect(r.status).not.toBe(2);
       const dir = join(ws, ".agent", "sessions");
       const file = readdirSync(dir).find((f) => f.endsWith(".jsonl"));
@@ -361,19 +417,19 @@ describe("cairn CLI：`--flag=value` 等号形式（值可带前导破折号）"
     }
   }, 60_000);
 
-  it("等号形式的未知旗标照样点名（--bogus=x ⇒ --bogus）", () => {
-    const r = runCli(["--bogus=x", "做点事"]);
+  it("等号形式的未知旗标照样点名（--bogus=x ⇒ --bogus）", async () => {
+    const r = await runCliAsync(["--bogus=x", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("未知选项：--bogus");
   }, 15_000);
 
-  it("帮助里写明等号形式", () => {
-    expect(runCli(["--help"]).out).toContain("--flag=value");
+  it("帮助里写明等号形式", async () => {
+    expect((await runCliAsync(["--help"])).out).toContain("--flag=value");
   }, 15_000);
 });
 
-describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
-  it("另一个活进程持有会话锁 ⇒ 拒跑并点名 pid，日志一个字节不增", () => {
+describe.concurrent("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
+  it("另一个活进程持有会话锁 ⇒ 拒跑并点名 pid，日志一个字节不增", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-session-busy-"));
     const sessions = join(ws, ".agent", "sessions");
     mkdirSync(sessions, { recursive: true });
@@ -382,7 +438,7 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
     writeFileSync(`${log}.lock`, JSON.stringify({ pid: process.pid, nonce: "probe", startedAt: new Date().toISOString() }) + "\n", "utf8");
     const before = readFileSync(log, "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "busy", "继续"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "busy", "继续"], { timeout: 60_000 });
       expect(r.status, "run 输出：" + r.out).toBe(1);
       expect(r.out).toContain("正被另一个进程运行");
       expect(r.out).toContain(String(process.pid));
@@ -394,7 +450,7 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
     }
   }, 60_000);
 
-  it("会话被占用时 --goal 也不许先写 goal_set（整轮在锁内，不是只锁 run）", () => {
+  it("会话被占用时 --goal 也不许先写 goal_set（整轮在锁内，不是只锁 run）", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-goal-busy-"));
     const sessions = join(ws, ".agent", "sessions");
     mkdirSync(sessions, { recursive: true });
@@ -403,7 +459,7 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
     writeFileSync(`${log}.lock`, JSON.stringify({ pid: process.pid, nonce: "probe", startedAt: new Date().toISOString() }) + "\n", "utf8");
     const before = readFileSync(log, "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "goal-busy", "--goal", "把测试修绿", "继续"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "goal-busy", "--goal", "把测试修绿", "继续"], { timeout: 60_000 });
       expect(r.status, "run 输出：" + r.out).toBe(1);
       expect(r.out).toContain("正被另一个进程运行");
       expect(r.out, "锁没拿到却先说目标已设 = goal_set 已在锁外落盘").not.toContain("目标已设");
@@ -413,7 +469,7 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
     }
   }, 60_000);
 
-  it("--compact 撞上活动 run 的锁 ⇒ 拒，不往会话里写 compaction", () => {
+  it("--compact 撞上活动 run 的锁 ⇒ 拒，不往会话里写 compaction", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-session-compact-busy-"));
     const sessions = join(ws, ".agent", "sessions");
     mkdirSync(sessions, { recursive: true });
@@ -422,7 +478,7 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
     writeFileSync(`${log}.lock`, JSON.stringify({ pid: process.pid, nonce: "probe", startedAt: new Date().toISOString() }) + "\n", "utf8");
     const before = readFileSync(log, "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--session", "compacting", "--compact"], {
+      const r = await runCliAsync(["--workspace", ws, "--session", "compacting", "--compact"], {
         noKeys: false, env: { OPENAI_API_KEY: "cairn-unused-placeholder", M1D_COMPACTION_DEMO: "1" },
       });
       expect(r.status, "输出：" + r.out).toBe(1);
@@ -433,7 +489,7 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
     }
   }, 60_000);
 
-  it("崩溃遗留的死 pid 锁 ⇒ 自动清理并照常跑完，跑完释放锁", () => {
+  it("崩溃遗留的死 pid 锁 ⇒ 自动清理并照常跑完，跑完释放锁", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-session-stale-"));
     const sessions = join(ws, ".agent", "sessions");
     mkdirSync(sessions, { recursive: true });
@@ -441,7 +497,7 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
     writeFileSync(log, JSON.stringify({ type: "user_message", content: "旧的一轮" }) + "\n", "utf8");
     writeFileSync(`${log}.lock`, JSON.stringify({ pid: 999_999_999, nonce: "dead", startedAt: "2026-01-01T00:00:00.000Z" }) + "\n", "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "stale", "继续"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "stale", "继续"], { timeout: 60_000 });
       expect(r.out, "死锁没被清理：" + r.out).not.toContain("正被另一个进程运行");
       expect(existsSync(join(ws, "src", "todo.ts")), "清理后应照常跑完").toBe(true);
       expect(existsSync(`${log}.lock`), "跑完应释放锁").toBe(false);
@@ -451,8 +507,8 @@ describe("cairn CLI：同一会话的并发 run 被会话锁挡住", () => {
   }, 60_000);
 });
 
-describe("cairn CLI：坏会话日志不让这一轮先产生副作用", () => {
-  it("--session 指到有非尾部坏行的日志 ⇒ 开跑前就拒，一个字节都不写", () => {
+describe.concurrent("cairn CLI：坏会话日志不让这一轮先产生副作用", () => {
+  it("--session 指到有非尾部坏行的日志 ⇒ 开跑前就拒，一个字节都不写", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-corrupt-session-"));
     const sessions = join(ws, ".agent", "sessions");
     mkdirSync(sessions, { recursive: true });
@@ -460,7 +516,7 @@ describe("cairn CLI：坏会话日志不让这一轮先产生副作用", () => {
       JSON.stringify({ type: "user_message", content: "a" }) + "\nBAD\n" + JSON.stringify({ type: "assistant_message", content: "b" }) + "\n",
       "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "mid", "继续"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "mid", "继续"], { timeout: 60_000 });
       expect(r.status, "run 输出：" + r.out).toBe(1);
       expect(r.out).toContain("无法续跑这条会话");
       expect(r.out).toContain("非尾部坏行");
@@ -471,14 +527,14 @@ describe("cairn CLI：坏会话日志不让这一轮先产生副作用", () => {
     }
   }, 60_000);
 
-  it("尾部坏行仍按降级容错放行（不许把容忍的那半也拒掉）", () => {
+  it("尾部坏行仍按降级容错放行（不许把容忍的那半也拒掉）", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-tail-bad-"));
     const sessions = join(ws, ".agent", "sessions");
     mkdirSync(sessions, { recursive: true });
     writeFileSync(join(sessions, "tail.jsonl"),
       JSON.stringify({ type: "user_message", content: "a" }) + "\nBAD-TAIL\n", "utf8");
     try {
-      const r = runCli(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "tail", "继续"], { timeout: 60_000 });
+      const r = await runCliAsync(["--workspace", ws, "--provider", "demo", "--mode", "auto", "--session", "tail", "继续"], { timeout: 60_000 });
       expect(r.out, "尾部坏行被整条拒了 ⇒ 降级容错没了：" + r.out).not.toContain("无法续跑这条会话");
       expect(existsSync(join(ws, "src", "todo.ts")), "尾部坏行应放行到真跑").toBe(true);
     } finally {
@@ -487,101 +543,105 @@ describe("cairn CLI：坏会话日志不让这一轮先产生副作用", () => {
   }, 60_000);
 });
 
-describe("cairn CLI：--model 自由档位", () => {
-  it("--help 里列出这个 flag（没进 help 的选项等于不存在）", () => {
-    expect(runCli(["--help"]).out).toContain("--model");
+describe.concurrent("cairn CLI：--model 自由档位", () => {
+  it("--help 里列出这个 flag（没进 help 的选项等于不存在）", async () => {
+    expect((await runCliAsync(["--help"])).out).toContain("--model");
   });
 
-  it("给了 flag 没给值 ⇒ exit 2（与 --mode 同一条口径）", () => {
-    const r = runCli(["--model", "--mode", "read-only", "做点事"]);
+  it("给了 flag 没给值 ⇒ exit 2（与 --mode 同一条口径）", async () => {
+    const r = await runCliAsync(["--model", "--mode", "read-only", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--model 需要一个值");
   });
 
-  it("模型名是取值不是位置参数：不会被当成工作区或任务（漏登记进 VALUE_FLAGS 的后果）", () => {
+  it("模型名是取值不是位置参数：不会被当成工作区或任务（漏登记进 VALUE_FLAGS 的后果）", async () => {
     // 一个 key 都没配 ⇒ 停在 provider 推断并 exit 2；只要没先撞上「位置参数最多两个」，
     // 就说明 --model 的值确实被当成 flag 取值吃掉了。
-    const r = runCli(["--model", "stealth/space-bunny-alpha", "做点事"], { isolate: true });
+    const r = await runCliAsync(["--model", "stealth/space-bunny-alpha", "做点事"], { isolate: true });
     expect(r.status).toBe(2);
     expect(r.out).not.toContain("位置参数最多两个");
     expect(r.out).toContain("没有配置任何 provider 的 API key");
   });
 
-  it("--provider demo 下点名模型 ⇒ exit 2（demo 不拨号，静默忽略等于换掉用户意图）", () => {
-    const r = runCli(["--provider", "demo", "--model", "stealth/space-bunny-alpha", "做点事"], { isolate: true });
+  it("--provider demo 下点名模型 ⇒ exit 2（demo 不拨号，静默忽略等于换掉用户意图）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--model", "stealth/space-bunny-alpha", "做点事"], { isolate: true });
     expect(r.status).toBe(2);
     expect(r.out).toContain("不匹配");
   });
 });
 
-describe("cairn CLI：--ctx-window（只配 --model，申报自由档位的真实窗口）", () => {
-  it("--help 里列出这个 flag（没进 help 的选项等于不存在）", () => {
-    expect(runCli(["--help"]).out).toContain("--ctx-window");
+describe.concurrent("cairn CLI：--ctx-window（只配 --model，申报自由档位的真实窗口）", () => {
+  it("--help 里列出这个 flag（没进 help 的选项等于不存在）", async () => {
+    expect((await runCliAsync(["--help"])).out).toContain("--ctx-window");
   });
 
-  it("没有 --model 却给了 --ctx-window ⇒ exit 2（表内档位的窗口由档位表说了算，不接受申报）", () => {
-    const r = runCli(["--provider", "demo", "--ctx-window", "32768", "做点事"], { isolate: true });
+  it("没有 --model 却给了 --ctx-window ⇒ exit 2（表内档位的窗口由档位表说了算，不接受申报）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--ctx-window", "32768", "做点事"], { isolate: true });
     expect(r.status).toBe(2);
     expect(r.out).toContain("--ctx-window");
   });
 
-  // 这一格一次跑四个值 = 四次 spawnSync（每次都起一个真 node 进程）。本文件 `testTimeout` 没配，
+  // 这一格一次跑四个值 = 四次 spawn（每次都起一个真 node 进程）。本文件 `testTimeout` 没配，
   // vitest 缺省 5000ms：单次 200–900ms 时够用，机器一慢就整条超时（09-29 实测跑到 9102ms 翻红）。
   // 给显式上限，与本文件其它真跑用例（gate 流程 / shell 探针）同口径，不去动全局 testTimeout。
-  it("非正整数 ⇒ exit 2（窗口是 token 数，0/负数/小数都不成）", () => {
-    for (const bad of ["0", "-1", "32768.5", "abc"]) {
-      const r = runCli(["--provider", "openai", "--model", "stealth/small", "--ctx-window", bad, "做点事"], { isolate: true });
+  it("非正整数 ⇒ exit 2（窗口是 token 数，0/负数/小数都不成）", async () => {
+    const bads = ["0", "-1", "32768.5", "abc"];
+    const results = await Promise.all(
+      bads.map((bad) => runCliAsync(["--provider", "openai", "--model", "stealth/small", "--ctx-window", bad, "做点事"], { isolate: true })),
+    );
+    results.forEach((r, idx) => {
+      const bad = bads[idx]!;
       expect(r.status, `--ctx-window ${bad} 应当被拒`).toBe(2);
       expect(r.out).toContain("--ctx-window");
-    }
+    });
   }, 60_000);
 
-  it("取值型 flag：窗口值不会被当成位置参数（漏登记进 VALUE_FLAGS 的后果）", () => {
+  it("取值型 flag：窗口值不会被当成位置参数（漏登记进 VALUE_FLAGS 的后果）", async () => {
     // 刻意给**两个**位置参数（工作区 + 任务）。`--ctx-window` 一旦没登记进 VALUE_FLAGS，它的值
     // 32768 就会被当成第三个位置参数（`positional.length` 2→3），撞上「位置参数最多两个」那道
     // 解析期闸——它排在「provider 没配 key」之前，所以后果看得见。早先这格只给一个位置参数：
     // 误读后正好卡在 2（=上限，不报错），于是整条判卷恒绿，摘掉 VALUE_FLAGS 也照样过（09-29 复扫变异体存活）。
-    const r = runCli(["--provider", "openai", "--model", "stealth/small", "--ctx-window", "32768", "工作区", "做点事"], { isolate: true });
+    const r = await runCliAsync(["--provider", "openai", "--model", "stealth/small", "--ctx-window", "32768", "工作区", "做点事"], { isolate: true });
     // 显式给了 --provider ⇒ 停在「openai 没配 key」这一关（不是推断那一关）。能走到这里就说明
     // 取值、配对、正整数三关都过了，且 32768 没被当成位置参数。
     expect(r.out).not.toContain("位置参数最多两个");
     expect(r.out).toContain("未配置 API key");
   });
 
-  it("--profile 是取值型 flag：档位名不会被当成工作区（漏登记会真的建出一个 deep/ 目录）", () => {
+  it("--profile 是取值型 flag：档位名不会被当成工作区（漏登记会真的建出一个 deep/ 目录）", async () => {
     // 实测形状：`cairn --profile deep 任务` 曾把 deep 读成工作区，任务被挤成第二个位置参数之外，
     // 于是真在 cwd 下建了 deep/.agent/...。这里用两个位置参数把误读放大到「最多两个」那道闸：
     // 误读 ⇒ 三个位置参数 ⇒ exit 2 且报「位置参数最多两个」；正确读取 ⇒ 停在 provider 没 key。
-    const r = runCli(["--provider", "openai", "--profile", "deep", "工作区", "做点事"], { isolate: true });
+    const r = await runCliAsync(["--provider", "openai", "--profile", "deep", "工作区", "做点事"], { isolate: true });
     expect(r.out).not.toContain("位置参数最多两个");
     expect(r.out).toContain("未配置 API key");
   });
 });
 
-describe("cairn CLI：缺 key 时 fail-closed，不静默换一家也不落 demo", () => {
-  it("一个 key 都没配 ⇒ exit 2，且**没有**默默跑 demo", () => {
-    const r = runCli(["做点事"], { isolate: true });
+describe.concurrent("cairn CLI：缺 key 时 fail-closed，不静默换一家也不落 demo", () => {
+  it("一个 key 都没配 ⇒ exit 2，且**没有**默默跑 demo", async () => {
+    const r = await runCliAsync(["做点事"], { isolate: true });
     expect(r.status).toBe(2);
     expect(r.out).toContain("没有配置任何 provider 的 API key");
     // 关键：不能出现「跑完了」这类仿佛真跑过的输出，也不能说自己在 demo 档
     expect(r.out).not.toContain("事件日志：");
   });
 
-  it("提示里点名了要设哪个环境变量，含 DeepSeek 一等通道（2026-10-25 起 DEEPSEEK_API_KEY）", () => {
-    const r = runCli(["做点事"], { isolate: true });
+  it("提示里点名了要设哪个环境变量，含 DeepSeek 一等通道（2026-10-25 起 DEEPSEEK_API_KEY）", async () => {
+    const r = await runCliAsync(["做点事"], { isolate: true });
     expect(r.out).toContain("CAIRN_API_KEY");
     expect(r.out).toContain("DEEPSEEK_API_KEY=<你的 key>"); // 缺省模型也一并点名（deepseek-flash）
     expect(r.out).toContain("deepseek-flash");
   });
 
-  it("配置错不打「用法」行（那行会把人引到 argv 上去，而该配的是环境变量）", () => {
-    expect(runCli(["做点事"], { isolate: true }).out).not.toContain("用法：cairn");
+  it("配置错不打「用法」行（那行会把人引到 argv 上去，而该配的是环境变量）", async () => {
+    expect((await runCliAsync(["做点事"], { isolate: true })).out).not.toContain("用法：cairn");
   });
 });
 
 describe("cairn CLI：交付返修开关", () => {
-  it("--delivery-repair 在 help 的选项表里（隐藏开关等于不可发现）", () => {
-    const out = runCli(["--help"]).out;
+  it("--delivery-repair 在 help 的选项表里（隐藏开关等于不可发现）", async () => {
+    const out = (await runCliAsync(["--help"])).out;
     expect(out.split("\n").some((line) => /^\s+--delivery-repair\s/.test(line))).toBe(true);
   });
 });
@@ -605,9 +665,9 @@ function writeScript(ws: string): string {
  *  返回的 `written` 是**盘上**有没有那个文件，不是终端说了什么——把门做成纯 UI 时这两者会分家。
  *  `planRequired` 写进工作区的 `.agent/settings.json`（缺省 false），
  *  `mode` 为 null 表示不传 `--mode`，走 CLI 自己的缺省。 */
-function runWriteScript(
+async function runWriteScriptAsync(
   opts: { mode?: string | null; planRequired?: boolean } = {},
-): { out: string; ws: string; written: boolean; logInWorkspace: boolean } {
+): Promise<{ out: string; ws: string; written: boolean; logInWorkspace: boolean }> {
   const ws = mkdtempSync(join(tmpdir(), "cairn-shell-"));
   const script = writeScript(ws);
   // 应用壳要用的那份盘面：settings 与 sessions 都在**工作区**里，不是 /tmp。
@@ -618,23 +678,23 @@ function runWriteScript(
     "utf8",
   );
   const mode = opts.mode ?? null;
-  const r = runCli(
+  const r = await runCliAsync(
     [...(mode === null ? [] : ["--mode", mode]), "--workspace", ws, "--provider", "demo", "把 payload.txt 写下来"],
     { env: { M3A_MAIN_SCRIPT: script }, timeout: 60_000 },
   );
   return { out: r.out, ws, written: existsSync(join(ws, "payload.txt")), logInWorkspace: r.out.includes(join(ws, ".agent", "sessions")) };
 }
 
-describe("cairn CLI：质量档", () => {
-  it("在帮助中列出质量档", () => {
-    expect(runCli(["--help"]).out).toMatch(/^\s+--quality\s/m);
+describe.concurrent("cairn CLI：质量档", () => {
+  it("在帮助中列出质量档", async () => {
+    expect((await runCliAsync(["--help"])).out).toMatch(/^\s+--quality\s/m);
   });
 
-  it("识别质量档，并在写盘后无验证器时返回失败", () => {
+  it("识别质量档，并在写盘后无验证器时返回失败", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-cli-quality-"));
     try {
       const script = writeScript(ws);
-      const r = runCli(
+      const r = await runCliAsync(
         ["--quality", "--workspace", ws, "--provider", "demo", "--mode", "auto", "写入 payload.txt"],
         { env: { M3A_MAIN_SCRIPT: script }, timeout: 15_000 },
       );
@@ -647,22 +707,30 @@ describe("cairn CLI：质量档", () => {
   }, 20_000);
 });
 
-describe("cairn CLI：默认档位是 fail-closed 的那一档", () => {
+describe.concurrent("cairn CLI：默认档位是 fail-closed 的那一档", () => {
   /* 原来这条读源码（`pick("--mode") ?? "default"`），可 `--mode` 到底进没进裁决只有真跑能答。
      判据用「同一个剧本、同一个工作区，只差 argv 里有没有 --mode」：
      缺省那一次写必须落不下去（fail-closed），显式 `--mode auto` 那一次必须写得下去。
      两支只差一个维度、结论换人 ⇒ 把缺省翻成 auto 会立刻判红。 */
-  it("支一：不给 --mode ⇒ 写工具被门拒（auto 必须显式 opt-in，不是缺省）", () => {
-    const { out, written } = runWriteScript();
-    expect(out, "这一拍根本没进权限门 ⇒ 这条判卷没有分辨力").toContain("permission denied");
-    expect(out).toContain("在 default 档下");
-    expect(written, `缺省档居然把文件写下去了：${out}`).toBe(false);
+  it("支一：不给 --mode ⇒ 写工具被门拒（auto 必须显式 opt-in，不是缺省）", async () => {
+    const { out, ws, written } = await runWriteScriptAsync();
+    try {
+      expect(out, "这一拍根本没进权限门 ⇒ 这条判卷没有分辨力").toContain("permission denied");
+      expect(out).toContain("在 default 档下");
+      expect(written, `缺省档居然把文件写下去了：${out}`).toBe(false);
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 
-  it("支二：只多给一个 --mode auto ⇒ 同一拍写得下去（否则支一钉的是「CLI 根本不会写」）", () => {
-    const { out, written } = runWriteScript({ mode: "auto" });
-    expect(written, `auto 档下没写下去 ⇒ 这一拍的失败与缺省档无关：${out}`).toBe(true);
-    expect(out).not.toContain("permission denied");
+  it("支二：只多给一个 --mode auto ⇒ 同一拍写得下去（否则支一钉的是「CLI 根本不会写」）", async () => {
+    const { out, ws, written } = await runWriteScriptAsync({ mode: "auto" });
+    try {
+      expect(written, `auto 档下没写下去 ⇒ 这一拍的失败与缺省档无关：${out}`).toBe(true);
+      expect(out).not.toContain("permission denied");
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 
   it("启动时自检沙箱，不可用就明说（不假装有沙箱）", () => {
@@ -725,29 +793,37 @@ describe("cairn CLI：审批门在没人能答时 fail-closed", () => {
    就只可能发生在走了应用壳的那条路上：裸调 runAgent 时这个键无人问，写一定落盘。
    同样地，`initSettingsStore` 若没接工作区路径，`store()` 会静默回落 `/tmp/m1e-default-settings.json`
    （settings-handlers.ts:40）⇒ 支一立刻翻成支二。顺序错位也一并被这格钉住。 */
-describe("cairn CLI：走应用壳（handleAgentRun），不裸调 runAgent", () => {
+describe.concurrent("cairn CLI：走应用壳（handleAgentRun），不裸调 runAgent", () => {
   // 下面两条仍读源码：它们钉的是「槽有没有被显式写出来」，而那两面（modelSelection 过信封校验、
   // automation 工具的 installed 幂等守卫）没有等价的产品面观察。已删掉的是**顺序断言**——
   // 「壳四件按序」的可观测后果就是上面那对支一/支二（store 未初始化 ⇒ 静默回落 /tmp ⇒ 支一翻成支二），
   // 再单钉一遍文本位置只是把它换成一个更脆的写法。
   const src = readFileSync(join(ROOT, "src", "cli.ts"), "utf8");
 
-  it("支一：盘上 planRequiredByDefault=true ⇒ 写禁真的挡住了写（只可能来自 handleAgentRun 那一层）", () => {
-    const { out, ws, written, logInWorkspace } = runWriteScript({ mode: "auto", planRequired: true });
-    expect(out, "这一拍根本没跑到权限门 ⇒ 这条判卷没有分辨力").toContain("方案门：先批后写");
-    // 只打印拒绝不够：那正是把门做成纯 UI 时的样子。盘上必须没有那个文件。
-    expect(written, `方案门拒绝了却把文件写进了工作区：${out}`).toBe(false);
-    expect(existsSync(join(ws, ".agent", "sessions"))).toBe(true);
-    // 会话日志落在工作区的 .agent/sessions 下（`initSessionsDir` 接的正是这条路径）。
-    expect(logInWorkspace, `事件日志没落在工作区里：${out}`).toBe(true);
+  it("支一：盘上 planRequiredByDefault=true ⇒ 写禁真的挡住了写（只可能来自 handleAgentRun 那一层）", async () => {
+    const { out, ws, written, logInWorkspace } = await runWriteScriptAsync({ mode: "auto", planRequired: true });
+    try {
+      expect(out, "这一拍根本没跑到权限门 ⇒ 这条判卷没有分辨力").toContain("方案门：先批后写");
+      // 只打印拒绝不够：那正是把门做成纯 UI 时的样子。盘上必须没有那个文件。
+      expect(written, `方案门拒绝了却把文件写进了工作区：${out}`).toBe(false);
+      expect(existsSync(join(ws, ".agent", "sessions"))).toBe(true);
+      // 会话日志落在工作区的 .agent/sessions 下（`initSessionsDir` 接的正是这条路径）。
+      expect(logInWorkspace, `事件日志没落在工作区里：${out}`).toBe(true);
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 
-  it("支二：只把那一个键去掉 ⇒ 同一拍同一份剧本写下去了（否则支一钉的是「CLI 什么也不干」）", () => {
-    const { out, ws, written } = runWriteScript({ mode: "auto", planRequired: false });
-    expect(written, `auto 档下没写下去，这一拍的失败与 plan 门无关：${out}`).toBe(true);
-    expect(readFileSync(join(ws, "payload.txt"), "utf8")).toBe("写下来了\n");
-    // 对照组的反面：这一拍没有门拦它 ⇒ 没有那句拒绝。这两支只差一个维度，结论却换人。
-    expect(out).not.toContain("方案门：先批后写");
+  it("支二：只把那一个键去掉 ⇒ 同一拍同一份剧本写下去了（否则支一钉的是「CLI 什么也不干」）", async () => {
+    const { out, ws, written } = await runWriteScriptAsync({ mode: "auto", planRequired: false });
+    try {
+      expect(written, `auto 档下没写下去，这一拍的失败与 plan 门无关：${out}`).toBe(true);
+      expect(readFileSync(join(ws, "payload.txt"), "utf8")).toBe("写下来了\n");
+      // 对照组的反面：这一拍没有门拦它 ⇒ 没有那句拒绝。这两支只差一个维度，结论却换人。
+      expect(out).not.toContain("方案门：先批后写");
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 
   it("--model 自由档走 modelSelection 槽：那一档不在档位表里，过不了信封校验", () => {
@@ -766,79 +842,84 @@ describe("cairn CLI：走应用壳（handleAgentRun），不裸调 runAgent", ()
   });
 });
 
-describe("cairn CLI：--goal / --session / --compact 三条真入口在 argv 上", () => {
-  const help = (): string => runCli(["--help"]).out;
+describe.concurrent("cairn CLI：--goal / --session / --compact 三条真入口在 argv 上", () => {
+  const help = async (): Promise<string> => (await runCliAsync(["--help"])).out;
 
-  it("三个 flag 都进了 help（没进 help 的选项等于不存在）", () => {
-    expect(help()).toContain("--goal");
-    expect(help()).toContain("--session");
-    expect(help()).toContain("--compact");
+  it("三个 flag 都进了 help（没进 help 的选项等于不存在）", async () => {
+    const out = await help();
+    expect(out).toContain("--goal");
+    expect(out).toContain("--session");
+    expect(out).toContain("--compact");
   }, 15_000); // 真起 CLI 子进程读 help：安静态 2.08s（第 262 页，缺省 5s 帽在负载下不够）
 
-  it("闸值单独给 ⇒ exit 2（--max-turns 没有 --goal 就是没落在任何东西上）", () => {
-    const r = runCli(["--provider", "demo", "--max-turns", "5", "做点事"]);
+  it("闸值单独给 ⇒ exit 2（--max-turns 没有 --goal 就是没落在任何东西上）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--max-turns", "5", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("需要一个 --goal");
   });
 
-  it("--max-turns 非正整数 ⇒ exit 2（静默忽略 = 上限假装生效）", () => {
-    const r = runCli(["--provider", "demo", "--goal", "把测试修绿", "--max-turns", "0", "做点事"]);
+  it("--max-turns 非正整数 ⇒ exit 2（静默忽略 = 上限假装生效）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--goal", "把测试修绿", "--max-turns", "0", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--max-turns 要正整数");
   });
 
-  it("--goal 与 --log 互斥（两份日志分叉 = 设了但不生效的目标）", () => {
-    const r = runCli(["--provider", "demo", "--goal", "把测试修绿", "--log", "x.jsonl", "做点事"]);
+  it("--goal 与 --log 互斥（两份日志分叉 = 设了但不生效的目标）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--goal", "把测试修绿", "--log", "x.jsonl", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--log 与 --goal 不能同时给");
   }, 15_000); // 真起 CLI 子进程：安静态 2.39s（第 262 页）
 
   // 上面那条只钉到「不能同时给」，而这句话真正的信息在后半句：为什么不行（目标只能挂在会话上）
   // 与怎么改（去掉 --log）。理由/出路与「不许吃掉单边写法」各钉一条用例——两根锚点要有唯一指向。
-  it("拒 --goal 与 --log 同行时，理由与出路要跟着拒一起给（后半句是给模型的下一步）", () => {
-    const both = runCli(["--provider", "demo", "--goal", "把测试修绿", "--log", "x.jsonl", "做点事"]);
+  it("拒 --goal 与 --log 同行时，理由与出路要跟着拒一起给（后半句是给模型的下一步）", async () => {
+    const both = await runCliAsync(["--provider", "demo", "--goal", "把测试修绿", "--log", "x.jsonl", "做点事"]);
     expect(both.status).toBe(2);
     expect(both.out).toContain("目标只能挂在会话上");
     expect(both.out, "拒因必须给出路，否则模型只剩试错").toContain("去掉 --log");
   }, 15_000); // 一次 spawn：安静态 ~0.7s（第 322 页现量）
 
-  it("那道 goal/log 闸不许吃掉单边写法：只给 --goal 或只给 --log 都要放行到后面那道闸", () => {
+  it("那道 goal/log 闸不许吃掉单边写法：只给 --goal 或只给 --log 都要放行到后面那道闸", async () => {
     // 放行臂用一个**更靠后的**用法闸当探针（--serve 的互斥表）：goal/log 那道闸在 parseArgs 里排在它前面，
     // 所以「喊出来的是 serve 那句」就等于「goal/log 这句没拦住」。缺省任务描述那一支会更早喊，别用。
-    const goalOnly = runCli(["--goal", "把测试修绿", "--serve", "做点事"]);
+    const [goalOnly, logOnly] = await Promise.all([
+      runCliAsync(["--goal", "把测试修绿", "--serve", "做点事"]),
+      runCliAsync(["--log", "x.jsonl", "--serve", "做点事"]),
+    ]);
     expect(goalOnly.status).toBe(2);
     expect(goalOnly.out, "只给 --goal 也被拦＝这道闸把 goal 这一档整个吃掉了").not.toContain("目标只能挂在会话上");
     expect(goalOnly.out).toContain("--serve 是常驻调度模式");
-    const logOnly = runCli(["--log", "x.jsonl", "--serve", "做点事"]);
     expect(logOnly.status).toBe(2);
     expect(logOnly.out, "只给 --log 同理").not.toContain("目标只能挂在会话上");
     expect(logOnly.out).toContain("--serve 是常驻调度模式");
   }, 20_000); // 两次 spawn：放行臂读的是「哪道闸先喊」，所以各自都要一个真进程
 
   // 工作区的两种合法形状（`--workspace <目录> <任务>` 与 `<目录> <任务>`）都放行，只有同时给才拒。
-  it("--workspace 与位置参数同时给 ⇒ 拒，拒因说清「二者只能取一」", () => {
-    const both = runCli(["--workspace", "wsA", "wsB", "做点事"]);
+  it("--workspace 与位置参数同时给 ⇒ 拒，拒因说清「二者只能取一」", async () => {
+    const both = await runCliAsync(["--workspace", "wsA", "wsB", "做点事"]);
     expect(both.status).toBe(2);
     expect(both.out).toContain("--workspace 与位置参数重复给工作区，二者只能取一");
   }, 15_000); // 一次 spawn
 
-  it("工作区的两种合法形状各自放行（无条件拒会把 `cairn <目录> <任务>` 这条主路杀掉）", () => {
-    const flagOnly = runCli(["--workspace", "wsA", "做点事", "--max-turns", "0"]);
+  it("工作区的两种合法形状各自放行（无条件拒会把 `cairn <目录> <任务>` 这条主路杀掉）", async () => {
+    const [flagOnly, positionalOnly] = await Promise.all([
+      runCliAsync(["--workspace", "wsA", "做点事", "--max-turns", "0"]),
+      runCliAsync(["wsA", "做点事", "--max-turns", "0"]),
+    ]);
     expect(flagOnly.out, "只给 --workspace 也被拒＝flag 形状没了").not.toContain("二者只能取一");
     expect(flagOnly.out).toContain("--max-turns 需要一个 --goal");
-    const positionalOnly = runCli(["wsA", "做点事", "--max-turns", "0"]);
     expect(positionalOnly.out, "只给两个位置参数也被拒＝主路没了").not.toContain("二者只能取一");
     expect(positionalOnly.out).toContain("--max-turns 需要一个 --goal");
   }, 20_000); // 两次 spawn
 
-  it("--compact 没指会话 ⇒ exit 2（压缩一条刚编出来的 id 一定报「会话不存在」）", () => {
-    const r = runCli(["--provider", "demo", "--compact"]);
+  it("--compact 没指会话 ⇒ exit 2（压缩一条刚编出来的 id 一定报「会话不存在」）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--compact"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--compact 要指一条已有会话");
   });
 
-  it("非法会话名 ⇒ exit 2（会话名会拼成文件路径）", () => {
-    const r = runCli(["--provider", "demo", "--session", "a/b", "做点事"]);
+  it("非法会话名 ⇒ exit 2（会话名会拼成文件路径）", async () => {
+    const r = await runCliAsync(["--provider", "demo", "--session", "a/b", "做点事"]);
     expect(r.status).toBe(2);
     expect(r.out).toContain("--session 非法会话名");
   });
@@ -1202,29 +1283,29 @@ describe("cairn CLI：--compact 要摘要模型，没它就 fail-closed（不许
   });
 });
 
-describe("cairn CLI：M5b 路由开关（--bandit / --cascade 一族）", () => {
-  it("--help 列出这四枚旗标（没进 help 的选项等于不存在）", () => {
-    const out = runCli(["--help"]).out;
+describe.concurrent("cairn CLI：M5b 路由开关（--bandit / --cascade 一族）", () => {
+  it("--help 列出这四枚旗标（没进 help 的选项等于不存在）", async () => {
+    const out = (await runCliAsync(["--help"])).out;
     for (const f of ["--bandit", "--no-bandit", "--cascade", "--no-cascade"]) {
       expect(out, `${f} 没进 --help`).toContain(f);
     }
   });
 
-  it("--bandit / --cascade 各占选项表里一行（与其它开关同形，不是夹在示例里的散字）", () => {
-    const out = runCli(["--help"]).out;
+  it("--bandit / --cascade 各占选项表里一行（与其它开关同形，不是夹在示例里的散字）", async () => {
+    const out = (await runCliAsync(["--help"])).out;
     expect(out.split("\n").some((l) => /^\s+--bandit\s/.test(l))).toBe(true);
     expect(out.split("\n").some((l) => /^\s+--cascade\s/.test(l))).toBe(true);
   });
 
-  it("矛盾旗标（--bandit 与 --no-bandit 同时给）⇒ exit 2，报文点名两枚", () => {
-    const r = runCli(["--bandit", "--no-bandit", "做点事"]);
+  it("矛盾旗标（--bandit 与 --no-bandit 同时给）⇒ exit 2，报文点名两枚", async () => {
+    const r = await runCliAsync(["--bandit", "--no-bandit", "做点事"]);
     expect(r.status, "run 输出：" + r.out).toBe(2);
     expect(r.out).toContain("--bandit");
     expect(r.out).toContain("--no-bandit");
   });
 
-  it("--max-usd 已在 help 里（「三个最值钱的开关」里它早就有旗标了，别再当缺件）", () => {
-    expect(runCli(["--help"]).out).toContain("--max-usd");
+  it("--max-usd 已在 help 里（「三个最值钱的开关」里它早就有旗标了，别再当缺件）", async () => {
+    expect((await runCliAsync(["--help"])).out).toContain("--max-usd");
   });
 
   it("三跳接线都在源文本里（旗标解析 → over → 编排器装配）：摘任一跳都得变红", () => {

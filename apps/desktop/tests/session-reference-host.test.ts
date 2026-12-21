@@ -6,7 +6,13 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { removeTempDir } from "./helpers/temp-dir";
+
+const tempDirs: string[] = [];
+afterAll(() => {
+  for (const d of tempDirs.splice(0)) removeTempDir(d);
+});
 import { createKernelHost } from "../src/main/kernel-host";
 import { handleSessionFork, handleFeedbackSubmit } from "../../../src/main/session-handlers";
 
@@ -19,6 +25,7 @@ function setup(): {
   A: string; B: string; rootA: string; rootB: string; userData: string;
 } {
   const dir = mkdtempSync(join(tmpdir(), "cairn-ref-host-"));
+  tempDirs.push(dir);
   const userData = join(dir, "userData");
   mkdirSync(userData, { recursive: true });
   writeFileSync(join(userData, "settings.json"), JSON.stringify({ provider: "demo", model: "" }));

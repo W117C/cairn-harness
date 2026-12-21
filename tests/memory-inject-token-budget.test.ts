@@ -3,8 +3,8 @@
 // 语料塞到 chars_current=23990 时自报 5998 token、按字重已是 14021 token（超 2.3 倍），
 // 而这块要进系统文本区、每轮重送、且永不进压缩归档 ⇒ 一次性低估变成整会话付费。
 // 判据一律用 text-budget 的估算器**独立复核渲染后的整块**，不读实现的自报数。
-import { describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildMemoryInjection } from "../src/agent/memory/inject";
@@ -15,8 +15,14 @@ const cjkLine = (n: number): string => "记忆条目" + String(n) + "：" + "中
 // 每条 133 字符（纯 ASCII：4 字符一 token）
 const asciiLine = (n: number): string => "entry " + String(n) + ": " + "abcdefghij".repeat(12);
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function fixture(lines: string[]): Promise<{ workspace: string; globalRoot: string }> {
   const root = await mkdtemp(join(tmpdir(), "mem-budget-"));
+  tempDirs.push(root);
   const dir = join(root, ".agent", "memory");
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "MEMORY.md"), lines.join("\n") + "\n", "utf8");

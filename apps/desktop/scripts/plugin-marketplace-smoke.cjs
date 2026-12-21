@@ -13,8 +13,7 @@ const {
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
 
-const out = resolve(__dirname, "..", "outputs", "plugin-marketplace-2026-10-29");
-rmSync(out, { recursive: true, force: true });
+const out = process.argv[2] ? resolve(process.argv[2]) : resolve(__dirname, "..", "outputs", "plugin-marketplace-2026-10-29");
 mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "cairn-plugin-marketplace-profile-"));
 app.setPath("userData", profile);
@@ -194,20 +193,29 @@ async function main() {
   check("three source-bound installed rows are visible", await js(
     `document.querySelectorAll('[data-plugin-row="installed"]').length === 3`,
   ));
-  win.setContentSize(1120, 760);
-  await pause(300);
-  const installedLayout = await js(`(() => {
-    const rows = [...document.querySelectorAll('[data-plugin-row="installed"]')];
-    const overlaps = rows.filter((row) => {
-      const actions = row.querySelector('.plugin-row-actions')?.getBoundingClientRect();
-      const main = row.querySelector('.plugin-operational-main')?.getBoundingClientRect();
-      const rowBox = row.getBoundingClientRect();
-      return !!actions && !!main && !!rowBox
-        && (actions.left < main.right - 0.5 || actions.right > rowBox.right + 0.5 || actions.bottom > rowBox.bottom + 0.5);
-    }).length;
-    return { overlaps, scrollWidth: document.documentElement.scrollWidth, width: innerWidth };
-  })()`);
-  check("1120px installed rows keep actions inside their row", installedLayout.overlaps === 0 && installedLayout.scrollWidth <= installedLayout.width, installedLayout);
+  for (const width of [880, 1120]) {
+    win.setContentSize(width, 760);
+    await pause(300);
+    const layout = await js(`(() => {
+      const rows = [...document.querySelectorAll('[data-plugin-row="installed"]')];
+      return rows.map(row => {
+        const actions = row.querySelector('.plugin-store-actions').getBoundingClientRect();
+        const main = row.querySelector('.plugin-store-main').getBoundingClientRect();
+        const title = row.querySelector('.plugin-store-title strong');
+        const box = row.getBoundingClientRect();
+        return {
+          source: row.closest('.plugin-operational-list').querySelector('h2').textContent,
+          fits: title.clientWidth > 0 && title.scrollWidth <= title.clientWidth + 1
+            && (actions.top >= main.bottom - 0.5 || actions.left >= main.right - 0.5)
+            && actions.right <= box.right + 0.5 && actions.bottom <= box.bottom + 0.5
+            && row.scrollWidth <= row.clientWidth + 1 && box.right <= innerWidth
+            && document.documentElement.scrollWidth <= innerWidth,
+        };
+      });
+    })()`);
+    check(`${width}px installed rows keep actions inside their row`, layout.length === 3 && layout.every(row => row.fits), layout);
+    check(`${width}px groups installed plugins by source`, ["Git", "官方目录", "本地目录"].every(source => layout.some(row => row.source === source)), layout);
+  }
   await shot("03-installed-1120-light.png");
 
   const enabledLabel = await js(`!!document.querySelector('[aria-label="停用 catalog-installed"]')`);

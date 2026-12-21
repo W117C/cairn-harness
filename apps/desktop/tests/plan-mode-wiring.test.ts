@@ -37,7 +37,7 @@ it("renderer 不再有用户武装面：Composer 开关、设置默认值、按�
   const queue = readRendererFile("state/run-queue.ts");
   expect(queue).not.toContain("planRequired");
   const settings = readRendererFile("components/settings-sections.tsx");
-  expect(settings).not.toContain("planRequiredByDefault");
+  expect(readAppSurface()).not.toContain("planRequiredByDefault");
   // patch 白名单同步出列（UI 不再写这个键）
   expect(settings).toContain('export const PANEL_PATCH_KEYS = ["provider", "model", "mode", "theme", "locale"] as const;');
   const strings = readRendererFile("strings.ts");

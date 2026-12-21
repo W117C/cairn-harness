@@ -31,8 +31,7 @@
 }
 .ap-form-actions .mini-btn { min-height: 32px; padding-inline: var(--space-md); }
 .automation-toolbar {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-  gap: var(--space-sm); padding-bottom: var(--space-md); margin-bottom: var(--space-sm);
+  padding-block: var(--space-md); margin-bottom: var(--space-sm);
   border-bottom: 1px solid var(--hairline);
 }
 .automation-list .ap-item { min-height: 52px; align-items: center; }
@@ -43,7 +42,19 @@
   .automation-list .ap-item .r { width: 100%; }
 }
 
-.automation-views { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.automation-views {
+  display: flex; gap: 2px; padding: 3px; margin-right: auto;
+  background: hsl(var(--bg-200)); border-radius: var(--radius-md);
+}
+.automation-views button {
+  min-height: 28px; padding: 0 12px; border-radius: var(--radius-sm);
+  font-size: var(--fs-body-sm); color: hsl(var(--text-300));
+}
+.automation-views button:hover { color: hsl(var(--text-000)); }
+.automation-views button[aria-pressed="true"] {
+  color: hsl(var(--text-000)); background: hsl(var(--bg-000));
+  font-weight: var(--fw-medium); box-shadow: var(--shadow-card);
+}
 .idle-task-section { display: grid; gap: var(--space-md); }
 .idle-task-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-sm); }
 .idle-task-heading h2 { margin: 0; font-size: var(--fs-body-lg); }

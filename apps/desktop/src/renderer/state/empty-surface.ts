@@ -1,6 +1,7 @@
 import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
 // useEmptySurfaceEffects: extracted without changing event or callback behavior.
 import { useEffect,useLayoutEffect } from "react";
+import { shouldReduceMotion } from "./motion-pref";
 import { buildQuickStarts,type QuickStartInput } from "../quick-starts";
 import type { WorkspaceSession } from "../sessions-view";
 interface EmptySurface {
@@ -100,10 +101,10 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
     const prev = prevEmptyRect.current;
     if (el === null || prev === null) return;
     prevEmptyRect.current = null; // 只在「空屏 → 对话」这一步动画一次
+    if (shouldReduceMotion()) return;
     const next = el.getBoundingClientRect();
     const dy = prev.top - next.top;
     if (Math.abs(dy) < 8) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     el.animate(
       [
         { transform: `translateY(${String(dy)}px)`, opacity: 0.6 },

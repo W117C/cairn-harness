@@ -18,6 +18,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./helpers/temp-dir";
 import { createKernelHost, type KernelHost } from "../src/main/kernel-host";
 import { createSession as createSessionInRoot } from "../../../src/main/sessions";
 
@@ -39,6 +40,7 @@ afterAll(async () => {
   for (const [k, v] of ambientBackup) {
     if (v !== undefined) process.env[k] = v;
   }
+  removeTempDir(dir);
 });
 
 /** 悬挂防护（M2 T7 settleWithin 先例）：promise 越过上限未收束就当场炸，不挂死套件。 */

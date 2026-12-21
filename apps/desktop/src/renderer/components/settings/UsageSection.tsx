@@ -88,11 +88,24 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
   const [sort, setSort] = useState<"tokens" | "records">("tokens");
   const analytics = data.analytics;
   const period = useMemo(() => analytics ? usagePeriod(analytics, range) : null, [analytics, range]);
-  const lifetime = analytics ? sumUsageMetrics(analytics.buckets) : null;
-  const undated = analytics ? sumUsageMetrics(analytics.buckets.filter((row) => row.day === null)) : null;
-  const unknownModel = analytics?.buckets.filter((row) => row.model === null).reduce((total, row) => total + row.usageCount, 0) ?? 0;
+  const lifetime = useMemo(() => (analytics ? sumUsageMetrics(analytics.buckets) : null), [analytics]);
+  const undated = useMemo(
+    () => (analytics ? sumUsageMetrics(analytics.buckets.filter((row) => row.day === null)) : null),
+    [analytics],
+  );
+  const unknownModel = useMemo(
+    () => analytics?.buckets.filter((row) => row.model === null).reduce((total, row) => total + row.usageCount, 0) ?? 0,
+    [analytics],
+  );
+  const activeDays = useMemo(
+    () => (analytics ? count(analytics.activity.filter((row) => row.day !== null).length) : "—"),
+    [analytics],
+  );
   const missingTokens = lifetime ? lifetime.usageCount * 2 - lifetime.inputMeasured - lifetime.outputMeasured : 0;
-  const models = period ? [...period.models].sort((left, right) => sort === "tokens" ? tokenTotal(right) - tokenTotal(left) : right.usageCount - left.usageCount) : [];
+  const models = useMemo(
+    () => (period ? [...period.models].sort((left, right) => sort === "tokens" ? tokenTotal(right) - tokenTotal(left) : right.usageCount - left.usageCount) : []),
+    [period, sort],
+  );
   const periodTokens = period ? tokenTotal(period.totals) : 0;
   const inputPercent = periodTokens > 0 && period ? period.totals.inputTokens / periodTokens * 100 : 0;
   const hasWarnings = data.skipped > 0 || data.badLines > 0 || (analytics?.sessionsWithoutUsage ?? 0) > 0 || (undated?.usageCount ?? 0) > 0 || unknownModel > 0 || missingTokens > 0;
@@ -109,7 +122,7 @@ export function UsageDashboard({ data, refreshing, error, onRefresh }: { data: L
       <div><dt>{STR.usage.lifetimeTokens}</dt><dd><TokenValue value={data.totals.inputTokens + data.totals.outputTokens} measurements={lifetime ? measured(lifetime) : data.totals.usageCount} /></dd>{missingTokens > 0 && <small>{STR.usage.partiallyMissing}</small>}</div>
       <div><dt>{STR.usage.colUsage}</dt><dd>{count(data.totals.usageCount)}</dd>{lifetime && lifetime.workerUsageCount > 0 && <small>{STR.usage.workerSuffix.replace("{n}", count(lifetime.workerUsageCount))}</small>}</div>
       <div><dt>{STR.usage.lifetimeSessions}</dt><dd>{count(data.sessions)}</dd>{data.workspaces > 1 && <small>{STR.usage.workspaceCount.replace("{n}", count(data.workspaces))}</small>}</div>
-      <div><dt>{STR.usage.activeDays}</dt><dd>{analytics ? count(analytics.activity.filter((row) => row.day !== null).length) : "—"}</dd></div>
+      <div><dt>{STR.usage.activeDays}</dt><dd>{activeDays}</dd></div>
     </dl>
     {hasWarnings && <details className="ud-coverage"><summary><AlertCircle size={14} aria-hidden="true" />{STR.usage.coverageSummary}<ChevronDown className="ud-coverage-chevron" size={13} aria-hidden="true" /></summary><ul>
       {data.skipped > 0 && <li>{STR.usage.skippedSessions.replace("{n}", String(data.skipped))}</li>}

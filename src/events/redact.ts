@@ -75,7 +75,7 @@ export const SECRET_PATTERNS: readonly {
   // 这条允许括号，但仍排除引号/空白/`$ { } < > , ;`（不引变量引用、不吃后半个 YAML 行）。
   {
     ruleId: "secret.assigned_bracketed",
-    re: /(?:api[_-]?key|secret|token|password|passwd|access[_-]?key)\s*[:=]\s*["'`]?([^\s"'`,;{}<>$][^\s"'`,;{}<>$]{11,}|[^\s"'`,;{}<>$]{12,})["'`]?/i,
+    re: /(?:api[_-]?key|secret|token|password|passwd|access[_-]?key)\s*[:=]\s*["'`]?([^\s"'`,;{}<>$]{12,})["'`]?/i,
     severity: "high",
     confidence: "medium",
     title: "赋值式凭据（值含括号）",
@@ -97,14 +97,38 @@ export const SECRET_PATTERNS: readonly {
   },
 ];
 
+const SECRET_PATTERNS_GLOBAL = SECRET_PATTERNS.map((p) => ({
+  publicMarker: p.publicMarker,
+  re: new RegExp(p.re.source, p.re.flags.includes("g") ? p.re.flags : p.re.flags + "g"),
+}));
+
 /** Shannon 熵（bits/char）。 */
 
 export function shannonEntropy(s: string): number {
+  const len = s.length;
+  if (len === 0) return 0;
+  const ascii = new Int32Array(128);
+  let hasNonAscii = false;
+  for (let i = 0; i < len; i++) {
+    const code = s.charCodeAt(i);
+    if (code < 128) ascii[code]! += 1;
+    else { hasNonAscii = true; break; }
+  }
+  if (!hasNonAscii) {
+    let h = 0;
+    for (let code = 0; code < 128; code++) {
+      const n = ascii[code]!;
+      if (n === 0) continue;
+      const p = n / len;
+      h -= p * Math.log2(p);
+    }
+    return h;
+  }
   const freq = new Map<string, number>();
   for (const ch of s) freq.set(ch, (freq.get(ch) ?? 0) + 1);
   let h = 0;
   for (const n of freq.values()) {
-    const p = n / s.length;
+    const p = n / len;
     h -= p * Math.log2(p);
   }
   return h;
@@ -205,11 +229,18 @@ function mask(secret: string): string {
 /** 一行里的**密钥**发现（脱敏面用；危险 API 那半留在 agent/security/scan.ts——
  *  那一半是"审阅面"的事，不参与脱敏，两件事不该挤在一个函数里）。
  *  脱敏只需要密钥这一半：掩码按这张表的规则逐条做。 */
-export function secretFindings(path: string, line: string, lineNo: number, entropy: EntropyOptions): SecurityFinding[] {
+function secretFindingsWithEntropy(
+  path: string,
+  line: string,
+  lineNo: number,
+  entropy: EntropyOptions,
+): { findings: SecurityFinding[]; entropyTokens: { token: string; secret: string; entropy: number }[]; hasMaskablePattern: boolean } {
   const out: SecurityFinding[] = [];
+  let hasMaskablePattern = false;
   for (const p of SECRET_PATTERNS) {
     const m = line.match(p.re);
     if (m) {
+      if (p.publicMarker !== true) hasMaskablePattern = true;
       out.push({
         ruleId: p.ruleId,
         category: "secret",
@@ -224,7 +255,8 @@ export function secretFindings(path: string, line: string, lineNo: number, entro
       });
     }
   }
-  for (const t of findHighEntropyTokens(line, entropy)) {
+  const entropyTokens = findHighEntropyTokens(line, entropy);
+  for (const t of entropyTokens) {
     out.push({
       ruleId: "secret.high_entropy",
       category: "secret",
@@ -236,7 +268,11 @@ export function secretFindings(path: string, line: string, lineNo: number, entro
       confidence: "medium",
     });
   }
-  return out;
+  return { findings: out, entropyTokens, hasMaskablePattern };
+}
+
+export function secretFindings(path: string, line: string, lineNo: number, entropy: EntropyOptions): SecurityFinding[] {
+  return secretFindingsWithEntropy(path, line, lineNo, entropy).findings;
 }
 
 export interface ScanOptions {
@@ -259,28 +295,28 @@ export function redactSecrets(text: string, opts: ScanOptions = {}): RedactResul
   let out = text;
   const lines = text.split("\n");
   lines.forEach((line, i) => {
-    const hits = secretFindings("<output>", line, i + 1, entropy);
-    for (const f of hits) {
-      findings.push(f);
-      // 用掩码替换原文中的密钥字面量（按规则重新定位，避免描述串误替换）
-      // 必须**全局**匹配：旧实现只取每行首个匹配，
-      // 同一行出现两个同模式密钥时第二个原样留在文本里 → 明文外泄（M0 复盘 E-2）。
-      for (const p of SECRET_PATTERNS) {
-        const re = new RegExp(p.re.source, p.re.flags.includes("g") ? p.re.flags : p.re.flags + "g");
-        for (const m of line.matchAll(re)) {
-          // 命中物是公开标记的规则**只报不掩**（见 SECRET_PATTERNS 的 publicMarker 说明）：
-          // 秘密在别处（私钥的 base64 体），抹标记只会让下游认不出"这里曾经是私钥块"
-          // （sidechat 的提升面要靠它 fail-closed 地拒掉整条提升）。
-          if (p.publicMarker === true) continue;
+    const { findings: hits, entropyTokens, hasMaskablePattern } = secretFindingsWithEntropy("<output>", line, i + 1, entropy);
+    if (hits.length === 0) return;
+    for (const f of hits) findings.push(f);
+    // 用掩码替换原文中的密钥字面量（按规则重新定位，避免描述串误替换）
+    // 必须**全局**匹配：旧实现只取每行首个匹配，
+    // 同一行出现两个同模式密钥时第二个原样留在文本里 → 明文外泄（M0 复盘 E-2）。
+    if (hasMaskablePattern) {
+      for (const p of SECRET_PATTERNS_GLOBAL) {
+        // 命中物是公开标记的规则**只报不掩**（见 SECRET_PATTERNS 的 publicMarker 说明）：
+        // 秘密在别处（私钥的 base64 体），抹标记只会让下游认不出"这里曾经是私钥块"
+        // （sidechat 的提升面要靠它 fail-closed 地拒掉整条提升）。
+        if (p.publicMarker === true) continue;
+        for (const m of line.matchAll(p.re)) {
           const secret = m[1] ?? m[0]; // 有捕获组的规则只掩值，键名与引号逐字留下
           if (secret === "") continue; // 空匹配会让 split("") 把整串拆散
           out = out.split(secret).join(mask(secret));
         }
       }
-      for (const t of findHighEntropyTokens(line, entropy)) {
-        // 掩 secret（含 `/` 的候选里那一段真高熵的），不掩整个 token ⇒ 目录与文件名逐字留着
-        out = out.split(t.secret).join(mask(t.secret));
-      }
+    }
+    for (const t of entropyTokens) {
+      // 掩 secret（含 `/` 的候选里那一段真高熵的），不掩整个 token ⇒ 目录与文件名逐字留着
+      out = out.split(t.secret).join(mask(t.secret));
     }
   });
   const blocked = findings.some((f) => f.severity === "critical");

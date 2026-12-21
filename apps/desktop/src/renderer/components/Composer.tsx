@@ -577,7 +577,8 @@ export function Composer(props: {
   }, [props.menuSignal, disabled]);
   const autoResize = () => {
     const ta = taRef.current;
-    if (!ta) return;
+    // 原生自适应会跟随窗口和侧栏重排，也避免输入每个字都强制读取布局。
+    if (!ta || globalThis.CSS?.supports?.("field-sizing", "content")) return;
     ta.style.height = "auto";
     // 上限读样式层（蓝本 §2.2：输入框约 8 行后滚动）——单一源在 CSS，JS 不另写一个数。
     const cap = Number.parseFloat(getComputedStyle(ta).maxHeight);

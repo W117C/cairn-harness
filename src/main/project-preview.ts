@@ -111,6 +111,7 @@ export function serveStaticProject(root: string): Promise<StaticServer> {
         url: `http://127.0.0.1:${String(port)}/`,
         close: () =>
           new Promise<void>((done) => {
+            server.closeIdleConnections?.();
             server.close(() => { done(); });
           }),
       });

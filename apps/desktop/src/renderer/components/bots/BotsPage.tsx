@@ -6,8 +6,9 @@
 // 数据面仍是 listBotsTeams / setBotPaused / setTeamPaused / revokeBotProject / revokeBotTool 五个旧通道，
 // 不新增 IPC。空态/错误态与斜杠命令同一条纪律：说清是什么、下一步能做什么。
 import { useCallback, useEffect, useState } from "react";
-import { Bot as BotIcon, MessageSquare, RefreshCw, Users } from "lucide-react";
+import { Bot as BotIcon, MessageSquare, Users } from "lucide-react";
 import type { BotDefinition, TeamDefinition } from "../../../../../../src/main/ipc-protocol";
+import { PageFrame } from "../PageFrame";
 import "./bots-page.css";
 
 interface BotTeamList {
@@ -228,103 +229,92 @@ export function BotsPage(props: { onUseBot?: (handle: string) => void }): React.
 
   return (
     <div className="bots-page" aria-label="Bot">
-      <header className="bots-page-head">
-        <div className="bots-page-heading">
-          <h1 className="bots-title">Bot</h1>
-          <p className="bots-lede">
-            把固定角色交给 Bot：它有自己的模型、记忆命名空间和权限范围。在对话输入框里以
-            <code>@句柄</code> 开头，就能把这条任务直接指派给它。
-          </p>
-        </div>
-        <button type="button" className="iconbtn" aria-label="刷新" title="刷新" onClick={load}>
-          <RefreshCw size={15} aria-hidden="true" />
-        </button>
-      </header>
-
-      {error !== null && (
-        <div className="bots-error" role="alert">
-          <span>Bot 注册表读取失败：{error}</span>
-          <button type="button" className="mini-btn" onClick={load}>重试</button>
-        </div>
-      )}
-
-      {loading && (
-        <div className="bots-skeleton" aria-busy="true" aria-label="正在读取 Bot 列表">
-          <div className="bots-skeleton-card" />
-          <div className="bots-skeleton-card" />
-        </div>
-      )}
-
-      {empty && (
-        <div className="bots-empty">
-          <span className="bots-empty-mark" aria-hidden="true"><BotIcon size={22} /></span>
-          <h2>还没有 Bot</h2>
-          <p>
-            在 <code>~/.config/cairn/bots.json</code> 里登记（或从分享包导入）后，这里会出现它的卡片：
-            角色、模型、权限范围与暂停开关都在同一页。
-          </p>
-        </div>
-      )}
-
-      {data !== null && data.bots.length > 0 && (
-        <section className="bots-section" aria-label="Bots">
-          <div className="bots-section-head">
-            <h2>Bots</h2>
-            <span className="bots-count">{data.bots.length}</span>
+      <PageFrame title="Bot" subtitle="在对话开头输入 @句柄，即可指派任务。" onRefresh={load}>
+        {error !== null && (
+          <div className="bots-error" role="alert">
+            <span>Bot 注册表读取失败：{error}</span>
+            <button type="button" className="mini-btn" onClick={load}>重试</button>
           </div>
-          <div className="bots-grid">
-            {data.bots.map((bot) => {
-              const key = `bot:${bot.id}`;
-              return (
-                <BotCard
-                  key={key}
-                  bot={bot}
-                  busy={busy !== null}
-                  onToggle={() => {
-                    run(key, async () => { replaceBot(await window.agent.setBotPaused(bot.id, !bot.paused)); });
-                  }}
-                  onRevokeProject={(project) => {
-                    run(`${key}:project:${project}`, async () => {
-                      replaceBot(await window.agent.revokeBotProject(bot.id, project));
-                    });
-                  }}
-                  onRevokeTool={(tool) => {
-                    run(`${key}:tool:${tool}`, async () => {
-                      replaceBot(await window.agent.revokeBotTool(bot.id, tool));
-                    });
-                  }}
-                  {...(props.onUseBot !== undefined ? { onUse: props.onUseBot } : {})}
-                />
-              );
-            })}
-          </div>
-        </section>
-      )}
+        )}
 
-      {data !== null && data.teams.length > 0 && (
-        <section className="bots-section" aria-label="Teams">
-          <div className="bots-section-head">
-            <h2>Teams</h2>
-            <span className="bots-count">{data.teams.length}</span>
+        {loading && (
+          <div className="bots-skeleton" aria-busy="true" aria-label="正在读取 Bot 列表">
+            <div className="bots-skeleton-card" />
+            <div className="bots-skeleton-card" />
           </div>
-          <div className="bots-grid">
-            {data.teams.map((team) => {
-              const key = `team:${team.id}`;
-              return (
-                <TeamCard
-                  key={key}
-                  team={team}
-                  bots={data.bots}
-                  busy={busy !== null}
-                  onToggle={() => {
-                    run(key, async () => { replaceTeam(await window.agent.setTeamPaused(team.id, !team.paused)); });
-                  }}
-                />
-              );
-            })}
+        )}
+
+        {empty && (
+          <div className="bots-empty">
+            <span className="bots-empty-mark" aria-hidden="true"><BotIcon size={22} /></span>
+            <h2>还没有 Bot</h2>
+            <p>
+              在 <code>~/.config/cairn/bots.json</code> 里登记（或从分享包导入）后，这里会出现它的卡片：
+              角色、模型、权限范围与暂停开关都在同一页。
+            </p>
           </div>
-        </section>
-      )}
+        )}
+
+        {data !== null && data.bots.length > 0 && (
+          <section className="bots-section" aria-label="Bots">
+            <div className="bots-section-head">
+              <h2>智能体</h2>
+              <span className="bots-count">{data.bots.length}</span>
+            </div>
+            <div className="bots-grid">
+              {data.bots.map((bot) => {
+                const key = `bot:${bot.id}`;
+                return (
+                  <BotCard
+                    key={key}
+                    bot={bot}
+                    busy={busy !== null}
+                    onToggle={() => {
+                      run(key, async () => { replaceBot(await window.agent.setBotPaused(bot.id, !bot.paused)); });
+                    }}
+                    onRevokeProject={(project) => {
+                      run(`${key}:project:${project}`, async () => {
+                        replaceBot(await window.agent.revokeBotProject(bot.id, project));
+                      });
+                    }}
+                    onRevokeTool={(tool) => {
+                      run(`${key}:tool:${tool}`, async () => {
+                        replaceBot(await window.agent.revokeBotTool(bot.id, tool));
+                      });
+                    }}
+                    {...(props.onUseBot !== undefined ? { onUse: props.onUseBot } : {})}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {data !== null && data.teams.length > 0 && (
+          <section className="bots-section" aria-label="Teams">
+            <div className="bots-section-head">
+              <h2>团队</h2>
+              <span className="bots-count">{data.teams.length}</span>
+            </div>
+            <div className="bots-grid">
+              {data.teams.map((team) => {
+                const key = `team:${team.id}`;
+                return (
+                  <TeamCard
+                    key={key}
+                    team={team}
+                    bots={data.bots}
+                    busy={busy !== null}
+                    onToggle={() => {
+                      run(key, async () => { replaceTeam(await window.agent.setTeamPaused(team.id, !team.paused)); });
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </PageFrame>
     </div>
   );
 }

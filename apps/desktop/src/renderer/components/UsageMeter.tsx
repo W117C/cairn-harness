@@ -5,7 +5,7 @@
 // 「大号占比 + 已用/窗口 → 分段条 → 六桶图例（彩点 + token + 百分比）→ 剩余空间 →
 // 本会话统计 → 底部余量提示 + 压缩按钮」。只渲染真实数据（不造 auto-compact 阈值）。
 // 分桶估算见 context-breakdown.ts（口径与 contextBudget 同源：总桶 = lastInputTokens）。
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import type { AgentEvent } from "../../../../../src/events";
 import { STR } from "../strings";
 import { formatTokens } from "./format-tokens";
@@ -87,9 +87,15 @@ export function UsageMeter(props: {
     : null;
   // 上下文预算与六桶分解（同一总桶口径：lastInputTokens）。
   const budget = contextBudget(props.ctxWindow, usage.lastInputTokens);
-  const breakdown = props.open ? contextBreakdown(props.events, usage.lastInputTokens) : null;
+  const breakdown = useMemo(
+    () => (props.open ? contextBreakdown(props.events, usage.lastInputTokens) : null),
+    [props.open, props.events, usage.lastInputTokens],
+  );
   // 自动压缩阈值只在浮层打开时读事件（关闭态零事件访问，与 breakdown 同一条纪律）。
-  const face = props.open ? runtimeFaceViewOf(props.events) : null;
+  const face = useMemo(
+    () => (props.open ? runtimeFaceViewOf(props.events) : null),
+    [props.open, props.events],
+  );
   const autoAt = budget !== null ? autoCompactThreshold(props.ctxWindow, face?.compactionRatio ?? null) : null;
   const untilAuto = autoAt !== null && budget !== null ? Math.max(0, autoAt - budget.used) : null;
   const ctxPct = budget === null ? null : budget.pct;

@@ -1,7 +1,7 @@
 // M2b 任务 4+5 验收（缓存与注入 / 失败降级）：
 // ①未改文件 → 命中缓存且结果逐字相同 ②改一个文件 → 重算且结果变化 ③用户仓库里没有 tags 缓存文件
 // ④坏 grammar 路径 → 不抛异常、返回空地图（降级）
-import { describe, expect, it, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, beforeEach } from "vitest";
 import { mkdtemp, rm, mkdir, writeFile, utimes, readdir, access } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -11,6 +11,13 @@ import { __resetLangCache, __resetQueryCache } from "../src/agent/map/parse.js";
 
 let ws = "";
 let cacheDir = "";
+
+afterEach(async () => {
+  if (ws !== "") await rm(ws, { recursive: true, force: true });
+  if (cacheDir !== "") await rm(cacheDir, { recursive: true, force: true });
+  ws = "";
+  cacheDir = "";
+});
 
 beforeEach(async () => {
   ws = await mkdtemp(join(tmpdir(), "m2b-map-"));

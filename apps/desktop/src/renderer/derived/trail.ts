@@ -54,9 +54,14 @@ interface InternalTurn {
  *
  *  判定按**最后一次动作**：还原之后再被写 ⇒ 重新进改动面（还原只撤掉改动，没撤掉这个文件
  *  以后再被改的资格）；只还原过、没再写 ⇒ 不在改动面。 */
+const WRITE_TOOLS: ReadonlySet<string> = new Set(["write_file", "edit_file", "apply_patch"]);
+
+function isWorkerEvent(e: AgentEvent): boolean {
+  return e.type !== "agent_spawned" && typeof (e as { agent_id?: unknown }).agent_id === "string";
+}
+
 export function restoredPathsOf(events: readonly AgentEvent[]): ReadonlySet<string> {
   const lastAction = new Map<string, "write" | "restore">();
-  const WRITE_TOOLS = new Set(["write_file", "edit_file", "apply_patch"]);
   const writes = new Map<string, string>(); // tool_call id → path
   for (const e of events) {
     if (e.type === "tool_call" && WRITE_TOOLS.has(e.name)) {
@@ -90,10 +95,9 @@ export function restoredPathsOf(events: readonly AgentEvent[]): ReadonlySet<stri
  *  的过滤之外（此处直接吃原始事件，沿用同一过滤判据）。
  *  新投影在这份文件事实之上补验证券：验证拍晚于最后一次写盘才算当前证据，
  *  验证后又写盘标 stale，worker 验证不替主会话销账。 */
-function collectTurnDelivery(events: readonly AgentEvent[]): InternalTurn[] {
-  const WRITE_TOOLS = new Set(["write_file", "edit_file", "apply_patch"]);
-  const isWorker = (e: AgentEvent): boolean =>
-    e.type !== "agent_spawned" && typeof (e as { agent_id?: unknown }).agent_id === "string";
+function collectTurnDelivery(events: readonly AgentEvent[]): { turns: InternalTurn[]; restored: ReadonlySet<string> } {
+  const lastAction = new Map<string, "write" | "restore">();
+  const restoredWrites = new Map<string, string>();
   const out: InternalTurn[] = [];
   let round = 0;
   let current: InternalTurn | null = null;
@@ -105,7 +109,20 @@ function collectTurnDelivery(events: readonly AgentEvent[]): InternalTurn[] {
   };
   for (let index = 0; index < events.length; index++) {
     const e = events[index]!;
-    if (isWorker(e)) continue;
+    if (e.type === "tool_call" && WRITE_TOOLS.has(e.name)) {
+      const p = (e as { args?: { path?: unknown } }).args?.path;
+      if (typeof p === "string" && p !== "") restoredWrites.set(e.id, p);
+    } else if (e.type === "tool_result") {
+      const p = restoredWrites.get(e.callId);
+      if (p !== undefined) {
+        restoredWrites.delete(e.callId);
+        if (e.ok) lastAction.set(p, "write");
+      }
+    } else if (e.type === "file_restored") {
+      const p = (e as { path?: unknown }).path;
+      if (typeof p === "string" && p !== "") lastAction.set(p, "restore");
+    }
+    if (isWorkerEvent(e)) continue;
     if (e.type === "user_message") {
       finish();
       round += 1;
@@ -155,14 +172,16 @@ function collectTurnDelivery(events: readonly AgentEvent[]): InternalTurn[] {
     }
   }
   finish();
-  return out;
+  const restored = new Set<string>();
+  for (const [p, kind] of lastAction) if (kind === "restore") restored.add(p);
+  return { turns: out, restored };
 }
 
 export function turnDelivery(events: readonly AgentEvent[]): TurnDelivery[] {
   // 被显式还原过的文件退出改动面（用户明说"这一项我撤了"）。判定按**最后一次动作**：
   // 还原之后再被写 ⇒ 重新进改动面（还原只撤掉改动，没撤掉它以后再被改的资格）。
-  const restored = restoredPathsOf(events);
-  return collectTurnDelivery(events).map((turn) => {
+  const { turns, restored } = collectTurnDelivery(events);
+  return turns.map((turn) => {
     const files = turn.files.filter((f) => !restored.has(f.path));
     const fresh = turn.verifications.filter((v) => v.index > turn.lastWriteIndex);
     const latest = fresh.length > 0 ? fresh[fresh.length - 1]! : (turn.verifications[turn.verifications.length - 1] ?? null);

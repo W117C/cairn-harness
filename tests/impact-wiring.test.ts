@@ -2,11 +2,11 @@
 // 成功落盘会（a）发出 impact_report 事件、（b）把跨文件波及摘要回注 tool_result。
 // 这是「defaultImpactHook 此前在 src/ 零调用者、sidechat 的 impact_report 投影是死代码」
 // 那个半成品缺口的端到端闭合证明。
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 import { edit_file } from "../src/tools/edit_file";
 import { write_file } from "../src/tools/write_file";
@@ -16,10 +16,18 @@ import type { AgentEvent, ImpactReportEvent } from "../src/events";
 
 const MINI_REPO = fileURLToPath(new URL("../fixtures/impact/mini-repo", import.meta.url));
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function freshWs(): Promise<{ ws: string; cacheDir: string }> {
   const ws = await mkdtemp(join(tmpdir(), "impact-wire-"));
+  tempDirs.push(ws);
   await cp(MINI_REPO, ws, { recursive: true });
-  return { ws, cacheDir: await mkdtemp(join(tmpdir(), "impact-wire-cache-")) };
+  const cacheDir = await mkdtemp(join(tmpdir(), "impact-wire-cache-"));
+  tempDirs.push(cacheDir);
+  return { ws, cacheDir };
 }
 
 function ctxOf(ws: string, cacheDir: string, emitted: AgentEvent[]): ToolContext {

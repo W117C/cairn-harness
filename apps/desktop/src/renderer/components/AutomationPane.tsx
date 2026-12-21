@@ -331,8 +331,8 @@ export function AutomationPane(props: {
 
   const tabs = (
     <div className="automation-views" role="group" aria-label="自动化类型">
-      <button className={`mini-btn${idleView ? "" : " primary"}`} aria-pressed={!idleView} onClick={() => setIdleView(false)}>定时任务</button>
-      <button className={`mini-btn${idleView ? " primary" : ""}`} aria-pressed={idleView} onClick={() => setIdleView(true)}>闲时队列</button>
+      <button aria-pressed={!idleView} onClick={() => setIdleView(false)}>定时任务</button>
+      <button aria-pressed={idleView} onClick={() => setIdleView(true)}>闲时队列</button>
     </div>
   );
   if (idleView) return <IdleTaskPane key={props.workspace ?? ""} tabs={tabs} filter={filter} onFilter={setFilter} />;
@@ -345,7 +345,7 @@ export function AutomationPane(props: {
         title="自动化"
         titleAccent="工作流"
         subtitle="按时间自动执行工作流，查看每次运行结果。"
-        actions={tabs}
+        views={tabs}
         search={{ label: "搜索任务", value: query, onChange: setQuery }}
         onRefresh={props.refresh}
         filters={PAGE_CONTEXT_ITEMS.automation}
@@ -354,8 +354,7 @@ export function AutomationPane(props: {
       >
         {warningBanner}
         {creating ? createForm : (
-          /* 空态大卡（2026-11-04 业主截图形制）：居中一句 + 白色胶囊下拉（模板/空白）。
-             下拉内容必须包 Portal——页体容器 overflow:hidden 会把内联弹层裁掉（工具菜单同款坑）。 */
+          /* 下拉内容通过 Portal 避免被页体裁掉。 */
           <div className="at-hero">
             <div className="at-hero-card">
               <div className="at-hero-empty">还没有定时任务</div>
@@ -396,7 +395,17 @@ export function AutomationPane(props: {
       title="自动化"
       titleAccent="工作流"
       subtitle="按时间自动执行工作流，查看每次运行结果。"
-      actions={tabs}
+      actions={(
+        <div className="ap-toolbar">
+          <select className="memory-sort" aria-label="任务排序" value={sortByName ? "name" : "default"} onChange={(event) => setSortByName(event.target.value === "name")}>
+            <option value="default">默认顺序</option><option value="name">按名称</option>
+          </select>
+          <button className="mini-btn primary" onClick={() => { if (creating) closeCreateForm(); else openCreateForm(); }} aria-expanded={creating}>
+            {creating ? "收起表单" : "＋ 新建任务"}
+          </button>
+        </div>
+      )}
+      views={tabs}
       search={{ label: "搜索任务", value: query, onChange: setQuery }}
       onRefresh={props.refresh}
       filters={PAGE_CONTEXT_ITEMS.automation}
@@ -406,21 +415,11 @@ export function AutomationPane(props: {
       {warningBanner}
       <AutomationWakeRow />
       {/* 2026-11-02：与记忆页同形——四张统计卡换成一行紧凑摘要（此前同一套页框架两套统计形态）。 */}
-      <div className="automation-toolbar">
-      <div className="ap-summary" role="status">
+      <div className="automation-toolbar ap-summary" role="status">
         <span className="ap-summary-item">任务 <strong>{String(schedule.tasks.length)}</strong></span>
         <span className="ap-summary-item">启用中 <strong>{String(schedule.tasks.filter((t) => t.enabled).length)}</strong></span>
         <span className="ap-summary-item" title={`同时最多运行 ${String(schedule.cap)} 个；启动时自动补跑${schedule.startupDone ? "已完成" : "待进行"}`}>运行中 <strong>{String(schedule.running)}</strong>/{String(schedule.cap)}</span>
         <span className="ap-summary-item">队列 <strong>{String(schedule.queued)}</strong></span>
-      </div>
-      <div className="ap-toolbar">
-        <select className="memory-sort" aria-label="任务排序" value={sortByName ? "name" : "default"} onChange={(event) => setSortByName(event.target.value === "name")}>
-          <option value="default">默认顺序</option><option value="name">按名称</option>
-        </select>
-        <button className="mini-btn primary" onClick={() => { if (creating) closeCreateForm(); else openCreateForm(); }} aria-expanded={creating}>
-          {creating ? "收起表单" : "＋ 新建任务"}
-        </button>
-      </div>
       </div>
       <Notice text={notice} />
       {createForm}

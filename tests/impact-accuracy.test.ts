@@ -2,11 +2,11 @@
 // 同名/重导出四类形状，10 文件）＋ 人工核对的 ground-truth.json（16 条跨文件调用边真值）。
 // 断言 precision=1.0、recall≥0.9、解析零静默丢条（errors 计数不吞）、预登记 upward/downward
 // 查询集逐条与真值一致。真值边数（16）打印进断言消息防漏——真值文件被改短时这里先红。
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { buildImpact, downward, upward, type ImpactEdge, type ImpactGraph } from "../src/agent/impact/index.js";
 import { fileTags } from "../src/agent/map/parse.js";
 
@@ -32,8 +32,14 @@ function edgeKey(e: Pick<ImpactEdge, "from" | "to" | "symbol" | "refLine" | "def
   return [e.from, e.to, e.symbol, e.refLine, e.defLine].join("\u241F");
 }
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function buildFixtureGraph(): Promise<ImpactGraph> {
   const cacheDir = await mkdtemp(join(tmpdir(), "impact-accuracy-"));
+  tempDirs.push(cacheDir);
   return buildImpact({ workspace: ACCURACY_REPO, cacheDir });
 }
 

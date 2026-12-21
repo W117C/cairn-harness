@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
-import { mkdir, open, readFile, readdir, realpath, unlink } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, realpath, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { projectAgentPath } from "../../app-data";
@@ -311,10 +311,148 @@ export function withExternalRefDecision(state: ExternalRefState, ref: string, ap
   return { approved: approvedList, declined: declinedList };
 }
 
+// ---- 进程内只读缓存（stat 指纹 + 写代际双保险；写/CAS 路径一律直读磁盘）----
+interface FileStatSig {
+  mtimeMs: number;
+  ctimeMs: number;
+  size: number;
+  ino: number;
+}
+interface CachedTextEntry {
+  sig: FileStatSig;
+  version: number;
+  text: string;
+}
+interface CachedTopicEntry {
+  sig: FileStatSig;
+  version: number;
+  entry: TopicEntry;
+  meta: Partial<TopicMeta>;
+  body: string;
+}
+interface CachedStatsEntry {
+  sig: FileStatSig;
+  version: number;
+  stats: Record<string, MemoryStat>;
+}
+
+const TEXT_CACHE_MAX_ENTRIES = 128;
+const TEXT_CACHE_MAX_BYTES = 256 * 1024;
+const TOPIC_CACHE_MAX_ENTRIES = 512;
+const TOPIC_CACHE_MAX_BYTES = 256 * 1024;
+const STATS_CACHE_MAX_ENTRIES = 64;
+
+/** 每次经本模块落盘/删除都递增：即使同一毫秒、同字节数覆写（或 macOS `/var`↔`/private/var` 别名）也不会命中旧缓存。 */
+let mutationVersion = 0;
+function bumpMutationVersion(): void {
+  mutationVersion += 1;
+}
+
+const textFileCache = new Map<string, CachedTextEntry>();
+const topicFileCache = new Map<string, CachedTopicEntry>();
+const statsFileCache = new Map<string, CachedStatsEntry>();
+
+function sigMatches(a: FileStatSig, b: FileStatSig): boolean {
+  return a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.size === b.size && a.ino === b.ino;
+}
+
+function setBoundedCache<V>(map: Map<string, V>, key: string, value: V, maxEntries: number): void {
+  map.delete(key);
+  if (map.size >= maxEntries) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+function cloneStatsMap(src: Record<string, MemoryStat>): Record<string, MemoryStat> {
+  const out: Record<string, MemoryStat> = {};
+  for (const [topic, s] of Object.entries(src)) out[topic] = { ...s };
+  return out;
+}
+
+async function statRegularFile(absPath: string): Promise<FileStatSig | null> {
+  try {
+    const st = await stat(absPath);
+    if (!st.isFile()) return null;
+    return { mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, size: st.size, ino: st.ino };
+  } catch {
+    return null;
+  }
+}
+
+async function readCachedText(path: string): Promise<string | null> {
+  const key = resolve(path);
+  const v = mutationVersion;
+  const sig = await statRegularFile(key);
+  if (sig === null) {
+    textFileCache.delete(key);
+    return null;
+  }
+  const cached = textFileCache.get(key);
+  if (cached !== undefined && cached.version === v && sigMatches(cached.sig, sig)) {
+    textFileCache.delete(key);
+    textFileCache.set(key, cached);
+    return cached.text;
+  }
+  const text = await readOrNull(key);
+  if (text === null) {
+    textFileCache.delete(key);
+    return null;
+  }
+  if (v === mutationVersion && sig.size <= TEXT_CACHE_MAX_BYTES) {
+    setBoundedCache(textFileCache, key, { sig, version: v, text }, TEXT_CACHE_MAX_ENTRIES);
+  } else {
+    textFileCache.delete(key);
+  }
+  return text;
+}
+
+async function readCachedTopic(path: string, topic: string): Promise<CachedTopicEntry | null> {
+  const key = resolve(path);
+  const v = mutationVersion;
+  const sig = await statRegularFile(key);
+  if (sig === null) {
+    topicFileCache.delete(key);
+    return null;
+  }
+  const cached = topicFileCache.get(key);
+  if (cached !== undefined && cached.version === v && sigMatches(cached.sig, sig) && cached.entry.topic === topic) {
+    topicFileCache.delete(key);
+    topicFileCache.set(key, cached);
+    return cached;
+  }
+  const raw = await readOrNull(key);
+  if (raw === null) {
+    topicFileCache.delete(key);
+    return null;
+  }
+  const { meta, body } = parseTopicDoc(raw);
+  const entry: TopicEntry = {
+    topic,
+    type: meta.type ?? "unknown",
+    modified: meta.modified ?? "",
+    bytes: Buffer.byteLength(raw, "utf8"),
+    ...(meta.tier !== undefined ? { tier: meta.tier } : {}),
+    ...(meta.status !== undefined ? { status: meta.status } : {}),
+    ...(meta.source !== undefined ? { source: meta.source } : {}),
+    ...(meta.confirmedAt !== undefined ? { confirmedAt: meta.confirmedAt } : {}),
+    ...(meta.supersedes !== undefined ? { supersedes: meta.supersedes } : {}),
+  };
+  const next: CachedTopicEntry = { sig, version: v, entry, meta, body };
+  if (v === mutationVersion && sig.size <= TOPIC_CACHE_MAX_BYTES) {
+    setBoundedCache(topicFileCache, key, next, TOPIC_CACHE_MAX_ENTRIES);
+  } else {
+    topicFileCache.delete(key);
+  }
+  return next;
+}
+
 export async function saveExternalRefDecision(ref: string, approved: boolean): Promise<void> {
   return await serializeOn("external-refs", async () => {
     const state = await loadExternalRefState();
     await writeFileAtomic(externalRefsPath(), JSON.stringify(withExternalRefDecision(state, ref, approved), null, 2));
+    bumpMutationVersion();
   });
 }
 
@@ -356,6 +494,7 @@ export async function appendRootFile(workspace: string, kind: keyof typeof ROOT_
         if (buf[0] !== 0x0a) prefix = "\n";
       }
       await fh.writeFile(prefix + content, "utf8");
+      bumpMutationVersion();
     } finally {
       await fh.close();
     }
@@ -472,6 +611,7 @@ export async function overrideRootFile(
       " -->\n";
     await ensureDir(dirname(path));
     await writeFileAtomic(path, metaHeader + content.trimEnd() + "\n");
+    bumpMutationVersion();
     return { superseded: supersededHash };
   });
 }
@@ -519,6 +659,7 @@ export async function appendDecisionOverride(
         if (buf[0] !== 0x0a) prefix = "\n";
       }
       await fh.writeFile(prefix + entry, "utf8");
+      bumpMutationVersion();
     } finally {
       await fh.close();
     }
@@ -566,7 +707,9 @@ export async function writeTopic(
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO, ...mergeExtraMeta(undefined, extraMeta) }, body);
     await writeFileAtomic(join(dir, topic + ".md"), doc);
+    bumpMutationVersion();
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    bumpMutationVersion();
     return { bytes: Buffer.byteLength(doc, "utf8") };
   });
 }
@@ -602,7 +745,9 @@ export async function appendTopic(
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO, ...mergeExtraMeta(prevDoc?.meta, extraMeta) }, body);
     await writeFileAtomic(join(dir, topic + ".md"), doc);
+    bumpMutationVersion();
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    bumpMutationVersion();
     return { bytes: Buffer.byteLength(doc, "utf8") };
   });
 }
@@ -628,6 +773,7 @@ export async function replaceRootFileIfMatches(
     if (current === null || current !== expected) return { matched: false, current };
     await ensureDir(dirname(path));
     await writeFileAtomic(path, content);
+    bumpMutationVersion();
     return { matched: true, current };
   });
 }
@@ -655,7 +801,9 @@ export async function replaceTopicIfMatches(
     await ensureDir(dir);
     const doc = renderTopicDoc({ type, modified: nowISO, ...mergeExtraMeta(prevMeta, extraMeta) }, body);
     await writeFileAtomic(join(dir, topic + ".md"), doc);
+    bumpMutationVersion();
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    bumpMutationVersion();
     return { matched: true, current };
   });
 }
@@ -689,23 +837,25 @@ export async function overrideTopic(
     await ensureDir(dir);
     const doc = renderTopicDoc(meta, body);
     await writeFileAtomic(join(dir, topic + ".md"), doc);
+    bumpMutationVersion();
     await writeFileAtomic(join(dir, MEMORY_INDEX), projected);
+    bumpMutationVersion();
     return { bytes: Buffer.byteLength(doc, "utf8"), superseded: supersedes ?? null };
   });
 }
 
 /** 读 topic 正文（不含 frontmatter）。 */
 export async function readTopicBody(dir: string, topic: string): Promise<string | null> {
-  const raw = await readOrNull(join(dir, validateTopic(topic) + ".md"));
-  if (raw === null) return null;
-  return parseTopicDoc(raw).body;
+  const safe = validateTopic(topic);
+  const cached = await readCachedTopic(join(dir, safe + ".md"), safe);
+  return cached === null ? null : cached.body;
 }
 
 /** 读 topic 元信息（frontmatter）。 */
 export async function readTopicMeta(dir: string, topic: string): Promise<Partial<TopicMeta> | null> {
-  const raw = await readOrNull(join(dir, validateTopic(topic) + ".md"));
-  if (raw === null) return null;
-  return parseTopicDoc(raw).meta;
+  const safe = validateTopic(topic);
+  const cached = await readCachedTopic(join(dir, safe + ".md"), safe);
+  return cached === null ? null : { ...cached.meta };
 }
 
 /** 设置 topic 状态（active / paused / revoked；目录锁内原子更新，保留正文与索引）。 */
@@ -731,6 +881,7 @@ export async function setTopicStatus(dir: string, topic: string, status: MemoryS
       body,
     );
     await writeFileAtomic(path, doc);
+    bumpMutationVersion();
     return true;
   });
 }
@@ -748,36 +899,41 @@ export interface TopicEntry {
   supersedes?: string;
 }
 
-export async function listTopics(dir: string): Promise<TopicEntry[]> {
+/** 列举 topic 元信息并同步返回已解析正文（供注入器同轮复用，避免重复 stat/读盘）。 */
+export async function loadTopicsWithBodies(dir: string): Promise<{ topics: TopicEntry[]; bodies: Map<string, string> }> {
   let names: string[];
   try {
     names = await readdir(dir);
   } catch {
-    return [];
+    return { topics: [], bodies: new Map() };
   }
+  const mdNames = names.filter((name) => name.endsWith(".md") && name !== MEMORY_INDEX);
   const out: TopicEntry[] = [];
-  for (const name of names) {
-    if (!name.endsWith(".md") || name === MEMORY_INDEX) continue;
-    const raw = await readOrNull(join(dir, name));
-    if (raw === null) continue;
-    const { meta } = parseTopicDoc(raw);
-    out.push({
-      topic: name.slice(0, -3),
-      type: meta.type ?? "unknown",
-      modified: meta.modified ?? "",
-      bytes: Buffer.byteLength(raw, "utf8"),
-      ...(meta.tier !== undefined ? { tier: meta.tier } : {}),
-      ...(meta.status !== undefined ? { status: meta.status } : {}),
-      ...(meta.source !== undefined ? { source: meta.source } : {}),
-      ...(meta.confirmedAt !== undefined ? { confirmedAt: meta.confirmedAt } : {}),
-      ...(meta.supersedes !== undefined ? { supersedes: meta.supersedes } : {}),
-    });
+  const bodies = new Map<string, string>();
+  const BATCH_SIZE = 24;
+  for (let i = 0; i < mdNames.length; i += BATCH_SIZE) {
+    const batch = mdNames.slice(i, i + BATCH_SIZE);
+    const items = await Promise.all(
+      batch.map(async (name): Promise<CachedTopicEntry | null> => {
+        return await readCachedTopic(join(dir, name), name.slice(0, -3));
+      }),
+    );
+    for (const item of items) {
+      if (item === null) continue;
+      out.push({ ...item.entry });
+      bodies.set(item.entry.topic, item.body);
+    }
   }
-  return out.sort((a, b) => a.topic.localeCompare(b.topic));
+  out.sort((a, b) => a.topic.localeCompare(b.topic));
+  return { topics: out, bodies };
+}
+
+export async function listTopics(dir: string): Promise<TopicEntry[]> {
+  return (await loadTopicsWithBodies(dir)).topics;
 }
 
 export async function readTextOrNull(path: string): Promise<string | null> {
-  return readOrNull(path);
+  return readCachedText(path);
 }
 
 /** 删除 topic（用户经记忆面板的专属删除权；模型无删除操作）。返回是否确有文件被删。 */
@@ -790,12 +946,14 @@ export async function deleteTopic(dir: string, topic: string): Promise<boolean> 
   return await serializeOn(dir, async () => {
     try {
       await unlink(path);
+      bumpMutationVersion();
     } catch {
       return false;
     }
     const cur = await readIndex(dir);
     const kept = cur.split("\n").filter((l) => l.trim().length > 0 && !l.startsWith("- " + topic + " ·"));
     await writeFileAtomic(join(dir, MEMORY_INDEX), kept.length > 0 ? kept.join("\n") + "\n" : "");
+    bumpMutationVersion();
     return true;
   });
 }
@@ -817,10 +975,25 @@ export async function readStats(
   dir: string,
   onCorrupt: (reason: string) => void = (reason) => console.warn("[memory] " + reason),
 ): Promise<Record<string, MemoryStat>> {
+  const filePath = join(dir, MEMORY_STATS_FILE);
+  const key = resolve(filePath);
+  const v = mutationVersion;
+  const sig = await statRegularFile(key);
+  if (sig === null) {
+    statsFileCache.delete(key);
+    return {}; // 首启无账：正常静默
+  }
+  const cached = statsFileCache.get(key);
+  if (cached !== undefined && cached.version === v && sigMatches(cached.sig, sig)) {
+    statsFileCache.delete(key);
+    statsFileCache.set(key, cached);
+    return cloneStatsMap(cached.stats);
+  }
   let raw: string | null;
   try {
-    raw = await readFile(join(dir, MEMORY_STATS_FILE), "utf8");
+    raw = await readFile(key, "utf8");
   } catch {
+    statsFileCache.delete(key);
     return {}; // 首启无账：正常静默
   }
   try {
@@ -834,9 +1007,15 @@ export async function readStats(
         out[topic] = { topic, hits: s.hits, lastRetrieved: s.lastRetrieved, strength: s.strength, ...(s.dormant === true ? { dormant: true } : {}) };
       }
     }
+    if (v === mutationVersion && sig.size <= TEXT_CACHE_MAX_BYTES) {
+      setBoundedCache(statsFileCache, key, { sig, version: v, stats: cloneStatsMap(out) }, STATS_CACHE_MAX_ENTRIES);
+    } else {
+      statsFileCache.delete(key);
+    }
     return out;
   } catch (err) {
-    onCorrupt("强度账本损坏，已按空账继续（命中计数丢失，强度回到缺省；记忆正文不受影响）：" + join(dir, MEMORY_STATS_FILE) + "：" + (err instanceof Error ? err.message : String(err)));
+    statsFileCache.delete(key);
+    onCorrupt("强度账本损坏，已按空账继续（命中计数丢失，强度回到缺省；记忆正文不受影响）：" + filePath + "：" + (err instanceof Error ? err.message : String(err)));
     return {};
   }
 }
@@ -846,6 +1025,7 @@ export async function writeStats(dir: string, entries: Record<string, MemoryStat
   return await serializeOn(dir, async () => {
     const file: MemoryStatsFile = { version: 1, entries };
     await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2));
+    bumpMutationVersion();
   });
 }
 
@@ -863,6 +1043,7 @@ export async function updateStats<T>(
     if (next !== null) {
       const file: MemoryStatsFile = { version: 1, entries: next };
       await writeFileAtomic(join(dir, MEMORY_STATS_FILE), JSON.stringify(file, null, 2));
+      bumpMutationVersion();
     }
     return value;
   });

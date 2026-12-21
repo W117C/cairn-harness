@@ -6,6 +6,9 @@
 // 真机复现（2026-10-16 隔离实例）：active 行 rgba(29,29,31,.1) 与 hover 行 rgba(29,29,31,.05) 同时在场。
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { readAppSurface } from "./helpers/app-surface";
+
+const appSurface = readAppSurface();
 
 const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
 const filterCss = readFileSync(new URL("../src/renderer/components/sidebar-filter.css", import.meta.url), "utf8");
@@ -75,9 +78,8 @@ describe("#71 侧栏选中态（唯一 + 强调条 + hover 瞬时清除）", () 
     expect(drop).toContain("props.onOpenSettings()");
     expect(drop).toContain("pop-account");
     // 侧栏不再有页脚入口，也没有第二个设置钮
-    const sidebar = readFileSync(new URL("../src/renderer/components/Sidebar.tsx", import.meta.url), "utf8");
-    expect(sidebar).not.toContain("side-foot");
-    expect(sidebar).not.toContain('className="foot-settings"');
+    expect(appSurface).not.toContain("side-foot");
+    expect(appSurface).not.toContain('className="foot-settings"');
     const styles = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
     expect(styles).not.toMatch(/\.foot-settings\s*\{/);
   });

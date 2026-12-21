@@ -14,8 +14,8 @@
 // M3 T2（每会话取消）：run 建 per-session AbortController 经 RunOverrides.signal 注入（零 core 改动），
 // cancel(sessionId) 只 abort 该会话的 controller；run 响应带 aborted 真值（desktop 扩展字段）。
 import { createSteeringChannel, type SteeringChannel } from "../../../../src/agent/steering-channel";
-import { realpathSync } from "node:fs";
-import { readFile, rm, stat } from "node:fs/promises";
+import { createReadStream, realpathSync } from "node:fs";
+import { rm, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { readSessionView } from "../../../../src/events";
 import type { AgentEvent } from "../../../../src/events";
@@ -402,8 +402,8 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
   // ⚠️ 找不到就返回 null（**不回落 activeWorkspace**）：回落 = 往别人的日志里写 = 造幽灵会话。
   setSessionRootResolver(async (sessionId) => {
     const known = owner.get(sessionId);
-    const hits: string[] = [];
-    for (const ws of workspaces) if (await sessionExists(wsRoot(ws), sessionId)) hits.push(ws);
+    const exists = await Promise.all(workspaces.map((ws) => sessionExists(wsRoot(ws), sessionId)));
+    const hits = workspaces.filter((_, i) => exists[i]);
     // 同名 id 在多个登记根里同时存在 ⇒ 不猜；显式 workspace 的调用方走 sessionsRoot 参数绕过这里。
     if (hits.length > 1) {
       throw new Error(`会话 id 在多个工作区同时存在（${hits.join("、")}），必须显式指定 workspace：${sessionId}`);
@@ -483,9 +483,53 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
   /** 非空行数（口径与 sessions.ts countSessionLines 一致；只比增量，不需要逐字一致）。 */
   const countLines = async (p: string): Promise<number | null> => {
     try {
-      const raw = await readFile(p, "utf8");
+      const isAsciiWs = (b: number): boolean =>
+        b === 0x20 || b === 0x09 || b === 0x0d || b === 0x0b || b === 0x0c;
       let n = 0;
-      for (const line of raw.split("\n")) if (line.trim() !== "") n++;
+      let lineState: false | true | "non-ascii" = false;
+      let lineParts: Buffer[] = [];
+      const finishLine = (): void => {
+        if (lineState === true) {
+          n++;
+        } else if (lineState === "non-ascii" && Buffer.concat(lineParts).toString("utf8").trim() !== "") {
+          n++;
+        }
+        lineState = false;
+        if (lineParts.length > 0) lineParts = [];
+      };
+      const scanSegment = (buf: Buffer, start: number, end: number): void => {
+        if (lineState === true || start >= end) return;
+        let hasNonAscii = false;
+        for (let i = start; i < end; i++) {
+          const b = buf[i]!;
+          if (b >= 0x80) {
+            hasNonAscii = true;
+          } else if (!isAsciiWs(b)) {
+            lineState = true;
+            if (lineParts.length > 0) lineParts = [];
+            return;
+          }
+        }
+        if (hasNonAscii) {
+          lineState = "non-ascii";
+          lineParts.push(Buffer.from(buf.subarray(start, end)));
+        }
+      };
+      for await (const chunk of createReadStream(p)) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        let start = 0;
+        while (start < buf.length) {
+          const nl = buf.indexOf(0x0a, start);
+          if (nl === -1) {
+            scanSegment(buf, start, buf.length);
+            break;
+          }
+          scanSegment(buf, start, nl);
+          finishLine();
+          start = nl + 1;
+        }
+      }
+      finishLine();
       return n;
     } catch {
       return null;
@@ -546,8 +590,8 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
     }
     const known = owner.get(sessionId);
     // 同名 id 在多个登记根里同时存在时**不猜**（旧实现扫到第一个就用 ⇒ 读/写别的项目的日志）。
-    const hits: string[] = [];
-    for (const ws of workspaces) if (await sessionExists(wsRoot(ws), sessionId)) hits.push(ws);
+    const exists = await Promise.all(workspaces.map((ws) => sessionExists(wsRoot(ws), sessionId)));
+    const hits = workspaces.filter((_, i) => exists[i]);
     if (hits.length > 1) {
       throw new Error(`会话 id 在多个工作区同时存在（${hits.join("、")}），必须显式指定 workspace：${sessionId}`);
     }

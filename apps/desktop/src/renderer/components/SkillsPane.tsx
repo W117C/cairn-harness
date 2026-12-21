@@ -30,9 +30,14 @@ export function SkillsPane(props: {
   const setFilter = props.onFilter ?? setLocalFilter;
   const q = query.trim().toLowerCase();
   const rows = plugins.looseSkills
-    .filter((s) => (filter === "all" ? true : filter === "trusted" ? s.trust === "trusted" : s.trust !== "trusted"))
+    .filter((s) => filter === "all"
+      || (filter === "trusted" && s.trust === "trusted")
+      || (filter === "untrusted" && s.trust !== "trusted"))
     .filter((s) => (s.invoke + s.description).toLowerCase().includes(q));
-  const selected = sel === null ? null : plugins.looseSkills.find((x) => x.invoke === sel) ?? null;
+  const selected = sel === null ? null : rows.find((x) => x.invoke === sel) ?? null;
+  useEffect(() => {
+    if (sel !== null && selected === null) setSel(null);
+  }, [sel, selected]);
   const selectedName = selected?.name ?? null;
   const scope = selected === null ? undefined : plugins.toolScopes.find((x) => x.invoke === selected.invoke);
   // v56：毕业技能（缺省未启用，需用户显式启用；支持一步回滚）。
@@ -59,10 +64,13 @@ export function SkillsPane(props: {
       props.onError(`毕业技能操作失败：${err instanceof Error ? err.message : String(err)}`);
     });
   };
-  const graduatedBlock = graduated.length === 0 ? null : (
-    <section className="ap-sec" aria-label="毕业技能">
+  const matches = filter === "all" || filter === "graduated"
+    ? graduated.filter((g) => (g.name + " " + g.description).toLowerCase().includes(q))
+    : [];
+  const graduatedBlock = matches.length === 0 ? null : (
+    <section className="ap-sec graduated-skills" aria-label="毕业技能">
       <h3>毕业技能（默认停用）</h3>
-      {graduated.map((g) => (
+      {matches.map((g) => (
         <div className="ap-li" key={g.id} data-enabled={g.enabled}>
           <span className="kind">{g.enabled ? "已启用" : "未启用"}</span>
           <span className="p">
@@ -71,7 +79,7 @@ export function SkillsPane(props: {
           </span>
           <button
             type="button"
-            className="ap-more"
+            className="mini-btn"
             onClick={() => {
               actGraduated(() => window.agent.setGraduatedSkillEnabled(g.id, !g.enabled));
             }}
@@ -81,7 +89,7 @@ export function SkillsPane(props: {
           {(g.enabled || g.previousVersion !== null) && (
             <button
               type="button"
-              className="ap-more"
+              className="mini-btn"
               onClick={() => { actGraduated(() => window.agent.rollbackGraduatedSkill(g.id)); }}
             >
               回滚
@@ -108,27 +116,6 @@ export function SkillsPane(props: {
     });
     return () => { alive = false; };
   }, [selectedName]);
-  // 批 6（总纲阶段 3-3）：数据为 0 时只显示 EmptyState，不摆统计卡与筛选。
-  if (plugins.looseSkills.length === 0) {
-    return (
-      <PageFrame
-        title="技能中心"
-        search={{ label: "搜索技能", value: query, onChange: setQuery }}
-        onRefresh={props.refresh}
-        filters={SKILL_FILTER_ITEMS}
-        activeFilter={filter}
-        onFilter={setFilter}
-        inlineFilter
-      >
-        <EmptyState
-          icon={<BookOpen size={22} />}
-          title="还没有技能"
-          desc="在输入框输入技能名即可调用。"
-        />
-        {graduatedBlock}
-      </PageFrame>
-    );
-  }
   // 双列卡片默认铺 6 张（3 行 × 2 列），其余收进「查看…另有 N 项」——参照 Codex 自定义页。
   const shown = showAll ? rows : rows.slice(0, 6);
   const hidden = rows.length - shown.length;
@@ -137,14 +124,22 @@ export function SkillsPane(props: {
       title="技能中心"
       search={{ label: "搜索技能", value: query, onChange: setQuery }}
       onRefresh={props.refresh}
-      filters={SKILL_FILTER_ITEMS}
+      filters={graduated.length > 0 ? [...SKILL_FILTER_ITEMS, { id: "graduated", label: "毕业技能" }] : SKILL_FILTER_ITEMS}
       activeFilter={filter}
       onFilter={setFilter}
       inlineFilter
     >
-      <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
+      {plugins.looseSkills.length === 0 && graduated.length === 0 ? (
+        <EmptyState
+          icon={<BookOpen size={22} />}
+          title="还没有技能"
+          desc="在输入框输入技能名即可调用。"
+        />
+      ) : rows.length === 0 && graduatedBlock === null && (
+        <div className="ap-empty" role="status">没有匹配的技能</div>
+      )}
+      {rows.length > 0 && <div className={"ap-split" + (selected !== null ? " has-drawer" : "")}>
         <div className="ap-gridcol">
-          {rows.length === 0 && <div className="ap-empty">没有匹配的技能</div>}
           <div className="ap-grid">
             {shown.map((s) => (
               <PaneCard
@@ -205,9 +200,9 @@ export function SkillsPane(props: {
             </section>
           </Drawer>
         )}
-      </div>
+      </div>}
       {graduatedBlock}
-      <div className="ap-note">在输入框输入技能名即可调用。</div>
+      {rows.length > 0 && <div className="ap-note">在输入框输入技能名即可调用。</div>}
     </PageFrame>
   );
 }

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type {
   AgentSpec,
   ExecutionBackend,
@@ -15,6 +14,7 @@ import {
   parseRemoteError,
   remoteContractDigest,
   remoteIdempotencyKey,
+  sha256Json as hash,
   type RemoteExecutionEnvelope,
   type RemoteExecutionResponse,
   type RemoteHeartbeat,
@@ -33,10 +33,6 @@ export interface RemoteExecutionBackendOptions {
   fenceFor?: (request: ExecutionRequest) => string;
   agentIdFor?: (request: ExecutionRequest) => string;
   deadlineAtFor?: (request: ExecutionRequest) => number;
-}
-
-function hash(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
 function specFor(request: ExecutionRequest): AgentSpec {

@@ -60,7 +60,7 @@ export interface DistillOptions {
   workspace: string;
   /** 沉淀轮 provider（与会话同源；脚本耗尽后产出为空 = 判无）。
    *  脚本化 provider 走这条；真 session provider 走下面的 `providerFor`（二选一，后者优先）。 */
-  provider: Provider;
+  provider?: Provider;
   /** 真 provider 的**惰性构造口**：拿到已算好的指令（末尾临时 user 消息）再建 provider。
    *
    *  为什么需要它（2026-09-30 实测的缺口）：真 session provider 以事件日志为唯一事实源，
@@ -328,6 +328,9 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
    * 指令经 `ephemeralUserTurn` 进请求**末尾**（前缀缓存靠前面逐字不动才命中，
    * 且它不进日志——落日志会让下一轮 context 投影把它当用户发言重放）。 */
   const provider = opts.providerFor !== undefined ? opts.providerFor(instruction) : opts.provider;
+  if (provider === undefined) {
+    return { kind: "failed", why: "缺少沉淀轮 provider（既未提供 providerFor，也未提供 provider）" };
+  }
   /* 保留给脚本化 provider 的旧路径：那份 messages 数组对真 provider 无效，但
    * 对直接 yield 预设输出的脚本 provider 仍是它读的东西（tests/distill.test.ts 走这条）。 */
   const messages: ProviderMessage[] = [...projectContext(events), { role: "user", content: instruction }];

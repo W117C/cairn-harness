@@ -3,10 +3,10 @@
 // ① 覆盖真的留得回原文；② 新建不占快照；③ 被拒的编辑不留脏快照；
 // ④ 快照自身炸了不得把成功的写入改成失败；⑤ 字段确实穿过 loop 落进事件流（防「两头断」）。
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { createEventLog, replay } from "../src/events";
 import { runLoop } from "../src/agent/loop";
 import type { ModelOutput } from "../src/providers";
@@ -14,9 +14,15 @@ import { edit_file } from "../src/tools/edit_file";
 import { write_file } from "../src/tools/write_file";
 import { snapshotIdOf } from "../src/tools/snapshot";
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 /** macOS 的 /tmp 实为 /private/tmp：沙箱规则与路径比较都要 realpath 后的串（AGENTS.md 环境注意）。 */
 async function freshWorkspace(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "dsh-d7-"));
+  tempDirs.push(dir);
   return await realpath(dir);
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, LoaderCircle } from "lucide-react";
 import type { PluginFeatureToggles } from "../../../../../../src/main/plugin-install-registry";
 import {
@@ -81,18 +81,31 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
     && state.activeJob.state !== "failed"
     && state.activeJob.state !== "cancelled";
   const mutationBlocked = props.mutationBlocked === true || busy;
-  const visibleRows = filterPluginRows(state.rows, state.query, effectiveCategory)
-    .filter((row) => !favoriteOnly || row.favorite);
-  const discoverRows = visibleRows.filter((row) => row.catalogEntry !== null);
+  const visibleRows = useMemo(
+    () => filterPluginRows(state.rows, state.query, effectiveCategory)
+      .filter((row) => !favoriteOnly || row.favorite),
+    [state.rows, state.query, effectiveCategory, favoriteOnly],
+  );
+  const discoverRows = useMemo(
+    () => visibleRows.filter((row) => row.catalogEntry !== null),
+    [visibleRows],
+  );
+  const installedRows = useMemo(
+    () => state.rows.filter((row) => row.installed !== null),
+    [state.rows],
+  );
   const curatedSelectedEntry = state.selectedId !== null && state.catalog.curated !== undefined
     ? state.catalog.curated.entries.find((entry) => entry.id === state.selectedId) ?? null
     : null;
   const curatedFallbackSelection = curatedSelectedEntry === null
     ? null
     : curatedFallbackRow(curatedSelectedEntry, state.installed, state.runtime, state.favorites);
-  const selected = state.selectedId === null
-    ? null
-    : state.rows.find((row) => row.id === state.selectedId) ?? curatedFallbackSelection;
+  const selected = useMemo(
+    () => (state.selectedId === null
+      ? null
+      : state.rows.find((row) => row.id === state.selectedId) ?? curatedFallbackSelection),
+    [state.rows, state.selectedId, curatedFallbackSelection],
+  );
 
   const setPluginFeatureToggles = async (row: PluginRowView, toggles: PluginFeatureToggles): Promise<void> => {
     const installed = row.installed;
@@ -252,7 +265,7 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
             <PluginUpdates
               state={state}
               updates={state.updates}
-              installedRows={state.rows.filter((row) => row.installed !== null)}
+              installedRows={installedRows}
               busy={busy}
               mutationBlocked={props.mutationBlocked === true}
             />

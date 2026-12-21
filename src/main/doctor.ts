@@ -8,7 +8,7 @@ import { constants } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { pluginDataRootOf, trustFilePathOf } from "../agent/plugins";
+import { pluginDataRootOf, trustFilePathOf } from "../agent/plugins/paths";
 import { parseTrustFile } from "../agent/plugins/trust";
 import { ENV_KEYED_PROVIDERS, PROVIDER_ENV_KEYS } from "../providers/env-keys";
 import { effectiveModelTable, specsByTier } from "../providers/registry";

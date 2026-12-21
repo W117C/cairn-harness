@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEventLog, mergeAssistantDeltas, replay, replayIncremental, type AgentEvent, type AssistantDeltaEvent } from "../src/events";
+import { replayCachePathsForTest } from "../src/events/log";
 import { stripTs, withoutTs } from "./helpers/stream-equals";
 
 let dir: string;
@@ -143,6 +144,28 @@ describe("replayIncremental 并发与缓存边界（S1-2 回归）", () => {
     expect(a).not.toBe(b); // 共享缓存本体不得外泄
     a.push(um("poison")); // 消费方就地改数组也不该污染缓存
     expect(await replayIncremental(logPath)).toHaveLength(8);
+  });
+
+  it("字节预算：超预算淘汰最久未用条目，当前活跃会话即使单独超预算也保留", async () => {
+    dir = await mkdtemp(join(tmpdir(), "cairn-inc-budget-"));
+    const pad = "x".repeat(1000);
+    const body = Array.from({ length: 12000 }, (_, i) =>
+      JSON.stringify({ type: "assistant_delta", text: pad, id: i })).join("\n") + "\n"; // 约 12MB
+    const a = join(dir, "a.jsonl"), b = join(dir, "b.jsonl"), c = join(dir, "c.jsonl"), huge = join(dir, "huge.jsonl");
+    for (const p of [a, b, c]) await writeFile(p, body, "utf8");
+    const mine = (): string[] => replayCachePathsForTest().filter((p) => p.startsWith(dir));
+    await replayIncremental(a); // 12MB
+    await replayIncremental(b); // 24MB
+    await replayIncremental(a); // 访问刷新 a，淘汰序变成 b, a
+    await replayIncremental(c); // 36MB 超 32MB 预算 → 淘汰最久未用的 b，a（活跃）保留
+    expect(mine()).toEqual([a, c]);
+    expect(await replayIncremental(a)).toHaveLength(12000); // 命中缓存仍正确
+    expect(await replayIncremental(b)).toHaveLength(12000); // 已淘汰 → 全量重读，结果不变
+    await writeFile(huge, body + body + body, "utf8"); // 约 36MB，单条即超预算
+    expect(await replayIncremental(huge)).toHaveLength(36000);
+    expect(mine()).toEqual([huge]);
+    await writeFile(huge, '{"type":"user_message","content":"x"}\n', "utf8"); // 释放测试大缓存
+    expect(await replayIncremental(huge)).toHaveLength(1);
   });
 });
 

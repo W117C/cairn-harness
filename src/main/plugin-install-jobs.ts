@@ -6,7 +6,8 @@ import {
   rm,
   stat,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { errorText } from "../error-text";
 import type { MarketplaceCapabilities, MarketplaceEntry } from "../agent/plugins/marketplace";
 import { inspectPluginDirectory } from "../agent/plugins/discover";
 import { classifyForeignPlugin } from "../agent/plugins/foreign";
@@ -25,6 +26,15 @@ export {
   buildPluginInstallPreview,
   type PluginInstallPreview,
 } from "./plugin-install-operations";
+import {
+  normalizedWorkspace,
+  pluginInstallPaths,
+  type PluginInstallPaths,
+} from "./plugin-install-paths";
+export {
+  pluginInstallPaths,
+  type PluginInstallPaths,
+} from "./plugin-install-paths";
 import { stageLocalPlugin } from "./plugin-local-stage";
 import {
   downloadPluginPackage,
@@ -117,11 +127,6 @@ export interface PluginSourceResolver {
   ): Promise<ResolvedPluginStage>;
 }
 
-export interface PluginInstallPaths {
-  readonly activeRoot: string;
-  readonly disabledRoot: string;
-}
-
 interface InternalJob {
   readonly id: string;
   readonly request: PluginImportRequest;
@@ -154,37 +159,6 @@ function deferred(): {
     resolvePromise = resolveValue;
   });
   return { promise, resolve: resolvePromise };
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function normalizedWorkspace(scope: PluginInstallScope, workspace: string | null): string | null {
-  if (scope === "user") return null;
-  if (workspace === null || workspace.trim() === "" || !isAbsolute(workspace)) {
-    throw new Error("project plugin installation requires an absolute workspace");
-  }
-  return resolve(workspace);
-}
-
-export function pluginInstallPaths(input: {
-  pluginDataRoot: string;
-  userPluginsDir?: string;
-  scope: PluginInstallScope;
-  workspace: string | null;
-}): PluginInstallPaths {
-  if (input.scope === "user") {
-    return {
-      activeRoot: input.userPluginsDir ?? join(input.pluginDataRoot, "plugins"),
-      disabledRoot: join(input.pluginDataRoot, "marketplace", "disabled", "user"),
-    };
-  }
-  const workspace = normalizedWorkspace("project", input.workspace);
-  return {
-    activeRoot: join(workspace as string, ".agent", "plugins"),
-    disabledRoot: join(workspace as string, ".agent", "plugin-disabled"),
-  };
 }
 
 function cloneReview(review: PluginInstallReview): PluginInstallReview {
@@ -317,7 +291,7 @@ export class PluginInstallJobManager {
   private async fail(job: InternalJob, err: unknown): Promise<void> {
     if (TERMINAL_STATES.has(job.state)) return;
     job.state = job.cancelRequested ? "cancelled" : "failed";
-    if (job.state === "failed") job.error = errorMessage(err);
+    if (job.state === "failed") job.error = errorText(err);
     await this.cleanupStage(job);
     this.publish(job);
     job.resolveSettled(snapshot(job));
@@ -743,7 +717,7 @@ export class PluginInstallJobManager {
       }
       await this.cleanupStage(job);
       job.state = "failed";
-      job.error = errorMessage(err);
+      job.error = errorText(err);
       this.publish(job);
       const result = snapshot(job);
       job.resolveCompleted(result);

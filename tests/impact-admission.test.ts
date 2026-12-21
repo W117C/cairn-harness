@@ -4,21 +4,24 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { affectedFilesOf, globMatchesPath } from "../src/agent/impact/index";
 import { globIntersects, semanticConflictsVia } from "../src/agent/orchestrator";
 
 const MINI = fileURLToPath(new URL("../fixtures/impact/mini-repo", import.meta.url));
+let rootDir = "";
 let ws = "";
 let cache = "";
 
 beforeAll(async () => {
-  const root = await mkdtemp(join(tmpdir(), "impact-adm-"));
-  ws = join(root, "repo");
-  cache = join(root, "cache");
+  rootDir = await mkdtemp(join(tmpdir(), "impact-adm-"));
+  ws = join(rootDir, "repo");
+  cache = join(rootDir, "cache");
   await cp(MINI, ws, { recursive: true });
 });
-afterEach(async () => { /* 每个 it 独立目录由 beforeAll 共享；结束统一清理 */ });
+afterAll(async () => {
+  if (rootDir !== "") await rm(rootDir, { recursive: true, force: true });
+});
 
 describe("globMatchesPath（波及闭包的入面）", () => {
   it("** 跨目录、* 段内、? 单字符，正则元字符按字面处理", () => {

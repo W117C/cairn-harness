@@ -9,6 +9,7 @@
 //       pnpm gates --no-scan   （跳过恒真式体检）
 //       pnpm gates --direct    （绕开 pnpm 的 deps 检查：主树被别的会话占着时，去隔离 worktree 跑整表）
 import { readFile, readdir } from "node:fs/promises";
+import { totalmem } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { countUnverified, gateUnverified, scanAssertionHealth, scanDisjunctions, silentGreenGate, unverifiedBreakdown, type ScanHit } from "./assertion-health";
@@ -73,8 +74,38 @@ async function scanAll(): Promise<ScanHit[]> {
   return hits;
 }
 
+/** 会写工作区/共享夹具或高内存占用的门：严格串行；其余纯读静态/临时目录门进入有界并发池。 */
+const SERIAL_GATES = new Set([
+  "test",
+  "desktop-test",
+  "e2e",
+  "gate-check",
+  "autonomy-check",
+  "compaction-check",
+  "routing-check",
+  "supervisor-check",
+  "head-cert-check",
+  "mutate-verify",
+  "mutate-needles-check",
+  "bench-judge-spec-check",
+]);
+
+const LOW_RAM_BYTES = 8.5 * 1024 ** 3;
+
+function gateConcurrency(): number {
+  const raw = process.env.GATE_CONCURRENCY;
+  if (raw !== undefined) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isInteger(parsed) && parsed >= 1) return parsed;
+  }
+  return totalmem() <= LOW_RAM_BYTES ? 2 : 3;
+}
+
 /** 本文件只组命令；跑与超时终止在 ./lib/gate-runner（那边可单测，判卷共用一份阶梯）。 */
-function runGate(name: string, opts: { direct: boolean; scripts: Record<string, string> }): Promise<GateResult> {
+function runGate(
+  name: string,
+  opts: { direct: boolean; scripts: Record<string, string>; extraEnv?: Record<string, string> },
+): Promise<GateResult> {
   // 执行器选择在 gate-manifest.gateCommand（可单测）：缺省 `pnpm run <门名>`，
   // 直跑模式 `/bin/sh -c <package.json 脚本正文>` + PATH 前置 node_modules/.bin。
   // 为什么要直跑：pnpm 11 跑任何脚本前都做 deps 状态检查，而它拒绝「node_modules 解析目标不在项目根内」
@@ -86,7 +117,7 @@ function runGate(name: string, opts: { direct: boolean; scripts: Record<string, 
     // 脚本查不到必须判红：当成"没有要跑的东西"静默跳过 = 一道从不运行的门（provider:check 的历史形状）
     return Promise.resolve({ name, code: 1, ms: 0, output: "[gates] 直跑模式：package.json scripts 里没有 " + JSON.stringify(name) + "（不静默跳门）" });
   }
-  let env: NodeJS.ProcessEnv = { ...process.env, TERM: "dumb", NO_COLOR: "1" };
+  let env: NodeJS.ProcessEnv = { ...process.env, ...opts.extraEnv, TERM: "dumb", NO_COLOR: "1" };
   if (plan.pathPrepend !== undefined) {
     env = { ...env, PATH: plan.pathPrepend + ":" + (process.env.PATH ?? "") };
   }
@@ -137,16 +168,40 @@ async function main(): Promise<void> {
   const gateRuns: GateRun[] = [];
   let unverified = 0;
   const silent: string[] = [];
+  const scripts = pkg.scripts ?? {};
+  const resultMap = new Map<string, GateResult>();
+  const parallelGates = gates.filter((g) => !SERIAL_GATES.has(g));
+  const serialGates = gates.filter((g) => SERIAL_GATES.has(g));
+  const conc = Math.min(gateConcurrency(), Math.max(1, parallelGates.length));
+  if (parallelGates.length > 0) {
+    console.log("  调度：并发池 " + String(parallelGates.length) + " 道（concurrency=" + String(conc) + "），串行 " + String(serialGates.length) + " 道");
+    let nextIdx = 0;
+    const worker = async (): Promise<void> => {
+      while (nextIdx < parallelGates.length) {
+        const g = parallelGates[nextIdx++]!;
+        resultMap.set(g, await runGate(g, { direct, scripts }));
+      }
+    };
+    await Promise.all(Array.from({ length: conc }, () => worker()));
+  }
+  const boundaryPassedInRun = resultMap.get("desktop-boundary-check")?.code === 0;
+  for (const g of serialGates) {
+    // 仅当本轮 desktop-boundary-check 已跑且退出码为 0 时，跳过 desktop-test 尾部重复那一次；
+    // 独立执行 `pnpm --filter cairn-desktop test` 或 `--only=desktop-test` 仍照常跑边界检查。
+    const extraEnv = g === "desktop-test" && boundaryPassedInRun
+      ? { CAIRN_GATES_SKIP_BOUNDARY: "1" }
+      : undefined;
+    resultMap.set(g, await runGate(g, { direct, scripts, extraEnv }));
+  }
   for (const g of gates) {
-    process.stdout.write("  ▶ " + g + " …");
-    const r = await runGate(g, { direct, scripts: pkg.scripts ?? {} });
+    const r = resultMap.get(g)!;
     results.push(r);
     // H-2：未证数上浮到门禁汇总。含「绿而零输出」一格（gateUnverified 里合并，汇总与账本同口径）。
     const uv = gateUnverified(r.code, r.output);
     unverified += uv;
     if (silentGreenGate(r.code, r.output)) silent.push(g);
     gateRuns.push({ gate: g, exit: r.code, ms: r.ms, unverified: uv });
-    process.stdout.write("\r  " + (r.code === 0 ? "✅" : "❌") + " " + g.padEnd(18) + " exit=" + String(r.code) + "  " + String(r.ms) + "ms\n");
+    console.log("  " + (r.code === 0 ? "✅" : "❌") + " " + g.padEnd(18) + " exit=" + String(r.code) + "  " + String(r.ms) + "ms");
     if (r.code !== 0) {
       const fl = writeFailureLog(ROOT, g, r.output);
       const tail = r.output.trim().split("\n").slice(-FAILURE_TAIL_LINES).join("\n");

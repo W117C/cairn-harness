@@ -224,15 +224,18 @@ describe("findDanglingImports ＋ 豁免表", () => {
 });
 
 describe("真表自证：这把尺不许是空载的，也不许对事故那笔失明", () => {
+  let cachedHead: ReturnType<typeof collectHeadEdges> | undefined;
+  const headEdges = (): ReturnType<typeof collectHeadEdges> => (cachedHead ??= collectHeadEdges());
+
   it("取料面自证：HEAD 里文件数与 import 边数都在量级上（读空＝没尺，不判）", () => {
-    const got = collectHeadEdges();
+    const got = headEdges();
     expect(got).not.toBeNull();
     expect(got!.headFiles.size).toBeGreaterThan(300);
     expect(got!.edges.length).toBeGreaterThan(1500);
   });
 
   it("取料自证：`cat-file --batch` 必须把文件表里每一份都真读到（半份面判绿＝假绿）", () => {
-    const got = collectHeadEdges();
+    const got = headEdges();
     expect(got).not.toBeNull();
     expect(got!.texts.size).toBe(got!.headFiles.size);
     for (const p of ["scripts/head-import-face.ts", "src/main/agent-runner.ts"]) {
@@ -242,7 +245,7 @@ describe("真表自证：这把尺不许是空载的，也不许对事故那笔�
   });
 
   it("HEAD 现读：悬空集合必须**落在存量名单里**，且 finding 为 0（新增即红；名单里的补好了由 stale 那条逼人来删名）", () => {
-    const got = collectHeadEdges();
+    const got = headEdges();
     if (got === null) return; // 上一条已经红了
     const dang = findDanglingImports(got.edges, got.revFiles, () => true);
     for (const d of dang) expect(Object.keys(HEAD_DANGLING_WAIVERS)).toContain(d.target);
@@ -250,7 +253,7 @@ describe("真表自证：这把尺不许是空载的，也不许对事故那笔�
   });
 
   it("HEAD 现读（符号那一半）：缺失集合同样必须落在名单里，且 finding 为 0", () => {
-    const got = collectHeadEdges();
+    const got = headEdges();
     if (got === null) return;
     const missing = findMissingExports(got.edges, got.headFiles, (rel) => got.texts.get(rel) ?? null);
     for (const m of missing) expect(Object.keys(HEAD_MISSING_SYMBOL_WAIVERS)).toContain(m.target + ":" + m.symbol);
@@ -278,7 +281,7 @@ describe("真表自证：这把尺不许是空载的，也不许对事故那笔�
   });
 
   it("换 rev 也能跑（`--at` 的用面）：上一笔的取料结果与 HEAD 不是同一份常量", () => {
-    const head = collectHeadEdges();
+    const head = headEdges();
     const prev = collectHeadEdges("HEAD~1");
     expect(prev).not.toBeNull();
     expect(prev!.edges.length).toBeGreaterThan(1500);

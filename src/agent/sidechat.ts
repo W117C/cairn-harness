@@ -333,7 +333,14 @@ export async function buildSidechatContext(opts: {
   }
   const mainProjection = buildMainProjection(mainEvents, opts.rounds ?? SIDECHAT_PROJECTION_ROUNDS);
   // @ 引用与 M7 的 RECALL 问句取同一条：最近一条自身 user_message（先取再用，两处不各扫一遍）。
-  const lastUser = [...own].reverse().find((e) => e.type === "user_message");
+  let lastUser: Extract<AgentEvent, { type: "user_message" }> | undefined;
+  for (let i = own.length - 1; i >= 0; i--) {
+    const event = own[i]!;
+    if (event.type === "user_message") {
+      lastUser = event;
+      break;
+    }
+  }
   const lastUserText = lastUser && lastUser.type === "user_message" ? lastUser.content : undefined;
   // 两层记忆（固定回注，每轮重注）。出口共用 `buildMemoryInjectionSafe`（第 315 页）：
   // 从前这里是空 catch ⇒ 一次异常把整段记忆变成无痕丢失，旁路模型读到的"没有记忆"与"这个工作区没写过记忆"同形。

@@ -3,12 +3,12 @@
 // 夹具：mini-repo 四文件拷进 tmp 并 git init（冻结原件不动），sha 与指纹全部真实——
 // 不 mock buildImpact、不 mock git，载入路径坏了测试必须红。
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   buildImpact,
   type ImpactGraph,
@@ -23,21 +23,40 @@ const execFileP = promisify(execFile);
 const MINI_REPO = fileURLToPath(new URL("../fixtures/impact/mini-repo", import.meta.url));
 const MINI_FILES = ["app.js", "math.js", "metrics.ts", "utils.js"] as const;
 
-/** tmp git 仓：mini-repo 四文件副本＋真 git init/commit（sha 是真的，索引键才站得住）。 */
-async function freshGitRepo(): Promise<{ ws: string; cacheDir: string; indexDir: string; sha: string }> {
-  const ws = await mkdtemp(join(tmpdir(), "impact-persist-ws-"));
+const tempDirs: string[] = [];
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+let templateRepo = "";
+let templateSha = "";
+
+beforeAll(async () => {
+  templateRepo = await makeTempDir("impact-persist-tpl-");
   for (const rel of MINI_FILES) {
-    await writeFile(join(ws, rel), await readFile(join(MINI_REPO, rel)), "utf8");
+    await writeFile(join(templateRepo, rel), await readFile(join(MINI_REPO, rel)), "utf8");
   }
-  await execFileP("git", ["init"], { cwd: ws });
-  await execFileP("git", ["config", "user.email", "judge@example.invalid"], { cwd: ws });
-  await execFileP("git", ["config", "user.name", "judge"], { cwd: ws });
-  await execFileP("git", ["add", "."], { cwd: ws });
-  await execFileP("git", ["commit", "-m", "init", "--no-gpg-sign"], { cwd: ws });
-  const sha = (await execFileP("git", ["rev-parse", "HEAD"], { cwd: ws })).stdout.trim();
-  const cacheDir = await mkdtemp(join(tmpdir(), "impact-persist-cache-"));
-  const indexDir = await mkdtemp(join(tmpdir(), "impact-persist-index-"));
-  return { ws, cacheDir, indexDir, sha };
+  await execFileP("git", ["init"], { cwd: templateRepo });
+  await execFileP("git", ["config", "user.email", "judge@example.invalid"], { cwd: templateRepo });
+  await execFileP("git", ["config", "user.name", "judge"], { cwd: templateRepo });
+  await execFileP("git", ["add", "."], { cwd: templateRepo });
+  await execFileP("git", ["commit", "-m", "init", "--no-gpg-sign"], { cwd: templateRepo });
+  templateSha = (await execFileP("git", ["rev-parse", "HEAD"], { cwd: templateRepo })).stdout.trim();
+});
+
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
+/** tmp git 仓：从 beforeAll 模板仓整树复制（含真实 .git 与 commit sha，避免每条用例重跑 5 次 git）。 */
+async function freshGitRepo(): Promise<{ ws: string; cacheDir: string; indexDir: string; sha: string }> {
+  const ws = await makeTempDir("impact-persist-ws-");
+  await cp(templateRepo, ws, { recursive: true });
+  const cacheDir = await makeTempDir("impact-persist-cache-");
+  const indexDir = await makeTempDir("impact-persist-index-");
+  return { ws, cacheDir, indexDir, sha: templateSha };
 }
 
 function build(ws: string, cacheDir: string, indexDir: string, persistIndex: boolean): Promise<ImpactGraph> {
@@ -165,12 +184,12 @@ describe("影响面·索引持久化", () => {
   });
 
   it("⑧ 非 git 仓（sha 取不到）⇒ 索引整层不参与，建图照常", async () => {
-    const ws = await mkdtemp(join(tmpdir(), "impact-persist-nogit-"));
+    const ws = await makeTempDir("impact-persist-nogit-");
     for (const rel of MINI_FILES) {
       await writeFile(join(ws, rel), await readFile(join(MINI_REPO, rel)), "utf8");
     }
-    const cacheDir = await mkdtemp(join(tmpdir(), "impact-persist-cache-"));
-    const indexDir = await mkdtemp(join(tmpdir(), "impact-persist-index-"));
+    const cacheDir = await makeTempDir("impact-persist-cache-");
+    const indexDir = await makeTempDir("impact-persist-index-");
     const g = await build(ws, cacheDir, indexDir, true);
     expect(g.files.sort()).toEqual([...MINI_FILES].sort());
     expect((await readdir(indexDir)).length).toBe(0); // 没有稳定键就不写索引

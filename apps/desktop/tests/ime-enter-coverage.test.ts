@@ -48,6 +48,7 @@ describe("IME：文本输入消费 Enter 前必须过 isCompositionEnter", () =>
       "../src/renderer/components/Sidebar.tsx",
       "../src/renderer/components/SidebarModals.tsx",
       "../src/renderer/components/settings-sections.tsx",
+      "../src/renderer/components/settings/AboutSection.tsx",
       "../src/renderer/components/FindBar.tsx",
       "../src/renderer/components/SidechatPane.tsx",
       "../src/renderer/panes/AppToolbar.tsx",

@@ -5,13 +5,15 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { removeTempDir } from "./helpers/temp-dir";
 import { handleWorkspaceListDir, handleWorkspaceReadText } from "../../../src/main/session-handlers";
 import { memorySnapshot } from "../../../src/main/memory-handlers";
 import { projectMemoryDir } from "../../../src/agent/memory/store";
 import { readAppSurface } from "./helpers/app-surface";
 
 const dir = mkdtempSync(join(tmpdir(), "cairn-wsctx-"));
+afterAll(() => { removeTempDir(dir); });
 mkdirSync(join(dir, "src"), { recursive: true });
 writeFileSync(join(dir, "src", "a.ts"), "export const a = 1;\n", "utf8");
 

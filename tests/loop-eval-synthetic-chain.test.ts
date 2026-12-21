@@ -11,7 +11,7 @@
  *     `notGreen` 仍为空而 `broken` 点名那条 ⇒ 这正是「同一枚退出码说不出来的那句话」。
  *  第二副里那条「原价未过线收运费」故意**不**坏：它断言的是 import 进来的常量本身，
  *  改常量不会动它——读数只报真坏了的那条，不替剧本编故事。 */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -36,15 +36,24 @@ interface Run { status: number | null; out: string; readings: unknown }
  * 「印的路径 ≠ 写的路径」是另一格缺陷，本轮绕开并在页上登记，不混进这一簇。 */
 const spawnedDirs = [GREEN_OUT, BROKEN_OUT];
 
-function runLoopEval(script: string, outRel: string): Run {
+function runLoopEval(script: string, outRel: string): Promise<Run> {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1" };
   for (const k of ["CAIRN_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"]) delete env[k];
-  const r = spawnSync(process.execPath,
-    ["--import", "tsx", "scripts/loop-eval.ts", "--tasks", TASKS, "--scripted=" + script, "--out", outRel],
-    { cwd: ROOT, encoding: "utf8", env, timeout: 180_000 });
-  const out = (r.stdout ?? "") + (r.stderr ?? "");
-  const file = join(ROOT, outRel, "readings.json");
-  return { status: r.status, out, readings: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined };
+  return new Promise<Run>((resolve, reject) => {
+    const child = spawn(process.execPath,
+      ["--import", "tsx", "scripts/loop-eval.ts", "--tasks", TASKS, "--scripted=" + script, "--out", outRel],
+      { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout?.on("data", (d: Buffer) => { out += d.toString("utf8"); });
+    child.stderr?.on("data", (d: Buffer) => { out += d.toString("utf8"); });
+    const timer = setTimeout(() => { child.kill("SIGTERM"); }, 180_000);
+    child.once("error", (err) => { clearTimeout(timer); reject(err); });
+    child.once("close", (status) => {
+      clearTimeout(timer);
+      const file = join(ROOT, outRel, "readings.json");
+      resolve({ status, out, readings: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined });
+    });
+  });
 }
 
 /** 读数的脸是 `[{ r, g }]`（跑器 `rows.push({r, g})` 那个形状）；这里**不自己重算**任何一格。 */
@@ -60,9 +69,11 @@ describe("离线合成面：SWE-bench 那两半尺子第一次跑出读数", () 
   let green: Run;
   let broken: Run;
 
-  beforeAll(() => {
-    green = runLoopEval(GREEN_SCRIPT, GREEN_OUT);
-    broken = runLoopEval(BROKEN_SCRIPT, BROKEN_OUT);
+  beforeAll(async () => {
+    [green, broken] = await Promise.all([
+      runLoopEval(GREEN_SCRIPT, GREEN_OUT),
+      runLoopEval(BROKEN_SCRIPT, BROKEN_OUT),
+    ]);
   }, 400_000);
 
   afterAll(async () => {

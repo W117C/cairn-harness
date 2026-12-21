@@ -13,6 +13,7 @@
 // 2026-11-01（真机缺陷 2：回底钮在底部也亮）：stuck 的口径从「用户碰过视口」改成「视口下面还有没有内容」——
 //   onUserInput 不再无条件置 false（碰一下 ≠ 离开底部；内容不足一屏时根本滚不动），
 //   跟底观察器在不跟底的那条路上也重判（下面一多内容，浮钮就出现）。图钉（pinned）仍按位置判。
+import { rootReducesMotion } from "./state/motion-pref";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const NEAR_BOTTOM_PX = 40;
@@ -46,6 +47,7 @@ export interface StickyScroll {
  *  非浏览器/无 matchMedia（判卷 node 环境）→ 原样返回。 */
 export function scrollBehavior(wanted: ScrollBehavior): ScrollBehavior {
   if (wanted !== "smooth") return wanted;
+  if (rootReducesMotion()) return "auto";
   try {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   } catch {

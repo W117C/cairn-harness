@@ -25,6 +25,8 @@ import { DEFAULT_SETTINGS } from "../../../src/main/settings";
 import { SECTIONS } from "../src/renderer/components/settings-nav";
 
 const sectionsSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings-sections.tsx", import.meta.url)), "utf8");
+const aboutSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/AboutSection.tsx", import.meta.url)), "utf8");
+const settingsSurface = `${sectionsSrc}\n${aboutSrc}`;
 const lspSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/LspStatusRow.tsx", import.meta.url)), "utf8");
 const panelSrc = readFileSync(fileURLToPath(new URL("../src/renderer/components/SettingsPanel.tsx", import.meta.url)), "utf8");
 
@@ -149,12 +151,12 @@ describe("语言服务器状态进桌面（协议 v52 的 lspStatus）", () => {
 
 describe("更新源不再死胡同", () => {
   it("关于段给更新源输入框（此前只能改 settings.json）", () => {
-    expect(sectionsSrc).toContain("props.onSaveManifest !== undefined &&");
-    expect(sectionsSrc).toContain("aria-label={STR.update.manifestLabel}");
+    expect(settingsSurface).toContain("props.onSaveManifest !== undefined &&");
+    expect(settingsSurface).toContain("aria-label={STR.update.manifestLabel}");
   });
 
   it("未配置时明说（不是留个空框让用户猜）", () => {
-    expect(sectionsSrc).toContain("STR.update.manifestEmpty");
+    expect(settingsSurface).toContain("STR.update.manifestEmpty");
   });
 
   it("面板把 settings.updateManifestUrl 传下去并接单键直写", () => {
@@ -163,7 +165,7 @@ describe("更新源不再死胡同", () => {
   });
 
   it("只在值真变了才写（避免每次失焦都写一笔 + 骗一次「已保存」）", () => {
-    expect(sectionsSrc).toContain("if (next !== (props.updateManifestUrl ?? \"\")) props.onSaveManifest?.(next);");
+    expect(settingsSurface).toContain("if (next !== (props.updateManifestUrl ?? \"\")) props.onSaveManifest?.(next);");
   });
 });
 
@@ -184,7 +186,7 @@ describe("parseCapField（并发上限界面侧先拦）", () => {
 describe("设置输入框：回车 = 提交（blur 触发既有校验/保存）", () => {
   it("花费上限 / 单价 / 并发上限三个数字框都接了 Enter → blur", () => {
     const enterBlur = 'onKeyDown={(e) => { if (e.key === "Enter" && !isCompositionEnter(e, null)) { e.preventDefault(); e.currentTarget.blur(); } }}';
-    const count = sectionsSrc.split(enterBlur).length - 1;
+    const count = settingsSurface.split(enterBlur).length - 1;
     expect(count, "三个高级数字框 + 更新源输入框各一处").toBeGreaterThanOrEqual(4);
   });
 });

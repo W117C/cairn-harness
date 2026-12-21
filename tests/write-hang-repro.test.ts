@@ -10,7 +10,7 @@
 // 为什么本文件不复刻生产应答人装配：`src/cli.ts` 自己 `initSandbox()` 并注册 `onAsk` 去答卡，
 // 照抄它就把要量的东西造出来了（探针臂 D 已单独量过那一格）。
 // 60s 那条完整收束读数在 `outputs/write-hang-repro-2026-10-05/`（探针臂 A-full60），不在这里跑。
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,9 +72,13 @@ describe("#96 写向悬挂：卡在哪一格", () => {
     setAppHooks({ onAsk: (p) => { cards.push(p); } });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllEnvs();
     setAppHooks({ onAsk: undefined });
+    if (dir !== "") {
+      await rm(dir, { recursive: true, force: true });
+      dir = "";
+    }
   });
 
   it("① 自主档写向出卡与否，只看沙箱读数：false 出卡走 L4-risk，null/true 直接放行", () => {

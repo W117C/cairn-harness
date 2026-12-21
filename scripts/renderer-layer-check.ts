@@ -223,15 +223,45 @@ function relOf(file: string, root: string = ROOT): string {
   return relative(root, file).split("\\").join("/");
 }
 
+interface ScanCache {
+  texts: Map<string, string | null>;
+  imports: Map<string, ImportRef[]>;
+}
+
+function createScanCache(): ScanCache {
+  return { texts: new Map(), imports: new Map() };
+}
+
+function readCached(file: string, cache: ScanCache): string | null {
+  if (cache.texts.has(file)) return cache.texts.get(file)!;
+  let text: string | null = null;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    text = null;
+  }
+  cache.texts.set(file, text);
+  return text;
+}
+
+function importsCached(file: string, raw: string, cache: ScanCache): ImportRef[] {
+  const hit = cache.imports.get(file);
+  if (hit !== undefined) return hit;
+  const parsed = extractImports(raw);
+  cache.imports.set(file, parsed);
+  return parsed;
+}
+
 /** I1：components/** 与 panes/** 不许 import App.tsx。 */
-export function checkI1(files: string[], root: string = ROOT): Violation[] {
+export function checkI1(files: string[], root: string = ROOT, cache: ScanCache = createScanCache()): Violation[] {
   const out: Violation[] = [];
   const appPath = "apps/desktop/src/renderer/App.tsx";
   for (const file of files) {
     const rel = relOf(file, root);
     if (!(rel.startsWith("apps/desktop/src/renderer/components/") || rel.startsWith("apps/desktop/src/renderer/panes/"))) continue;
-    const src = readFileSync(file, "utf8");
-    for (const imp of extractImports(src)) {
+    const src = readCached(file, cache);
+    if (src === null) continue;
+    for (const imp of importsCached(file, src, cache)) {
       if (resolveSpecifier(file, imp.specifier, root) === appPath) {
         out.push({ rule: "I1", file: rel, line: imp.line, message: "components/** 与 panes/** 不许 import App.tsx（防循环依赖回流）" });
       }
@@ -241,13 +271,14 @@ export function checkI1(files: string[], root: string = ROOT): Violation[] {
 }
 
 /** I2：state/** 不许 import components/**。 */
-export function checkI2(files: string[], root: string = ROOT): Violation[] {
+export function checkI2(files: string[], root: string = ROOT, cache: ScanCache = createScanCache()): Violation[] {
   const out: Violation[] = [];
   for (const file of files) {
     const rel = relOf(file, root);
     if (!rel.startsWith("apps/desktop/src/renderer/state/")) continue;
-    const src = readFileSync(file, "utf8");
-    for (const imp of extractImports(src)) {
+    const src = readCached(file, cache);
+    if (src === null) continue;
+    for (const imp of importsCached(file, src, cache)) {
       const target = resolveSpecifier(file, imp.specifier, root);
       if (target !== null && target.startsWith("apps/desktop/src/renderer/components/")) {
         out.push({ rule: "I2", file: rel, line: imp.line, message: `state/** 不许 import components/**（不许 import ${target}）` });
@@ -258,7 +289,7 @@ export function checkI2(files: string[], root: string = ROOT): Violation[] {
 }
 
 /** I3：derived/** 必须是纯投影。 */
-export function checkI3(files: string[], root: string = ROOT): Violation[] {
+export function checkI3(files: string[], root: string = ROOT, cache: ScanCache = createScanCache()): Violation[] {
   const out: Violation[] = [];
   const pending = files.filter((file) => relOf(file, root).startsWith("apps/desktop/src/renderer/derived/"));
   const visited = new Set<string>();
@@ -274,7 +305,8 @@ export function checkI3(files: string[], root: string = ROOT): Violation[] {
     if (visited.has(file)) continue;
     visited.add(file);
     const rel = relOf(file, root);
-    const raw = readFileSync(file, "utf8");
+    const raw = readCached(file, cache);
+    if (raw === null) continue;
     const code = stripCommentsAndStrings(raw);
     const codeLines = code.split("\n");
     codeLines.forEach((line, idx) => {
@@ -291,7 +323,7 @@ export function checkI3(files: string[], root: string = ROOT): Violation[] {
       }
     });
     // 导入面：只许 type-only、派生层内部、以及白名单里的纯模块。
-    for (const imp of extractImports(raw)) {
+    for (const imp of importsCached(file, raw, cache)) {
       if (imp.typeOnly) continue;
       if (/^(node:|electron$)/.test(imp.specifier)) {
         out.push({ rule: "I3", file: rel, line: imp.line, message: `派生层不许 import 运行时/宿主模块（${imp.specifier}）` });
@@ -311,11 +343,13 @@ export function checkI3(files: string[], root: string = ROOT): Violation[] {
 }
 
 /** I4：行数帽。 */
-export function checkI4(files: string[], root: string = ROOT): Violation[] {
+export function checkI4(files: string[], root: string = ROOT, cache: ScanCache = createScanCache()): Violation[] {
   const out: Violation[] = [];
   for (const file of files) {
     const rel = relOf(file, root);
-    const lines = readFileSync(file, "utf8").split("\n").length;
+    const raw = readCached(file, cache);
+    if (raw === null) continue;
+    const lines = raw.split("\n").length;
     const cap = rel.endsWith("renderer/App.tsx") ? APP_TSX_LINE_CAP : RENDERER_FILE_LINE_CAP;
     if (lines > cap) {
       out.push({ rule: "I4", file: rel, line: 1, message: `行数 ${lines} 超过上限 ${cap}` });
@@ -326,13 +360,14 @@ export function checkI4(files: string[], root: string = ROOT): Violation[] {
 
 /** 跑齐四条。 */
 export function checkAll(files: string[] = listRendererFiles(), root: string = ROOT): Violation[] {
+  const cache = createScanCache();
   return [
-    ...checkI1(files, root),
-    ...checkI2(files, root),
-    ...checkI3(files, root),
-    ...checkI4(files, root),
-    ...checkI5(files, root),
-    ...checkI6(files, root),
+    ...checkI1(files, root, cache),
+    ...checkI2(files, root, cache),
+    ...checkI3(files, root, cache),
+    ...checkI4(files, root, cache),
+    ...checkI5(files, root, cache),
+    ...checkI6(files, root, cache),
   ];
 }
 
@@ -344,7 +379,7 @@ export function checkAll(files: string[] = listRendererFiles(), root: string = R
  *  而**所有单元测试仍是绿的**（vitest 跑在 Node 里，Node 有 `node:` 模块）。
  *  所以这条必须在打包前用静态图判死：从渲染层每个文件出发，沿相对 import 走，
  *  一旦进了 `src/` 就只许继续走「不碰 node:/electron 的 src 模块」。 */
-export function checkI5(files: string[], root: string = ROOT): Violation[] {
+export function checkI5(files: string[], root: string = ROOT, cache: ScanCache = createScanCache()): Violation[] {
   const out: Violation[] = [];
   const safeSrc = new Map<string, boolean>();
   const visiting = new Set<string>();
@@ -356,15 +391,13 @@ export function checkI5(files: string[], root: string = ROOT): Violation[] {
     visiting.add(rel);
     const abs = join(root, rel);
     let pure = true;
-    let raw = "";
-    try {
-      raw = readFileSync(abs, "utf8");
-    } catch {
+    const raw = readCached(abs, cache);
+    if (raw === null) {
       visiting.delete(rel);
       safeSrc.set(rel, true);
       return true;
     }
-    for (const imp of extractImports(raw)) {
+    for (const imp of importsCached(abs, raw, cache)) {
       // 只跟静态 import：`import("x").T` 出现在类型位置时零运行时产物（实测 4 处存量全是这种），
       // 把它当运行时依赖会把「类型标注」误判成「打包会崩」。
       if (imp.typeOnly || imp.kind !== "static") continue;
@@ -379,8 +412,9 @@ export function checkI5(files: string[], root: string = ROOT): Violation[] {
   };
   for (const file of files) {
     const rel = relOf(file, root);
-    const raw = readFileSync(file, "utf8");
-    for (const imp of extractImports(raw)) {
+    const raw = readCached(file, cache);
+    if (raw === null) continue;
+    for (const imp of importsCached(file, raw, cache)) {
       if (imp.typeOnly || imp.kind !== "static") continue;
       const target = resolveSpecifier(file, imp.specifier, root);
       if (target === null || !target.startsWith("src/")) continue;
@@ -416,7 +450,7 @@ const HOST_GLOBALS: readonly { re: RegExp; why: string; keepStrings?: boolean }[
   { re: /\brequire\s*\(\s*["']/, why: "require()（渲染层是 ESM，没有 CommonJS 装载器）", keepStrings: true },
 ];
 
-export function checkI6(files: string[], root: string = ROOT): Violation[] {
+export function checkI6(files: string[], root: string = ROOT, cache: ScanCache = createScanCache()): Violation[] {
   const out: Violation[] = [];
   // 收集：渲染层文件本身 + 它们静态可达的 src/ 模块（与 I5 同一张图）。
   const reachable = new Set<string>();
@@ -425,20 +459,18 @@ export function checkI6(files: string[], root: string = ROOT): Violation[] {
     const rel = queue.pop()!;
     if (reachable.has(rel)) continue;
     reachable.add(rel);
-    let raw = "";
-    try {
-      raw = readFileSync(join(root, rel), "utf8");
-    } catch {
-      continue;
-    }
-    for (const imp of extractImports(raw)) {
+    const abs = join(root, rel);
+    const raw = readCached(abs, cache);
+    if (raw === null) continue;
+    for (const imp of importsCached(abs, raw, cache)) {
       if (imp.typeOnly || imp.kind !== "static") continue;
-      const target = resolveSpecifier(join(root, rel), imp.specifier, root);
+      const target = resolveSpecifier(abs, imp.specifier, root);
       if (target !== null) queue.push(target);
     }
   }
   for (const rel of reachable) {
-    const raw = readFileSync(join(root, rel), "utf8");
+    const raw = readCached(join(root, rel), cache);
+    if (raw === null) continue;
     const withoutStrings = stripCommentsAndStrings(raw).split("\n");
     const withStrings = stripCommentsOnly(raw).split("\n");
     HOST_GLOBALS.forEach(({ re, why, keepStrings }) => {

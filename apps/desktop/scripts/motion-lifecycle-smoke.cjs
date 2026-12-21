@@ -125,6 +125,20 @@ async function main() {
   await js(`window.__cairnReleaseRun({ ok: true })`);
   await pause(30);
   writeFileSync(join(out, 'final.png'), (await win.webContents.capturePage()).toPNG());
+  await check('侧栏只跟随起始指针，取消拖动或窗口失焦后立即松开', `(() => {
+    const handle = document.querySelector('.side-handle');
+    const point = (type, pointerId) => handle.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId }));
+    const dragging = () => document.body.dataset.resizing === 'sidebar';
+    point('pointerdown', 1);
+    point('pointerup', 2);
+    if (!dragging()) return false;
+    point('pointercancel', 1);
+    if (dragging()) return false;
+    point('pointerdown', 3);
+    if (!dragging()) return false;
+    window.dispatchEvent(new Event('blur'));
+    return !dragging();
+  })()`);
   const report = { synthetic: true, checks, errors };
   writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2));
   const failed = checks.some(c => !c.ok) || errors.length > 0;

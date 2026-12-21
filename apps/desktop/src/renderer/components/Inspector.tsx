@@ -89,41 +89,7 @@ function extractOfficeDetailsFromText(format: OfficeFormat, text: string): strin
   return details;
 }
 
-/** Extract Office deliverable preview metadata from event stream for `.xlsx`, `.docx`, `.pptx`. */
-export function officePreviewMeta(path: string, events: readonly AgentEvent[] = []): OfficeDeliverableMeta | null {
-  const format = officeFormatOf(path);
-  if (format === null) return null;
-  const details: string[] = [];
-  const callToPath = new Map<string, string>();
-  const baseName = path.slice(path.lastIndexOf("/") + 1);
-
-  for (const e of events) {
-    if (e.type === "tool_call") {
-      const p = (e.args as { path?: unknown } | undefined)?.path;
-      if (typeof p === "string" && p !== "") callToPath.set(e.id, p);
-      continue;
-    }
-    if (e.type === "tool_result") {
-      const target = callToPath.get(e.callId);
-      const artPath = e.artifact?.path;
-      const matches = target === path || target?.endsWith("/" + baseName) || artPath === path || artPath?.endsWith("/" + baseName);
-      if (matches && e.ok) {
-        if (e.artifact?.note) details.push(e.artifact.note);
-        if (typeof e.output === "string" && e.output.trim() !== "") {
-          for (const d of extractOfficeDetailsFromText(format, e.output)) {
-            if (!details.includes(d)) details.push(d);
-          }
-        }
-      }
-      continue;
-    }
-    if (e.type === "assistant_message" && typeof e.content === "string" && e.content.includes(baseName)) {
-      for (const d of extractOfficeDetailsFromText(format, e.content)) {
-        if (!details.includes(d)) details.push(d);
-      }
-    }
-  }
-
+function buildOfficeMeta(path: string, format: OfficeFormat, details: string[]): OfficeDeliverableMeta {
   const fallback =
     format === "xlsx" ? "电子表格交付物 · 可在 Finder 中查看或用默认应用打开"
     : format === "docx" ? "文档交付物 · 可在 Finder 中查看或用默认应用打开"
@@ -138,15 +104,77 @@ export function officePreviewMeta(path: string, events: readonly AgentEvent[] = 
   };
 }
 
-export function officeDeliverablesOf(events: readonly AgentEvent[], targetPath?: string): OfficeDeliverableMeta[] {
+/** Single-pass Office deliverable metadata extraction for multiple paths (avoids O(E×K) event scans). */
+function officeDetailsByPath(paths: readonly string[], events: readonly AgentEvent[]): Map<string, OfficeDeliverableMeta> {
+  const result = new Map<string, OfficeDeliverableMeta>();
+  const targets: Array<{ path: string; format: OfficeFormat; baseName: string; details: string[] }> = [];
   const seen = new Set<string>();
-  const out: OfficeDeliverableMeta[] = [];
+  for (const path of paths) {
+    if (seen.has(path)) continue;
+    const format = officeFormatOf(path);
+    if (format === null) continue;
+    seen.add(path);
+    targets.push({
+      path,
+      format,
+      baseName: path.slice(path.lastIndexOf("/") + 1),
+      details: [],
+    });
+  }
+  if (targets.length === 0) return result;
+
+  const callToPath = new Map<string, string>();
+  for (const e of events) {
+    if (e.type === "tool_call") {
+      const p = (e.args as { path?: unknown } | undefined)?.path;
+      if (typeof p === "string" && p !== "") callToPath.set(e.id, p);
+      continue;
+    }
+    if (e.type === "tool_result") {
+      if (!e.ok) continue;
+      const target = callToPath.get(e.callId);
+      const artPath = e.artifact?.path;
+      const output = typeof e.output === "string" && e.output.trim() !== "" ? e.output : null;
+      for (const t of targets) {
+        const matches = target === t.path || target?.endsWith("/" + t.baseName) || artPath === t.path || artPath?.endsWith("/" + t.baseName);
+        if (!matches) continue;
+        if (e.artifact?.note) t.details.push(e.artifact.note);
+        if (output !== null) {
+          for (const d of extractOfficeDetailsFromText(t.format, output)) {
+            if (!t.details.includes(d)) t.details.push(d);
+          }
+        }
+      }
+      continue;
+    }
+    if (e.type === "assistant_message" && typeof e.content === "string") {
+      for (const t of targets) {
+        if (!e.content.includes(t.baseName)) continue;
+        for (const d of extractOfficeDetailsFromText(t.format, e.content)) {
+          if (!t.details.includes(d)) t.details.push(d);
+        }
+      }
+    }
+  }
+
+  for (const t of targets) {
+    result.set(t.path, buildOfficeMeta(t.path, t.format, t.details));
+  }
+  return result;
+}
+
+/** Extract Office deliverable preview metadata from event stream for `.xlsx`, `.docx`, `.pptx`. */
+export function officePreviewMeta(path: string, events: readonly AgentEvent[] = []): OfficeDeliverableMeta | null {
+  return officeDetailsByPath([path], events).get(path) ?? null;
+}
+
+export function officeDeliverablesOf(events: readonly AgentEvent[], targetPath?: string): OfficeDeliverableMeta[] {
+  const orderedPaths: string[] = [];
+  const seen = new Set<string>();
   const push = (p: string): void => {
-    if (seen.has(p)) return;
-    const meta = officePreviewMeta(p, events);
-    if (meta === null) return;
+    if (seen.has(p) || officeFormatOf(p) === null) return;
     seen.add(p);
-    out.push(meta);
+    orderedPaths.push(p);
   };
   if (targetPath !== undefined && targetPath !== "") push(targetPath);
   for (const e of events) {
@@ -157,36 +185,54 @@ export function officeDeliverablesOf(events: readonly AgentEvent[], targetPath?:
       push(e.artifact.path);
     }
   }
-  return out;
+  const metas = officeDetailsByPath(orderedPaths, events);
+  return orderedPaths.map((p) => metas.get(p)!).filter(Boolean);
 }
 
-export function evidenceSummaryOf(events: readonly AgentEvent[]) {
-  const artifacts: EvidenceArtifactItem[] = [];
+function buildEvidenceSummary(
+  events: readonly AgentEvent[],
+  changes: ReturnType<typeof changedFilesOf>,
+  workers: readonly WorkerPaneItem[],
+) {
+  const rawArtifacts: Array<{ path: string; kind: string; note?: string }> = [];
   const seenPaths = new Set<string>();
   for (const e of events) {
     if (e.type === "tool_result" && e.ok && e.artifact !== undefined) {
       if (seenPaths.has(e.artifact.path)) continue;
       seenPaths.add(e.artifact.path);
-      artifacts.push({
+      rawArtifacts.push({
         path: e.artifact.path,
         kind: e.artifact.kind,
         ...(e.artifact.note !== undefined ? { note: e.artifact.note } : {}),
-        office: officePreviewMeta(e.artifact.path, events),
       });
     }
   }
-  for (const f of changedFilesOf(events)) {
-    const office = officePreviewMeta(f.path, events);
-    if (office !== null && !seenPaths.has(f.path)) {
+  const officeChangePaths: string[] = [];
+  for (const f of changes) {
+    if (officeFormatOf(f.path) !== null && !seenPaths.has(f.path)) {
       seenPaths.add(f.path);
-      artifacts.push({ path: f.path, kind: office.format, office });
+      officeChangePaths.push(f.path);
     }
   }
+  const officeMetas = officeDetailsByPath(
+    [...rawArtifacts.map((a) => a.path), ...officeChangePaths],
+    events,
+  );
+  const artifacts: EvidenceArtifactItem[] = [
+    ...rawArtifacts.map((a) => ({ ...a, office: officeMetas.get(a.path) ?? null })),
+    ...officeChangePaths.map((path) => {
+      const office = officeMetas.get(path)!;
+      return { path, kind: office.format, office };
+    }),
+  ];
   const deliveries = turnDelivery(events);
   const verifications = deliveries.filter((d) => d.verification.latest !== null);
-  const workers = projectWorkers(events);
   const workerAcceptances = workers.filter((w) => w.acceptance !== undefined);
   return { artifacts, verifications, workerAcceptances };
+}
+
+export function evidenceSummaryOf(events: readonly AgentEvent[]) {
+  return buildEvidenceSummary(events, changedFilesOf(events), projectWorkers(events));
 }
 
 /** Inspector 是水平 tablist：方向键循环，Home/End 到首尾，其他键留给原生焦点移动。 */
@@ -582,7 +628,7 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
   const changes = useMemo(() => changedFilesOf(props.events), [props.events]);
   const workers = useMemo(() => projectWorkers(props.events), [props.events]);
   const todos = useMemo(() => todoProjection(props.events, props.context?.phase ? "turn" : "session"), [props.events, props.context?.phase]);
-  const evidence = useMemo(() => evidenceSummaryOf(props.events), [props.events]);
+  const evidence = useMemo(() => buildEvidenceSummary(props.events, changes, workers), [props.events, changes, workers]);
   const plans = useMemo(() => projectPlans(props.events), [props.events]);
   const items = useMemo(() => timelineItems(props.events), [props.events]);
   const runtimeFace = useMemo(() => runtimeFaceViewOf(props.events), [props.events]);

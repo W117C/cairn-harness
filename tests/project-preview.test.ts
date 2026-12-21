@@ -73,7 +73,7 @@ describe("单文件 HTML 直接预览（不需要 .cairn/project.json）", () =>
     expect(snap.url).toBeDefined();
     // URL 必须落在**那个文件**上：目录根下没有 index.html 时指根就是给用户看 404。
     expect(snap.url!.endsWith("/demo.html")).toBe(true);
-    const res = await fetch(snap.url!);
+    const res = await fetch(snap.url!, { headers: { connection: "close" } });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(await res.text()).toContain("hello");
@@ -87,7 +87,7 @@ describe("单文件 HTML 直接预览（不需要 .cairn/project.json）", () =>
     const rt = new PreviewRuntime();
     const snap = await rt.start(html);
     expect(snap.status).toBe("ready");
-    const res = await fetch(snap.url!);
+    const res = await fetch(snap.url!, { headers: { connection: "close" } });
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("spaced");
     await rt.stop(html, "exit");
@@ -119,12 +119,12 @@ describe("serveStaticProject：静态预览的真实 HTTP 行为", () => {
     writeFileSync(join(root, "assets", "app.js"), "console.log(1)", "utf8");
     const server = await serveStaticProject(root);
     try {
-      const index = await fetch(server.url);
+      const index = await fetch(server.url, { headers: { connection: "close" } });
       expect(index.status).toBe(200);
       expect(index.headers.get("content-type")).toContain("text/html");
       expect(index.headers.get("cache-control")).toBe("no-store");
       expect(await index.text()).toContain("hi");
-      const js = await fetch(new URL("/assets/app.js", server.url));
+      const js = await fetch(new URL("/assets/app.js", server.url), { headers: { connection: "close" } });
       expect(js.headers.get("content-type")).toContain("text/javascript");
     } finally {
       await server.close();
@@ -138,9 +138,9 @@ describe("serveStaticProject：静态预览的真实 HTTP 行为", () => {
     writeFileSync(join(root, "..", "__outside_probe.html"), "outside", "utf8");
     const server = await serveStaticProject(root);
     try {
-      expect(await (await fetch(new URL("/sub/", server.url))).text()).toContain("sub-index");
-      expect((await fetch(new URL("/nope.html", server.url))).status).toBe(404);
-      const evil = await fetch(new URL("/..%2f..%2f__outside_probe.html", server.url));
+      expect(await (await fetch(new URL("/sub/", server.url), { headers: { connection: "close" } })).text()).toContain("sub-index");
+      expect((await fetch(new URL("/nope.html", server.url), { headers: { connection: "close" } })).status).toBe(404);
+      const evil = await fetch(new URL("/..%2f..%2f__outside_probe.html", server.url), { headers: { connection: "close" } });
       expect(evil.status).toBeGreaterThanOrEqual(400);
     } finally {
       await server.close();
@@ -159,7 +159,7 @@ describe("PreviewRuntime：状态机与失败分类", () => {
     const ready = await runtime.start(root);
     expect(ready.status).toBe("ready");
     expect(ready.url).toBeTruthy();
-    expect(await (await fetch(ready.url ?? "")).text()).toContain("ok");
+    expect(await (await fetch(ready.url ?? "", { headers: { connection: "close" } })).text()).toContain("ok");
     const stopped = await runtime.stop(root);
     expect(stopped).toMatchObject({ status: "stopped", reason: "user" });
     await expect(fetch(ready.url ?? "")).rejects.toBeTruthy();
@@ -290,7 +290,7 @@ describe("已有目录的受控纳管（没有 .cairn/project.json 也能进）"
     const runtime = new PreviewRuntime();
     const ready = await runtime.start(root);
     expect(ready).toMatchObject({ status: "ready", kind: "static" });
-    expect(await (await fetch(ready.url ?? "")).text()).toContain("imported");
+    expect(await (await fetch(ready.url ?? "", { headers: { connection: "close" } })).text()).toContain("imported");
     expect(existsSync(join(root, ".cairn"))).toBe(false);
     await runtime.stop(root);
   });

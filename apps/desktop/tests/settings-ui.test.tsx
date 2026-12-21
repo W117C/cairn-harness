@@ -306,6 +306,7 @@ describe("分区标题与行标签不重复（第 892 页 · 让布局说话）"
  *  （变异自检：把行标签改成分区标题的 ≥3 字子串，本判卷会红）。 */
   const FILES = [
     "../src/renderer/components/settings-sections.tsx",
+    "../src/renderer/components/settings/AboutSection.tsx",
     "../src/renderer/components/settings/NetworkSection.tsx",
     "../src/renderer/components/settings/UsageSection.tsx",
   ];

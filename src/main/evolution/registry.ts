@@ -23,6 +23,7 @@ import { constants } from "node:fs";
 import { mkdir, open, readFile, stat, truncate } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { writeFileAtomic } from "../../atomic-write";
+import { isIsoTimestamp as isTimestamp } from "../../is-iso-timestamp";
 import {
   isBundleId,
   isBundleVersion,
@@ -94,12 +95,6 @@ export class RegistryLogCorruptError extends Error {
     super(message);
     this.name = "RegistryLogCorruptError";
   }
-}
-
-function isTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 64) return false;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value;
 }
 
 function isActor(value: unknown): value is string {

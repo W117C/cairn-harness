@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 import { writeFileAtomic } from "../atomic-write";
+import { isIsoTimestamp as isTimestamp, isSafeRegistryId as isSafeId } from "../is-iso-timestamp";
 import { isRecord } from "../is-record";
 
 const SCHEMA_VERSION = 1 as const;
-const MAX_ID_LENGTH = 128;
 const MAX_NAME_LENGTH = 160;
 const MAX_PATH_LENGTH = 4096;
 
@@ -46,16 +46,6 @@ export class ProjectRegistryCorruptError extends Error {
     super(`项目注册表损坏，已拒绝覆盖: ${filePath} (${reason})——修好或删除该文件后重试`);
     this.name = "ProjectRegistryCorruptError";
   }
-}
-
-function isSafeId(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= MAX_ID_LENGTH && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value);
-}
-
-function isTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 64) return false;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === value;
 }
 
 function assertName(value: unknown): asserts value is string {

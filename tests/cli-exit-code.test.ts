@@ -11,12 +11,11 @@
 //   A. `runFailed` 纯函数五个输入的边界（含**反向对照**：全 0 必须不判红，
 //      否则「退出码变严」会退化成「永远 exit 1」，那是另一种骗人）；
 //   B. 真跑 bin（demo 通道，零凭据、离线、确定性）断言真实退出码，而不是只测纯函数。
-import { spawnSync } from "node:child_process";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { runFailed } from "../src/cli";
 
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
@@ -26,17 +25,59 @@ const BIN = join(ROOT, "bin", "cairn.mjs");
 const CLEAN = { errorEvents: 0, verifyRed: false, gateBlocks: 0, deniedPlans: 0, plainToolFailures: 0 };
 
 const dirs: string[] = [];
-afterEach(() => {
+afterAll(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
-function runAgentCli(
+const CLI_MAX_CONCURRENCY = 3;
+let activeCli = 0;
+const cliWaiters: Array<() => void> = [];
+
+async function runBinAsync(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  timeout = 120_000,
+): Promise<{ status: number | null; output: string }> {
+  if (activeCli >= CLI_MAX_CONCURRENCY) {
+    await new Promise<void>((resolve) => { cliWaiters.push(resolve); });
+  }
+  activeCli++;
+  try {
+    return await new Promise<{ status: number | null; output: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [BIN, ...args], {
+        cwd: ROOT,
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      let output = "";
+      child.stdout?.on("data", (chunk: string) => { output += chunk; });
+      child.stderr?.on("data", (chunk: string) => { output += chunk; });
+      child.stdin?.end();
+      const timer = setTimeout(() => { child.kill("SIGKILL"); }, timeout);
+      child.once("error", (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.once("close", (status) => {
+        clearTimeout(timer);
+        resolve({ status, output });
+      });
+    });
+  } finally {
+    activeCli--;
+    cliWaiters.shift()?.();
+  }
+}
+
+async function runAgentCliAsync(
   scriptLines: Record<string, unknown>[],
   args: string[] = [],
   extraEnv: Record<string, string> = {},
   prepareWorkspace?: (workspace: string) => Record<string, string>,
   message: string = "执行任务",
-): { status: number | null; output: string; workspace: string; events: Record<string, unknown>[] } {
+): Promise<{ status: number | null; output: string; workspace: string; events: Record<string, unknown>[] }> {
   const workspace = mkdtempSync(join(tmpdir(), "cairn-delivery-"));
   dirs.push(workspace);
   const script = join(workspace, "main.jsonl");
@@ -55,10 +96,10 @@ function runAgentCli(
   }
   if (!("M0A_MOCK_DELTA" in extraEnv)) delete env.M0A_MOCK_DELTA;
 
-  const r = spawnSync(
-    process.execPath,
-    [BIN, "--provider", "demo", "--mode", "auto", "--unattended", "--workspace", workspace, ...args, message],
-    { cwd: ROOT, encoding: "utf8", env, input: "", timeout: 120_000, killSignal: "SIGKILL" },
+  const r = await runBinAsync(
+    ["--provider", "demo", "--mode", "auto", "--unattended", "--workspace", workspace, ...args, message],
+    env,
+    120_000,
   );
   const sessionDir = join(workspace, ".agent", "sessions");
   const logName = readdirSync(sessionDir)[0] ?? "";
@@ -67,7 +108,7 @@ function runAgentCli(
     .map((line) => JSON.parse(line) as Record<string, unknown>);
   return {
     status: r.status,
-    output: (r.stdout ?? "") + (r.stderr ?? ""),
+    output: r.output,
     workspace,
     events,
   };
@@ -147,26 +188,19 @@ describe("runFailed：退出码判据（纯函数，五个输入各自能单独�
   });
 });
 
-describe("真跑 bin：demo 通道的退出码（零凭据、离线、确定性）", () => {
-  it("剧本里有失败的工具调用 ⇒ exit 1，不再报成成功", () => {
+describe.concurrent("真跑 bin：demo 通道的退出码（零凭据、离线、确定性）", () => {
+  it("剧本里有失败的工具调用 ⇒ exit 1，不再报成成功", async () => {
     const ws = mkdtempSync(join(tmpdir(), "cairn-exitcode-"));
     dirs.push(ws);
     const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1" };
     for (const k of ["CAIRN_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"]) delete env[k];
-    const r = spawnSync(process.execPath, [BIN, "--provider", "demo", "--mode", "auto", "--workspace", ws, "任意任务"], {
-      cwd: ROOT,
-      encoding: "utf8",
-      env,
-      input: "",
-      timeout: 120_000,
-      killSignal: "SIGKILL",
-    });
+    const r = await runBinAsync(["--provider", "demo", "--mode", "auto", "--workspace", ws, "任意任务"], env, 120_000);
     // 断言的是**退出码与事件流一致**：先数事件流里到底有没有失败面，
     // 再由它决定期望值——写死 1 会在剧本改成全成功时误报红（那是判据脆，不是代码错）。
     const sessionDir = join(ws, ".agent", "sessions");
-    const logName = spawnSync("ls", [sessionDir], { encoding: "utf8" }).stdout.trim().split("\n")[0] ?? "";
+    const logName = readdirSync(sessionDir)[0] ?? "";
     expect(logName).not.toBe("");
-    const events = spawnSync("cat", [join(sessionDir, logName)], { encoding: "utf8" }).stdout
+    const events = readFileSync(join(sessionDir, logName), "utf8")
       .trim().split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as Record<string, unknown>);
     const failedTools = events.filter((e) => e["type"] === "tool_result" && e["ok"] === false
       // 会话末沉淀轮不算（X- 层）：它在管道里本来就会被拒
@@ -178,37 +212,37 @@ describe("真跑 bin：demo 通道的退出码（零凭据、离线、确定性�
     }
   }, 180_000);
 
-  it("CLI 已落交付红时仍按最终文件状态 exit 1", () => {
-    const r = runAgentCli(PLAN_ONLY);
+  it("CLI 已落交付红时仍按最终文件状态 exit 1", async () => {
+    const r = await runAgentCliAsync(PLAN_ONLY);
     expect(r.status).toBe(1);
     expect(r.output).toContain("[delivery]");
     expect(r.events.filter((e) => e["type"] === "tool_result" && e["callId"] === "harness-delivery-guard")).toHaveLength(1);
     expect(existsSync(join(r.workspace, "a.html"))).toBe(false);
   }, 180_000);
 
-  it("--delivery-repair 从 CLI 穿到 runner：补写真实文件后 exit 0", () => {
-    const r = runAgentCli(PLAN_THEN_WRITE, ["--delivery-repair"]);
+  it("--delivery-repair 从 CLI 穿到 runner：补写真实文件后 exit 0", async () => {
+    const r = await runAgentCliAsync(PLAN_THEN_WRITE, ["--delivery-repair"]);
     expect(r.status).toBe(0);
     expect(existsSync(join(r.workspace, "a.html")), "返修开关没传到 runLoop ⇒ 没有第二笔真实写盘").toBe(true);
     expect(readFileSync(join(r.workspace, "a.html"), "utf8")).toBe("<h1>ok</h1>\n");
   }, 180_000);
 
-  it("默认路径下零输出零工具也落交付告警并 exit 1", () => {
-    const r = runAgentCli([]);
+  it("默认路径下零输出零工具也落交付告警并 exit 1", async () => {
+    const r = await runAgentCliAsync([]);
     expect(r.status).toBe(1);
     expect(r.output).toContain("[delivery] 这一轮没有工具调用");
     expect(r.events.filter((e) => e["type"] === "tool_result" && e["callId"] === "harness-delivery-guard")).toHaveLength(1);
   }, 180_000);
 
-  it("正常流式正文不被误判为空转", () => {
-    const r = runAgentCli([{ type: "assistant_message", content: "这是完整回答" }], [], { M0A_MOCK_DELTA: "1" });
+  it("正常流式正文不被误判为空转", async () => {
+    const r = await runAgentCliAsync([{ type: "assistant_message", content: "这是完整回答" }], [], { M0A_MOCK_DELTA: "1" });
     expect(r.events.some((e) => e["type"] === "assistant_delta"), "流式通道没有真的启用").toBe(true);
     expect(r.output).not.toContain("[delivery] 这一轮没有工具调用");
     expect(r.status).toBe(0);
   }, 180_000);
 
-  it("UserPromptSubmit 阻断 ⇒ 落结构化失败并 exit 1", () => {
-    const r = runAgentCli([], [], {}, (workspace) => {
+  it("UserPromptSubmit 阻断 ⇒ 落结构化失败并 exit 1", async () => {
+    const r = await runAgentCliAsync([], [], {}, (workspace) => {
       const root = join(workspace, "plugins", "cli-hook-demo");
       writeFileSync(join(workspace, "block-hook.cjs"),
         "process.stderr.write('blocked by cli hook'); process.exit(2);\n", "utf8");
@@ -234,8 +268,8 @@ describe("真跑 bin：demo 通道的退出码（零凭据、离线、确定性�
       && String(e["message"]).includes("UserPromptSubmit"))).toBe(true);
   }, 180_000);
 
-  it("user-invocable:false 命令拒绝 ⇒ 落结构化失败并 exit 1", () => {
-    const r = runAgentCli([], [], {}, (workspace) => {
+  it("user-invocable:false 命令拒绝 ⇒ 落结构化失败并 exit 1", async () => {
+    const r = await runAgentCliAsync([], [], {}, (workspace) => {
       const root = join(workspace, "plugins", "cli-command-demo");
       mkdirSync(join(root, ".claude-plugin"), { recursive: true });
       mkdirSync(join(root, "commands"), { recursive: true });

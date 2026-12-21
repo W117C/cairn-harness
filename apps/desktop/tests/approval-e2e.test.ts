@@ -58,7 +58,7 @@ afterAll(async () => {
 async function awaitRunShellAsk(): Promise<{ askId: string; tool: string }> {
   await vi.waitFor(
     () => expect(outbox.some(([c, p]) => c === "onAsk" && (p as { tool?: string }).tool === "run_shell")).toBe(true),
-    { timeout: 10_000, interval: 100 },
+    { timeout: 10_000, interval: 20 },
   );
   const entry = outbox.find(([c]) => c === "onAsk")!;
   return entry[1] as { askId: string; tool: string };
@@ -114,7 +114,7 @@ describe("审批→执行→打断 全链路（M3A_MAIN_SCRIPT 剧本 + default 
       // 硬判据二：不产生 marker（门未放行，工具未执行）
       expect(existsSync(join(wsCancel, "approval-marker.tmp"))).toBe(false);
       // 硬判据三：outbox 有 onAskDone 且 reason ∈ {user, timeout, unattended}
-      await vi.waitFor(() => expect(outbox.some(([c]) => c === "onAskDone")).toBe(true), { timeout: 10_000, interval: 100 });
+      await vi.waitFor(() => expect(outbox.some(([c]) => c === "onAskDone")).toBe(true), { timeout: 10_000, interval: 20 });
       const done = outbox.find(([c]) => c === "onAskDone")![1] as
         { askId: string; outcome: string; reason: string };
       expect(done.askId).toBe(ask.askId);
@@ -146,7 +146,7 @@ describe("审批→执行→打断 全链路（M3A_MAIN_SCRIPT 剧本 + default 
           expect(
             outbox.filter(([c, p]) => c === "onAsk" && (p as { tool?: string }).tool === "run_shell").length,
           ).toBeGreaterThanOrEqual(2),
-        { timeout: 10_000, interval: 200 },
+        { timeout: 10_000, interval: 20 },
       );
       const askB = outbox
         .map(([, p]) => p as { askId: string; tool: string })
@@ -158,7 +158,7 @@ describe("审批→执行→打断 全链路（M3A_MAIN_SCRIPT 剧本 + default 
       expect(resA.aborted, JSON.stringify(resA)).toBe(true);
       // 门等待即时收束的实证（勘误窗口裁决）：AskGate onAbort 落 onAskDone reason=user；
       // settleWithin 20s 本身就是「非延迟收束」的界——若取消够不着门等待，这里要等 60s 超时才收。
-      await vi.waitFor(() => expect(outbox.some(([c]) => c === "onAskDone")).toBe(true), { timeout: 10_000, interval: 100 });
+      await vi.waitFor(() => expect(outbox.some(([c]) => c === "onAskDone")).toBe(true), { timeout: 10_000, interval: 20 });
       const doneOf = (askId: string) =>
         outbox
           .filter(([c]) => c === "onAskDone") // 先按通道过滤：onAsk 载荷同带 askId（无 outcome），不能混扫

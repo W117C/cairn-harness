@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./helpers/temp-dir";
 import { evaluate, newAutonomySession } from "../../../src/permissions";
 import * as agentRunner from "../../../src/main/agent-runner";
 import * as sandbox from "../../../src/main/sandbox";
@@ -39,6 +40,7 @@ afterAll(() => {
     if (v !== undefined) process.env[k] = v;
   }
   vi.restoreAllMocks();
+  removeTempDir(dir);
 });
 
 /** `EvaluateDecision` 是联合型：`deny` 分支没有 `risk` 字段。本格断言问的是「风险被抬到几」，

@@ -2,7 +2,7 @@
 // 同一行出现两个同模式密钥时第二个原样留在文本里 —— 而该函数的产物会经 worker 回传、
 // 子流落 JSONL、sidechat promote、安全报告多处流转，等于明文外泄。
 import { describe, expect, it } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findHighEntropyTokens, redactSecrets } from "../src/agent/security/scan";
@@ -60,19 +60,27 @@ describe("高熵候选边界：掩值，不吃键名与路径", () => {
 
   it("绝对路径形状否决：真实 mkdtemp 目录与其下的文件逐字不变", () => {
     const dir = mkdtempSync(join(tmpdir(), "dsh-entropy-"));
-    const line = `wrote ${join(dir, "out.jsonl")} done`;
-    const r = redactSecrets(line);
-    expect(r.findings).toHaveLength(0);
-    expect(r.text).toBe(line);
+    try {
+      const line = `wrote ${join(dir, "out.jsonl")} done`;
+      const r = redactSecrets(line);
+      expect(r.findings).toHaveLength(0);
+      expect(r.text).toBe(line);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("同一条落流事件：路径完整 + 同行的 sk- 密钥仍被擦（两边都要，缺一边就是假话）", () => {
     const dir = mkdtempSync(join(tmpdir(), "dsh-entropy-"));
-    const out = `read ${join(dir, "config.env")} → API="sk-abcdefghijklmnopqrstuvwxyz012345"`;
-    const e = { type: "tool_result", callId: "t1", ok: true, output: out } as unknown as AgentEvent;
-    const scanned = scanStreamEvent(e) as Extract<AgentEvent, { type: "tool_result" }>;
-    expect(scanned.output).toContain(dir);
-    expect(scanned.output).not.toContain("sk-abcdefghijklmnopqrstuvwxyz012345");
+    try {
+      const out = `read ${join(dir, "config.env")} → API="sk-abcdefghijklmnopqrstuvwxyz012345"`;
+      const e = { type: "tool_result", callId: "t1", ok: true, output: out } as unknown as AgentEvent;
+      const scanned = scanStreamEvent(e) as Extract<AgentEvent, { type: "tool_result" }>;
+      expect(scanned.output).toContain(dir);
+      expect(scanned.output).not.toContain("sk-abcdefghijklmnopqrstuvwxyz012345");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("相对路径也要整段可读（agent 最高频的 token 就是工作区相对路径）", () => {

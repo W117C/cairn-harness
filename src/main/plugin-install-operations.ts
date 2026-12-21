@@ -24,7 +24,7 @@ import {
 } from "../agent/plugins/manifest";
 import type { TrustStore } from "../agent/plugins/trust";
 import { pluginFingerprintEx } from "../agent/plugins/trust";
-import { pluginInstallPaths } from "./plugin-install-jobs";
+import { pluginInstallPaths } from "./plugin-install-paths";
 import { assertPluginRoot, preparePluginRoot } from "./plugin-path-safety";
 import type {
   InstalledPluginRecord,

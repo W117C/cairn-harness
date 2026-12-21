@@ -4,11 +4,11 @@
 // 预登记 upward/downward 查询集逐条一致、被纪律排除的形状（选择器/受体调用）确无假边。
 // 与 impact-accuracy.test.ts 的分工：那份钉 js/ts 既有形状（夹具归 261 页作者），这份只钉 go/java 新形状——
 // 互不改对方的夹具与真值（并行协作协议 5.1）。
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { buildImpact, upward, type ImpactEdge, type ImpactGraph } from "../src/agent/impact/index.js";
 import { fileTags } from "../src/agent/map/parse.js";
 
@@ -31,8 +31,14 @@ function edgeKey(e: Pick<ImpactEdge, "from" | "to" | "symbol" | "refLine" | "def
   return [e.from, e.to, e.symbol, e.refLine, e.defLine].join("\u241F");
 }
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function buildMultilangGraph(): Promise<ImpactGraph> {
   const cacheDir = await mkdtemp(join(tmpdir(), "impact-multilang-"));
+  tempDirs.push(cacheDir);
   return buildImpact({ workspace: MULTILANG_REPO, cacheDir });
 }
 

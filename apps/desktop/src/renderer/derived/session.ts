@@ -63,10 +63,13 @@ export function mergeSessionSnapshot(
   if (pending.length === 0) return [...snapshot];
   const pendingText = pending.map((e) => JSON.stringify(e));
   const max = Math.min(snapshot.length, pending.length);
+  const snapshotTailOffset = snapshot.length - max;
+  const snapshotTailText = snapshot.slice(snapshotTailOffset).map((e) => JSON.stringify(e));
   for (let k = max; k > 0; k -= 1) {
     let same = true;
+    const start = max - k;
     for (let i = 0; i < k; i += 1) {
-      if (JSON.stringify(snapshot[snapshot.length - k + i]) !== pendingText[i]) {
+      if (snapshotTailText[start + i] !== pendingText[i]) {
         same = false;
         break;
       }

@@ -1,6 +1,6 @@
 import { chmod, lstat, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { extract as tarExtract, list as tarList, type ReadEntry } from "tar";
+import type { ReadEntry } from "tar"; // 启动热路径：tar 只在真正检查/解包插件归档时动态加载。
 
 export const MAX_PLUGIN_ARCHIVE_BYTES = 64 * 1024 * 1024;
 export const MAX_PLUGIN_EXTRACTED_BYTES = 128 * 1024 * 1024;
@@ -75,6 +75,7 @@ export async function inspectPluginArchive(
   let entryCount = 0;
   let validationError: Error | null = null;
 
+  const { list: tarList } = await import("tar");
   await tarList({
     file: archivePath,
     gzip: true,
@@ -177,6 +178,7 @@ export async function extractPluginArchive(
   const existing = await readdir(destination);
   if (existing.length !== 0) throw new Error("plugin extraction destination must be empty");
 
+  const { extract: tarExtract } = await import("tar");
   await tarExtract({
     file: archivePath,
     cwd: destination,

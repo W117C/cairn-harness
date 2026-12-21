@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { writeFileAtomic } from "../atomic-write";
+import { isIsoTimestamp as isTimestamp } from "../is-iso-timestamp";
 import { isRecord } from "../is-record";
 
 export const SHARE_BUNDLE_FORMAT = "cairn-share-v1" as const;
@@ -821,12 +822,6 @@ export class ShareGrantStoreCorruptError extends Error {
     super(`分享授权账本损坏（${filePath}）：${reason}`);
     this.name = "ShareGrantStoreCorruptError";
   }
-}
-
-function isTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 64) return false;
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
 }
 
 function validateGrantState(raw: unknown, filePath: string): ShareGrantsState {

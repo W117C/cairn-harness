@@ -5,6 +5,7 @@
 //   本轮窗格：变更（diff 审阅，含逐 hunk 展开）/ 方案 / 任务（多 agent）。subagent 详情并入任务窗格。
 //   空态诚实：无数据即说明（不摆空壳）；价格不可知显式写"价格不可知"（不当 0）。
 // 数据面全部来自 panes.ts 纯投影 + turnDelivery（既有）+ changeDiff（v4 通道，懒加载）。
+import { shouldReduceMotion } from "../state/motion-pref";
 import { isCompositionEnter } from "../ime";
 import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import "@xterm/xterm/css/xterm.css";
@@ -847,10 +848,7 @@ export function PaneDock(props: {
       if (left < viewLeft + pad) scroller.scrollTo({ left: Math.max(0, left - pad), behavior });
       else if (right > viewRight - pad) scroller.scrollTo({ left: right - scroller.clientWidth + pad, behavior });
     };
-    const raf = window.requestAnimationFrame(() => {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      reveal(reduced || document.documentElement.dataset.reduceMotion === "true" ? "instant" : "smooth");
-    });
+    const raf = window.requestAnimationFrame(() => reveal(shouldReduceMotion() ? "instant" : "smooth"));
     // 打开上下文侧栏或拖窄面板时，active/tabsSig 不变，仍需把关闭按钮带回视口。
     const observer = new ResizeObserver(() => reveal("instant"));
     observer.observe(scroller);

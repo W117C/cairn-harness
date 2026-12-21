@@ -44,6 +44,15 @@ export function systemPrefersReducedMotion(): boolean {
   }
 }
 
+export function rootReducesMotion(): boolean {
+  return typeof document !== "undefined" && document.documentElement?.dataset?.reduceMotion === "true";
+}
+
+/** Web Animations 和 JS 延时不受 CSS 的降级规则控制。 */
+export function shouldReduceMotion(): boolean {
+  return rootReducesMotion() || systemPrefersReducedMotion();
+}
+
 /** 读偏好（缺省 = 跟系统）。 */
 export function readMotionPref(): MotionPref {
   try {

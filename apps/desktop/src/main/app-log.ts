@@ -9,7 +9,7 @@
  * 影响产品**——所有 fs 异常都在这里吞掉（日志写不出来是次要故障，不该把主进程带崩）。
  * 轮转口径：main.log 超过上限后，旧文件依次改名为 main.1.log … main.N.log，只留 keep 份。
  */
-import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** 单个日志文件上限。2 MiB ≈ 数万行启动/错误记录，足够定位一次事故，也不会无限长。 */
@@ -53,6 +53,7 @@ export function createAppLog(opts: {
   const file = join(opts.dir, "main.log");
   const now = opts.now ?? (() => new Date());
   let dirReady = false;
+  let currentSize: number | null = null;
 
   const ensureDir = (): void => {
     if (dirReady) return;
@@ -63,13 +64,24 @@ export function createAppLog(opts: {
   /** 超过上限才轮转；轮转失败也继续写当前文件（宁可超长，也不丢这一条）。 */
   const rotateIfNeeded = (): void => {
     try {
-      if (!existsSync(file)) return;
-      if (statSync(file).size < maxBytes) return;
+      if (currentSize === null) {
+        try {
+          currentSize = statSync(file).size;
+        } catch {
+          currentSize = 0;
+        }
+      }
+      if (currentSize < maxBytes) return;
       for (let i = keep - 1; i >= 1; i -= 1) {
         const from = i === 1 ? file : join(opts.dir, `main.${String(i - 1)}.log`);
         const to = join(opts.dir, `main.${String(i)}.log`);
-        if (existsSync(from)) renameSync(from, to);
+        try {
+          renameSync(from, to);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        }
       }
+      if (keep > 1) currentSize = 0;
     } catch {
       /* 轮转是优化，不是正确性；写不进去由 write 的 catch 兜底。 */
     }
@@ -83,6 +95,7 @@ export function createAppLog(opts: {
         ensureDir();
         rotateIfNeeded();
         appendFileSync(file, line);
+        if (currentSize !== null) currentSize += Buffer.byteLength(line);
       } catch {
         /* 日志失败不影响产品。 */
       }

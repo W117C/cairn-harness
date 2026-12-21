@@ -6,14 +6,13 @@
 // 边界（如实写在判卷里，不假装覆盖）：硬杀（SIGKILL）在 write 半途可能留半写尾行。
 // （2026-10-01 晚收口：append 侧已修——`src/events` 的 repairPartialTail 在新开句柄时裁剪半写尾段
 // 并响亮告警；本文件的 SIGINT 用例覆盖的是优雅路径，硬杀路径的判卷见 tests/events-tail-repair.test.ts。）
-import { spawn, spawnSync } from "node:child_process";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 
 import { createEventLog, replay, type AgentEvent } from "../src/events";
 import { forkPointOf, forkSessionName, formatReplay } from "../src/agent/fork-cli";
@@ -23,7 +22,7 @@ const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "
 const BIN = join(ROOT, "bin", "cairn.mjs");
 
 const dirs: string[] = [];
-afterEach(() => {
+afterAll(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 const mkws = (): string => {
@@ -55,16 +54,43 @@ async function seedSession(ws: string, id: string, rounds: number): Promise<stri
   return path;
 }
 
-const cli = (ws: string, args: string[]): { status: number | null; stdout: string; stderr: string } => {
-  const r = spawnSync(process.execPath, [BIN, "--workspace", ws, ...args], {
-    cwd: ROOT,
-    encoding: "utf8",
-    env: cleanEnv(),
-    input: "",
-    timeout: 120_000,
-    killSignal: "SIGKILL",
-  });
-  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+const CLI_MAX_CONCURRENCY = 3;
+let activeCli = 0;
+const cliWaiters: Array<() => void> = [];
+
+const cliAsync = async (ws: string, args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> => {
+  if (activeCli >= CLI_MAX_CONCURRENCY) {
+    await new Promise<void>((resolve) => { cliWaiters.push(resolve); });
+  }
+  activeCli++;
+  try {
+    return await new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [BIN, "--workspace", ws, ...args], {
+        cwd: ROOT,
+        env: cleanEnv(),
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      child.stdout?.setEncoding("utf8");
+      child.stderr?.setEncoding("utf8");
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr?.on("data", (chunk: string) => { stderr += chunk; });
+      child.stdin?.end();
+      const timer = setTimeout(() => { child.kill("SIGKILL"); }, 120_000);
+      child.once("error", (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.once("close", (status) => {
+        clearTimeout(timer);
+        resolve({ status, stdout, stderr });
+      });
+    });
+  } finally {
+    activeCli--;
+    cliWaiters.shift()?.();
+  }
 };
 
 describe("forkPointOf / forkSessionName：分叉点算术与命名（纯函数）", () => {
@@ -154,12 +180,12 @@ describe("formatReplay：决策链渲染（gate 判定/验证/审批/worker diff
   });
 });
 
-describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后可续（离线 demo）", () => {
+describe.concurrent("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后可续（离线 demo）", () => {
   it("--replay：打决策链（#N 序号 + 任务行），退出 0，日志 sha256 不变", async () => {
     const ws = mkws();
     const path = await seedSession(ws, "seed1", 2);
     const before = sha(path);
-    const r = cli(ws, ["--replay", "seed1"]);
+    const r = await cliAsync(ws, ["--replay", "seed1"]);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("#1 user_message 任务：第 1 轮任务");
     expect(r.stdout).toContain("#2 assistant_message 第 1 轮回复");
@@ -169,7 +195,7 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
 
   it("--replay 不存在的会话 ⇒ exit 1 且点名（不当成用法错，也不静默 0）", async () => {
     const ws = mkws();
-    const r = cli(ws, ["--replay", "nope"]);
+    const r = await cliAsync(ws, ["--replay", "nope"]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("会话不存在：nope");
   });
@@ -177,12 +203,16 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
   it("--replay 末尾打运行时面对照：新会话有面（工具数 / 规格字符），旧日志如实说未记录", async () => {
     const ws = mkws();
     // 真跑一轮（离线 demo）⇒ loop 在 user_message 之后落一条 session_meta_update.runtimeFace。
-    const ran = cli(ws, ["--provider", "demo", "--mode", "auto", "--session", "face1", "修一下 todo 的计数"]);
+    const ran = await cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--session", "face1", "修一下 todo 的计数"]);
     expect([0, 1], "demo 剧本允许失败 ⇒ 只拒用法错 2").toContain(ran.status);
     const lines = readFileSync(join(ws, ".agent", "sessions", "face1.jsonl"), "utf8").split("\n").filter(Boolean);
     expect(JSON.parse(lines[0]!) as { type?: string }).toMatchObject({ type: "user_message" }); // 任务行必须在最前
     expect(lines[1]).toContain("runtimeFace");
-    const r = cli(ws, ["--replay", "face1"]);
+    const old = await seedSession(ws, "oldlog", 1);
+    const [r, ro] = await Promise.all([
+      cliAsync(ws, ["--replay", "face1"]),
+      cliAsync(ws, ["--replay", "oldlog"]),
+    ]);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("运行时面（这一轮按哪张面跑）");
     expect(r.stdout).toMatch(/工具 \d+ 把 · 规格 \d+ 字符/);
@@ -195,8 +225,6 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
     expect(r.stdout).toContain("mode=auto→default");
 
     // 旧日志（没有面）→ 明说「未记录」，不折成「空面」也不静默。
-    const old = await seedSession(ws, "oldlog", 1);
-    const ro = cli(ws, ["--replay", "oldlog"]);
     expect(ro.status).toBe(0);
     expect(ro.stdout).toContain("未记录");
     expect(readFileSync(old, "utf8")).not.toContain("runtimeFace");
@@ -204,14 +232,15 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
 
   it("--replay 带上 --profile 时按旗标重算档位（不许把用户这次的选择当漂移）", async () => {
     const ws = mkws();
-    const ran = cli(ws, ["--provider", "demo", "--mode", "auto", "--profile", "standard", "--session", "pf1", "修一下 todo 的计数"]);
+    const ran = await cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--profile", "standard", "--session", "pf1", "修一下 todo 的计数"]);
     expect([0, 1], "demo 剧本允许失败 ⇒ 只拒用法错 2").toContain(ran.status);
-    // 同一档回放：零档位漂移。
-    const same = cli(ws, ["--replay", "pf1", "--profile", "standard"]);
+    // 同一档回放与换一档回放均为只读 --replay，可并行跑。
+    const [same, deep] = await Promise.all([
+      cliAsync(ws, ["--replay", "pf1", "--profile", "standard"]),
+      cliAsync(ws, ["--replay", "pf1", "--profile", "deep"]),
+    ]);
     expect(same.status).toBe(0);
     expect(same.stdout).not.toMatch(/kernelMaxSteps=/);
-    // 换一档回放：必须点名步数变了——证明回放读的是这次的旗标，不是设置盘的 auto。
-    const deep = cli(ws, ["--replay", "pf1", "--profile", "deep"]);
     expect(deep.status).toBe(0);
     expect(deep.stdout).toMatch(/kernelMaxSteps=50→120/);
   });
@@ -221,7 +250,7 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
     const src = await seedSession(ws, "seed2", 2);
     const srcBefore = sha(src);
     const point = forkPointOf(await replay(src), 1) as { lastIncluded: number };
-    const r = cli(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed2", "--from", "1", "换条路重跑"]);
+    const r = await cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed2", "--from", "1", "换条路重跑"]);
     expect([0, 1], "demo 剧本里有失败工具调用 ⇒ 允许 exit 1；2 是用法错，不许").toContain(r.status);
     expect(r.stderr).toContain("已分叉：seed2 前 1 轮");
     expect(r.stderr).toContain("指针，不复制父事件");
@@ -236,7 +265,7 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
       .toMatchObject({ fork: { from_session_path: realpathSync(src), boundary_event_id: point.lastIncluded, from_session_id: "seed2" } });
     expect(readFileSync(target, "utf8"), "父事件不得被复制进子文件").not.toContain("第 1 轮回复");
     // 续跑：接着新会话再跑一轮，源会话仍不变
-    const r2 = cli(ws, ["--provider", "demo", "--mode", "auto", "--session", "seed2-f1", "再来一轮"]);
+    const r2 = await cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--session", "seed2-f1", "再来一轮"]);
     expect([0, 1]).toContain(r2.status);
     const grown = readFileSync(target, "utf8");
     expect(grown).toContain("再来一轮");
@@ -246,12 +275,14 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
   it("--fork 的用法闸：轮次越界 exit 2；目标已存在 exit 2（不覆盖既有转录）", async () => {
     const ws = mkws();
     await seedSession(ws, "seed3", 2);
-    const bad = cli(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed3", "--from", "9", "x"]);
+    const [bad, first] = await Promise.all([
+      cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed3", "--from", "9", "x"]),
+      cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed3", "--from", "2", "先占住"]),
+    ]);
     expect(bad.status).toBe(2);
     expect(bad.stderr).toMatch(/超出可见历史|超出会话轮数/);
-    const first = cli(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed3", "--from", "2", "先占住"]);
     expect([0, 1]).toContain(first.status);
-    const again = cli(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed3", "--from", "2", "再占一次"]);
+    const again = await cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--fork", "seed3", "--from", "2", "再占一次"]);
     expect(again.status).toBe(2);
     expect(again.stderr).toContain("目标会话已存在");
   });
@@ -279,7 +310,7 @@ describe("真跑 bin：--replay 只读 / --fork 不污染原历史 / 中断后�
     const afterInterrupt = await replay(logPath);
     expect(afterInterrupt.length).toBeGreaterThan(0);
     // 续跑：照常追加，且新的一轮在重放里读得到
-    const r = cli(ws, ["--provider", "demo", "--mode", "auto", "--session", "seed4", "接着来"]);
+    const r = await cliAsync(ws, ["--provider", "demo", "--mode", "auto", "--session", "seed4", "接着来"]);
     expect([0, 1]).toContain(r.status);
     const finalEvents = await replay(logPath);
     expect(finalEvents.some((e) => e.type === "user_message" && e.content === "接着来")).toBe(true);

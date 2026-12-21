@@ -2,8 +2,8 @@
 // 逐个 handler 各有 10k 上限，不等于拼起来的 additionalContext 有界；而那一串要进
 // 每条 tool_result 尾部（loop.ts）与每轮系统文本（agent-runner.ts）。
 // 注意 dedupKey = handler.command 的 JSON ⇒ 每个 handler 必须给不同命令，否则跨层去重会并成一个。
-import { describe, expect, it } from "vitest";
-import { mkdtemp } from "node:fs/promises";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -26,8 +26,14 @@ function hooksFor(event: HookEventName, count: number): LoadedHookDef[] {
   }));
 }
 
+const tempDirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
 async function engine(event: HookEventName, outcomes: Outcome[]): Promise<HookEngine> {
   const root = await mkdtemp(join(tmpdir(), "hook-budget-"));
+  tempDirs.push(root);
   const exec: HookEngineOptions["exec"] = async (command) => {
     const text = Array.isArray(command) ? command.join(" ") : String(command);
     const i = Number(text.slice("hook-".length));

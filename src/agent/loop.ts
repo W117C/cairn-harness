@@ -617,7 +617,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
 
   const enforceQualityGate = async (step: number): Promise<void> => {
     if (!wroteThisRun || opts.signal?.aborted) return;
-    const lastVerify = [...seen].reverse().find((event) => event.type === "verify_result");
+    let lastVerify: Extract<AgentEvent, { type: "verify_result" }> | undefined;
+    for (let i = seen.length - 1; i >= 0; i--) {
+      const event = seen[i]!;
+      if (event.type === "verify_result") {
+        lastVerify = event;
+        break;
+      }
+    }
     if (lastVerify?.ok && !wroteSinceVerifyBeat) return;
 
     let reason = "quality gate: writes happened but no verification ran (no verifier surface or auto-verify disabled)";

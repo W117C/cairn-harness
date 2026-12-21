@@ -10,7 +10,8 @@ import {
   readdir,
   realpath,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { isWithinOrEqual as within } from "./path-within";
 import type { StagedPluginSource } from "./plugin-source";
 
 export const MAX_LOCAL_PLUGIN_FILES = 5_000;
@@ -24,11 +25,6 @@ interface TreeFile {
 }
 
 const authorizedLocalSources = new Set<string>();
-
-function within(base: string, target: string): boolean {
-  const rel = relative(base, target);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
-}
 
 function overlaps(left: string, right: string): boolean {
   return within(left, right) || within(right, left);

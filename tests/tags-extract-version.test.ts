@@ -9,9 +9,9 @@
 //  ① 版本号必须由 pattern 文本派生（手写常量 = 下一处漂移磁铁）；
 //  ② **map 侧**读到版本不符的条目必须当 miss（含旧条目根本没有 `v` 字段这一格）；
 //  ③ **impact 侧**同上——两份缓存各判各的，只在一面实现等于另一面静默失效。
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, beforeEach } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TAGS_EXTRACT_VERSION, TAGS_PATTERNS, tagsExtractVersion } from "../src/agent/map/parse.js";
@@ -20,6 +20,12 @@ import { buildImpact } from "../src/agent/impact/index.js";
 
 let ws = "";
 let cacheDir = "";
+afterEach(async () => {
+  if (ws !== "") await rm(ws, { recursive: true, force: true });
+  if (cacheDir !== "") await rm(cacheDir, { recursive: true, force: true });
+  ws = "";
+  cacheDir = "";
+});
 beforeEach(async () => {
   ws = await mkdtemp(join(tmpdir(), "tagsver-ws-"));
   cacheDir = await mkdtemp(join(tmpdir(), "tagsver-cache-"));

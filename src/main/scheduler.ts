@@ -220,12 +220,10 @@ function onJournalPath<T>(file: string, job: () => Promise<T>): Promise<T> {
   const prev = journalChain.get(file);
   const next = (prev === undefined ? Promise.resolve() : prev.catch(() => undefined)).then(job);
   journalChain.set(file, next);
-  void next.then(
-    () => {
-      if (journalChain.get(file) === next) journalChain.delete(file);
-    },
-    () => {},
-  );
+  const cleanup = (): void => {
+    if (journalChain.get(file) === next) journalChain.delete(file);
+  };
+  void next.then(cleanup, cleanup);
   return next;
 }
 
@@ -1422,7 +1420,14 @@ export class Scheduler {
     if (hit && hit.sig === sig) return { state: hit.state, reason: hit.reason };
     try {
       const events = await replay(p);
-      const term = [...events].reverse().find((x): x is Extract<AgentEvent, { type: "automation_completed" }> => x.type === "automation_completed");
+      let term: Extract<AgentEvent, { type: "automation_completed" }> | undefined;
+      for (let i = events.length - 1; i >= 0; i--) {
+        const x = events[i]!;
+        if (x.type === "automation_completed") {
+          term = x;
+          break;
+        }
+      }
       if (!term) {
         this.termCache.delete(p);
         return null;

@@ -1,20 +1,31 @@
 /* Settings keeps the workbench palette; spacing and alignment carry its hierarchy. */
-.sp-page .sp-shell { grid-template-columns: 208px minmax(0, 1fr); }
-.sp-page .sp-nav { background: hsl(var(--bg-200)); padding: 20px 12px 16px; gap: 3px; overflow: hidden; }
-.sp-page .sp-nav-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 10px 10px; }
+.sp-page .sp-shell { grid-template-columns: 224px minmax(0, 1fr); }
+.sp-page .sp-nav { background: hsl(var(--bg-200)); padding: 14px 12px; gap: 3px; overflow: hidden; }
+.sp-page .sp-nav-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
 .sp-page .sp-nav-title { font-size: var(--fs-body-lg); }
-.sp-page .sp-back { margin: 0; }
+.sp-page .sp-back { height: 32px; margin: 0; background: transparent; border-color: transparent; font-size: var(--fs-body-sm); }
+.sp-page .sp-back:hover { background: hsl(var(--text-000) / var(--alpha-hover)); }
 .sp-page .sp-nav-search { height: 32px; margin-bottom: 8px; padding: 0 2px 0 8px; }
 .sp-page .sp-nav-search-x { width: 28px; height: 28px; border-radius: var(--radius-xs); }
 .sp-page .sp-nav-sections { flex: 1; min-height: 0; overflow-y: auto; }
-.sp-page .sp-nav-item { min-height: 34px; height: auto; padding: 7px 10px; font-size: var(--fs-body-sm); text-align: left; }
+.sp-page .sp-nav-item { min-height: 32px; height: auto; padding: 5px 10px; font-size: var(--fs-body-sm); text-align: left; }
 .sp-page .sp-nav-group + .sp-nav-group { margin-top: 12px; }
 .sp-page .sp-nav-label { padding: 4px 10px 6px; }
-.sp-page .sp-body { padding: 34px 48px 56px; }
+.sp-page .sp-body { padding: 32px 44px 56px; }
 /* 2026-11-02：760px 上限在 1440 宽的窗口里留下整屏右侧空白，且标题比页面标题轻。
    放宽到 880px（仍留出可读行长），标题抬到与页面标题同一档。 */
 .sp-page .sp-body > .ss-page { max-width: 880px; margin: 0 auto; width: 100%; }
-.sp-page .ss-head { margin-bottom: 28px; }
+.sp-page .ss-head { margin-bottom: 24px; }
+.sp-page .ap-body > .page-frame { padding: 0; max-width: none; }
+.sp-page .page-frame-title { font-size: 26px; letter-spacing: -0.02em; }
+.graduated-skills:not(:first-child) { margin-top: var(--space-lg); }
+.graduated-skills h3 { color: hsl(var(--text-000)); font-size: var(--fs-body-md); letter-spacing: normal; margin-bottom: 12px; }
+.graduated-skills .ap-li {
+  align-items: center; padding: 14px; border-top: 1px solid var(--hairline);
+  font-size: var(--fs-body-sm); flex-wrap: wrap;
+}
+.graduated-skills .p { flex: 1 1 200px; }
+.graduated-skills .mini-btn { min-height: 30px; padding-inline: 12px; }
 .sp-page .ss-head > .ss-title {
   margin: 0;
   font-family: inherit;
@@ -51,7 +62,7 @@
 }
 .sp-page .ss-row:first-child { border-top: 0; }
 .sp-page .ss-row-main { gap: 5px; }
-.sp-page .ss-row-label { font-size: var(--fs-body-sm); }
+.sp-page .ss-row-label { font-size: var(--fs-body-md); }
 .sp-page .ss-row-desc { max-width: 64ch; font-size: var(--fs-caption-sm); color: hsl(var(--text-200)); line-height: 1.65; }
 .sp-page .ss-row-ctl { width: auto; max-width: none; justify-content: flex-end; }
 .sp-page .ss-inline { max-width: 100%; }
@@ -124,15 +135,4 @@
   .sp-page .sp-shell { grid-template-columns: 184px minmax(0, 1fr); }
   .sp-page .sp-nav { padding: 18px 10px 14px; }
   .sp-page .sp-body { padding: 26px 24px 40px; }
-}
-
-/* ── 2026-12-18 设置页视觉收口 ─────────────────────────────────────────────
-   ① 页头与正文之间给一条发丝线：标题不再是悬在空中的一句大字；
-   ② 导航选中态加 2px 竖标（只加形状，不加新色相——沿用 2026-11-01 的中性用色法）。 */
-.sp-page .ss-head { padding-bottom: 18px; border-bottom: 1px solid var(--hairline); }
-.sp-page .sp-nav-item { position: relative; border-radius: var(--radius-field); }
-.sp-page .sp-nav-item.on::before {
-  content: "";
-  position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px;
-  border-radius: 2px; background: hsl(var(--text-300));
 }

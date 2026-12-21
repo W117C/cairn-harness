@@ -21,8 +21,7 @@
 .ns-result { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-body-sm); color: hsl(var(--text-100)); line-height: 1.65; overflow-wrap: anywhere; margin: 0 0 8px; }
 .ns-result svg { flex-shrink: 0; margin-top: 4px; }
 .ns-result.error { color: hsl(var(--color-risk)); }
-.ns-spinner { animation: ns-spin 1s linear infinite; }
-@keyframes ns-spin { to { transform: rotate(360deg); } }
+.ns-spinner { animation: spin 1s linear infinite; }
 @media (max-width: 760px) { .ns-context { flex-wrap: wrap; } .ns-status { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .ns-spinner { animation: none; } }
 

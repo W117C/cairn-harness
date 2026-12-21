@@ -4,7 +4,8 @@
 // ⑴ 每格 cause 挂在**哪个已有判定**上（超时布尔 / 退出码 127 / pnpm 自己那一行 / `(none)` 哨兵 / 钩子 catch）；
 // ⑵ 反向一侧：同一串文字出现在**不是行首**的位置时不许判成环境红（§9.1 否掉文案匹配的理由还在）；
 // ⑶ 事件穿流：loop 落进事件流的那条 verify_result 真带上了 cause（生产者上游必须有观测者）。
-import { describe, expect, it } from "vitest";
+import { rmSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
 import {
   classifyVerifyFailure,
   runVerifyOutcome,
@@ -180,12 +181,19 @@ describe("事件穿流：loop 落的那条 verify_result 真带 cause", () => {
   });
 });
 
+const tempDirs: string[] = [];
+afterAll(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
+
 /** 造一个"什么都没配"的空仓：runVerifyOutcome 该落到 (none) 哨兵。 */
 async function mkTmpEmptyRepo(): Promise<string> {
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
-  return fs.mkdtempSync(path.join(os.tmpdir(), "dsh-verify-empty-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-verify-empty-"));
+  tempDirs.push(dir);
+  return dir;
 }
 
 describe("pipefail：管道里的失败不得被尾端吞掉（25 页施工回归）", () => {

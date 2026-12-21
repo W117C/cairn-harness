@@ -427,21 +427,21 @@ export function selectMicroPrune(
     acc += t;
     tailStart = id;
   }
+  const unitContaining = (id: number): AtomicUnit | undefined => {
+    let lo = 0;
+    let hi = ctx.units.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const u = ctx.units[mid]!;
+      if (id <= u.lo) hi = mid - 1;
+      else if (id > u.hi) lo = mid + 1;
+      else return u; // u.lo < id <= u.hi
+    }
+    return undefined;
+  };
   for (let guard = 0; guard < 1000; guard++) {
     // P2-4 同款二分（units 按 lo 升序互不重叠，语义与原线性 find 逐位等价）——本文件
     // keepFirstSet/selectCut 两处已按各自审查根因换成二分/指针，这里收掉最后一个线性 find。
-    const unitContaining = (id: number): AtomicUnit | undefined => {
-      let lo = 0;
-      let hi = ctx.units.length - 1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const u = ctx.units[mid]!;
-        if (id <= u.lo) hi = mid - 1;
-        else if (id > u.hi) lo = mid + 1;
-        else return u; // u.lo < id <= u.hi
-      }
-      return undefined;
-    };
     const u = unitContaining(tailStart);
     if (!u) break;
     tailStart = u.lo;
@@ -731,7 +731,10 @@ function reasonOf(toolName: string, args: Record<string, unknown>, output: strin
 export function extractTriedRejected(events: readonly AgentEvent[]): string[] {
   const calls = new Map<string, { name: string; args: Record<string, unknown> }>();
   // provider 的 callId 只在各自流内唯一；父/worker 重号时不能借用另一条流的工具与参数。
-  const streamKey = (e: AgentEvent, id: string): string => JSON.stringify([hasWorkerAttribution(e) ? (e as { agent_id: string }).agent_id : "", id]);
+  const streamKey = (e: AgentEvent, id: string): string => {
+    const agent = hasWorkerAttribution(e) ? (e as { agent_id: string }).agent_id : "";
+    return `${String(agent.length)}:${agent}:${id}`;
+  };
   const plans = new Map<string, string>();
   for (const e of events) {
     if (e.type === "tool_call") calls.set(streamKey(e, e.id), { name: e.name, args: e.args });

@@ -344,18 +344,43 @@ export function hookEnv(opts: {
  *  回落成 `value === "*"` ⇒ CC hooks.json 里最常见的写法**永不命中**；而 `"Edit"` 这类
  *  纯精确名被当正则做**非锚定**子串匹配 ⇒ 顺手多命中 NotebookEdit / EditFile（钩子在用户
  *  没点名的工具上跑了，比不跑更坏）。 */
+type CompiledMatcher =
+  | { kind: "names"; set: Set<string> }
+  | { kind: "regex"; re: RegExp }
+  | { kind: "invalid" };
+
+const MATCHER_CACHE_MAX = 256;
+const matcherCache = new Map<string, CompiledMatcher>();
+
+function compileMatcher(matcher: string): CompiledMatcher {
+  const cached = matcherCache.get(matcher);
+  if (cached !== undefined) return cached;
+  let compiled: CompiledMatcher;
+  if (/^[A-Za-z0-9_,|\- ]+$/.test(matcher)) {
+    const names = matcher.split(/[ ,|]+/).filter((s) => s !== "");
+    compiled = { kind: "names", set: new Set(names) };
+  } else {
+    try {
+      compiled = { kind: "regex", re: new RegExp(matcher) };
+    } catch {
+      compiled = { kind: "invalid" };
+    }
+  }
+  if (matcherCache.size >= MATCHER_CACHE_MAX) {
+    const oldest = matcherCache.keys().next().value;
+    if (oldest !== undefined) matcherCache.delete(oldest);
+  }
+  matcherCache.set(matcher, compiled);
+  return compiled;
+}
+
 function matcherHits(matcher: string | undefined, value: string | undefined): boolean {
   if (matcher === undefined || matcher === "" || matcher === "*") return true;
   if (value === undefined) return false;
-  if (/^[A-Za-z0-9_,|\- ]+$/.test(matcher)) {
-    const names = matcher.split(/[ ,|]+/).filter((s) => s !== "");
-    return names.length > 0 && names.includes(value);
-  }
-  try {
-    return new RegExp(matcher).test(value);
-  } catch {
-    return value === matcher; // 非法正则退化为精确匹配
-  }
+  const compiled = compileMatcher(matcher);
+  if (compiled.kind === "names") return compiled.set.size > 0 && compiled.set.has(value);
+  if (compiled.kind === "regex") return compiled.re.test(value);
+  return value === matcher; // 非法正则退化为精确匹配
 }
 
 /** 跨层去重键：按类型分域的「这条钩子的身份」。

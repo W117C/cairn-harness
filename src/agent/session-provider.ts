@@ -103,8 +103,8 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
         description:
           "只读指定文件：workspace 相对路径；项目外附件经本轮批准可用其绝对路径（不继承 worker）。" +
           "offset/limit 按 1-based 行取片段；目录列条目；二进制拒读。" +
-          "看函数定义用 focus_symbol（精确名，返回定义±3 行）；看指定行用 focus_line。限单文件，不能与 offset/limit/paths 同用。" +
-          "**要一次看多份小文件（十几支源码/测试）就用 paths 数组**：一次交回多份，仍受同一道 50KB 帽——一轮一支读会吃掉步数预算；已读内容勿重读。" +
+          "看函数定义用 focus_symbol；看指定行用 focus_line（限单文件）。" +
+          "**要一次看多份小文件（十几支源码/测试）就用 paths 数组**——一轮一支读会吃掉步数预算；已读内容勿重读。" +
           "改动前读原文并取 3–5 行替换上下文；找内容/文件名用 grep/glob。",
         parameters: obj(
           {
@@ -467,7 +467,7 @@ export function gateToolSpecs(mode?: PermissionMode): GlmToolSpec[] {
           "派生子 agent 分担任务：read=只读调研，write=写盘实现（声明写租约），pipeline=多阶段依赖链，supervise=受限自环。" +
           "何时用：活能拆成**各自独立验收**的几块，且并行确实省墙钟（例如同时调研三个不相干的模块）。" +
           "何时不用：下一步要等它的结果（那是关键路径，自己做完更快）；单一改动；任务小到一两轮能完——拆了要付任务书与合并的钱。" +
-          "worker 看不到本会话历史，task 必须自包含（目标 / 涉及文件 / 验收口径）。派完先 wait_for_agents 收队，没拿到回执不得转述它的结论。",
+          "worker 看不到本会话历史，task 必须自包含。派完先 wait_for_agents 收队，没拿到回执不得转述它的结论。",
         parameters: obj(
           {
             task: { type: "string", description: "自包含任务书：目标 / 涉及文件 / 验收口径（mode=pipeline 时可空，由 stages 承载）" },
@@ -1291,8 +1291,11 @@ export function createSessionProvider(
   /** 最近一条 user_message 原文。问句的两个消费者共用这一个取料点：切片进 `mentionedIdents`、
    *  整句进 `queryText`（各找各的就是「同一件事两份副本」那一族，副本会漂）。 */
   const lastUserContent = (events: AgentEvent[]): string => {
-    const lastUser = [...events].reverse().find((e) => e.type === "user_message");
-    return lastUser && lastUser.type === "user_message" ? lastUser.content : "";
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e !== undefined && e.type === "user_message") return e.content;
+    }
+    return "";
   };
   const mentionedFromEvents = (events: AgentEvent[]): string[] => {
     const idents = new Set<string>();
@@ -1323,6 +1326,7 @@ export function createSessionProvider(
     declared: readonly GlmToolSpec[],
     surface: ReturnType<typeof planSurfaceBudget>,
     volatile: { memoryChars: number; skillsBlockChars: number; mapChars: number; attachmentContextChars: number },
+    getSentToolSpecChars: () => number,
   ): Promise<void> => {
     try {
       const signature = declared.map((s) => s.function.name).join("|");
@@ -1344,7 +1348,7 @@ export function createSessionProvider(
         declaredToolCount: declared.length,
         declaredToolSpecChars: surface.account.toolSpecChars,
         sentToolCount: surface.specs.length,
-        sentToolSpecChars: surfaceSpecChars(surface.specs),
+        sentToolSpecChars: getSentToolSpecChars(),
         baseSystemChars: opts.system?.length ?? 0,
         volatileChars,
         memoryChars: volatile.memoryChars,
@@ -1512,6 +1516,16 @@ export function createSessionProvider(
           })
         : null;
       const tools = surface ? surface.specs : declaredTools;
+      let cachedSentToolSpecChars: number | null = null;
+      const getSentToolSpecChars = (): number => {
+        if (cachedSentToolSpecChars !== null) return cachedSentToolSpecChars;
+        if (!tools) return (cachedSentToolSpecChars = 0);
+        if (tools.length === 0) return (cachedSentToolSpecChars = 2);
+        if (surface && surface.shortened.length === 0 && surface.dropped.length === 0) {
+          return (cachedSentToolSpecChars = surface.account.toolSpecChars);
+        }
+        return (cachedSentToolSpecChars = surfaceSpecChars(tools));
+      };
       // 降配说明单独成块，不搭 `liveNote` 那条便车：`liveNote` 经 `pluginContext` 进 skills 块，
       // 而没有插件/技能的会话根本没有那一块——接在那儿就是「生产者在、消费者不在」。
       const surfaceNoteText = surface?.note ?? "";
@@ -1538,7 +1552,7 @@ export function createSessionProvider(
         skillsBlockChars: skillsBlock?.length ?? 0,
         mapChars: mapText?.length ?? 0,
         attachmentContextChars,
-      });
+      }, getSentToolSpecChars);
       // 识图：图片只活在进程内存里（不进事件日志，见 image-channel.ts），所以预算的**两边**
       // 都得在这里显式把它们算上。⚠️ 用 `peek` 不用 `take`：硬闸拦下的那一轮什么都没发出去，
       // 不该顺手把图吞掉（2026-11-03 实测：两张 900×1200 的帧被 intake 后请求被拒，重试时模型
@@ -1546,12 +1560,15 @@ export function createSessionProvider(
       const pendingImages = opts.imageChannel?.peek() ?? [];
       // 一张图按像素折 token，不按 base64 字符——base64 的字符数不是 token 数（见 image-budget.ts）。
       const carriedImageTokens = sumImageTokens([...pendingImages, ...(opts.ephemeralImages ?? [])]);
+      const currentBudget = budgetConfig();
+      let cachedFactor: number | null = null;
       // M1d 触发检查：估算含 system/tools/记忆全量开销；B（硬兜底）→ overflow 紧急截断
       if (coordinator && opts.compaction) {
         const factor = calibrateFactor(events);
+        cachedFactor = factor;
         const overhead: AssemblyOverhead = {
           systemChars: (opts.system?.length ?? 0) + (skillsBlock?.length ?? 0) + (opts.attachmentContext?.length ?? 0),
-          toolSchemaChars: tools ? JSON.stringify(tools).length : 0,
+          toolSchemaChars: getSentToolSpecChars(),
           ...opts.compaction.overhead,
           memoryChars,
           mapChars: mapText?.length ?? 0,
@@ -1559,15 +1576,15 @@ export function createSessionProvider(
         // 图片 token 加在**估算结果**上，不进 `overhead`：`overhead` 还要递给压缩器当裁剪目标，
         // 而图片不在事件流里，压历史压不掉它们——把图算进裁剪目标只会白砍一段冷细节。
         const estimate = estimateContextTokens(history, overhead, factor) + carriedImageTokens;
-        const decision = shouldCompact(estimate, budgetConfig());
+        const decision = shouldCompact(estimate, currentBudget);
         // 摊销只可能收紧 tail 预算；overflow 那支由纯函数自己挡掉（已装不下 ⇒ 少压会立刻再撞硬闸）
         const amortize = amortizedCompactionConfig({
           enabled: opts.compaction.amortizeRewriteCost === true,
           headSurvival,
-          config: budgetConfig(),
+          config: currentBudget,
           ...(decision ? { trigger: decision.trigger } : {}),
         });
-        const predictionConfig: CompactionConfig = { ...budgetConfig(), ...(amortize ?? {}) };
+        const predictionConfig: CompactionConfig = { ...currentBudget, ...(amortize ?? {}) };
         if (decision === null) {
           startPrediction(events, estimate, overhead, view, predictionConfig, call?.signal);
         }
@@ -1575,10 +1592,18 @@ export function createSessionProvider(
           // 预测摘要挂起时取消必须立即收束：任务自身带 signal 会自行 unwind，
           // 但这一轮不该等它；后续 throwIfAborted / streamFn 负责终止主请求链。
           if (call?.signal && !call.signal.aborted) {
-            await Promise.race([
-              predictionTask,
-              new Promise<void>((resolve) => call.signal!.addEventListener("abort", () => resolve(), { once: true })),
-            ]);
+            let onAbort: (() => void) | undefined;
+            try {
+              await Promise.race([
+                predictionTask,
+                new Promise<void>((resolve) => {
+                  onAbort = () => resolve();
+                  call.signal!.addEventListener("abort", onAbort, { once: true });
+                }),
+              ]);
+            } finally {
+              if (onAbort !== undefined) call.signal.removeEventListener("abort", onAbort);
+            }
           } else {
             await predictionTask;
           }
@@ -1625,6 +1650,7 @@ export function createSessionProvider(
           compactedThisRound = true;
           pruneFreeRide = true; // 头已经断了：紧接着的那次重组装顺手把该剪的一刀剪掉
           ({ events, history } = await assemble()); // fresh start：重组装（摘要 + tail）
+          cachedFactor = null;
           skillsBlock = pluginContext(events, liveNote);
           mapText = await buildMapText(history);
         } else if (outcome && outcome.kind === "failed" && coordinator.summarizerDisabled) {
@@ -1650,17 +1676,13 @@ export function createSessionProvider(
         // opts.ephemeralImages 是「调用方自己算好的一次性块」（provider-assembly 把两条都透传，
         // 注释明言是两条不同的时机）——旧形状后一个 spread 静默吃掉前一个（潜伏：今天还没有
         // 生产者同时用两条，但形状一留，未来第一个同时用的调用方就会无声丢图）。
-        // 两条识图时机**合并**而不是同键覆盖：imageChannel 是「loop 何时读到，下一轮就附」的活盒子，
-        // opts.ephemeralImages 是「调用方自己算好的一次性块」（provider-assembly 把两条都透传，
-        // 注释明言是两条不同的时机）——旧形状后一个 spread 静默吃掉前一个（潜伏：今天还没有
-        // 生产者同时用两条，但形状一留，未来第一个同时用的调用方就会无声丢图）。
         ...(pendingImages.length > 0 || opts.ephemeralImages !== undefined
           ? { ephemeralImages: [...pendingImages, ...(opts.ephemeralImages ?? [])] }
           : {}),
       });
       // 压缩重写代价的**实测**（不是估算）：本轮装配与上一轮比，头部仍然逐字相同的那段占多少。
       // 只有本轮真的压过才记账——prune/skill 重挂造成的抖动不归这条策略管（它们各有判据）。
-      {
+      if (opts.compaction?.amortizeRewriteCost === true) {
         const requestLayer = serializeLayer(msgs);
         if (compactedThisRound && prevRequestLayer !== "") {
           headSurvival = measureHeadSurvival(prevRequestLayer, requestLayer);
@@ -1671,8 +1693,8 @@ export function createSessionProvider(
       // 无 tokenizer：文本沿用既有校准估算口径；**图片块按像素折 token**——base64 的字符数不是
       // token 数（image-budget.ts 里记着 2026-11-03 那次 185,657 的实测：两张 106KB 的帧被
       // chars/2 折成 142,620 token，而 provider 对同一形态的请求实报 15,939）。超限 fail-closed。
-      const finalConfig = budgetConfig();
-      const factor = calibrateFactor(events);
+      const finalConfig = currentBudget;
+      const factor = cachedFactor ?? calibrateFactor(events);
       // 文本那半沿用既有口径：量之前先把图片载荷换成空串，图片的成本另按 token 加回去。
       const finalChars = JSON.stringify({ messages: withoutImagePayloads(msgs), tools: tools ?? [] }).length;
       const finalImageTokens = imageTokensOfMessages(msgs);

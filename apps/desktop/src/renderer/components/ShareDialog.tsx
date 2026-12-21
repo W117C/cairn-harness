@@ -2,6 +2,7 @@
 // 访问令牌/授权列表可撤销（share-grants.json 只存 token 哈希）。所有用户可见文案走 STR。
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
+import { errorText } from "../../../../../src/error-text";
 import type { ShareExportPreview, ShareGrant, ShareImportPreview, ShareScope } from "../../../../../src/main/ipc-protocol";
 import { STR } from "../strings";
 import { ModalSurface } from "./ModalSurface";
@@ -20,10 +21,6 @@ function scopeLabel(scope: ShareScope): string {
 
 function format(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_match, key: string) => String(vars[key] ?? ""));
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 interface PreviewListProps {

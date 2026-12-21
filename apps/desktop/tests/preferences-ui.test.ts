@@ -8,7 +8,7 @@ const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, im
 
 describe("偏好备份 UI 接线", () => {
   it("AboutSection 有导出/导入按钮；导入先读备份、出确认卡，应用时才 setSettings", () => {
-    const src = read("../src/renderer/components/settings-sections.tsx");
+    const src = read("../src/renderer/components/settings/AboutSection.tsx");
     expect(src).toContain("导出偏好…");
     expect(src).toContain("导入偏好…");
     expect(src).toContain("window.agent.exportPreferences()");

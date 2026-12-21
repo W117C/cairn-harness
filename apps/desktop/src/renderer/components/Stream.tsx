@@ -13,7 +13,7 @@
 // 全部逐字保留（本文件换形态与图标，不动锚）。
 // 图标 = lucide-react（ADR 0003）。
 import { AlertTriangle, BrainCircuit, Check, ChevronRight, ChevronUp, CircleDashed, Copy, Eye, FileCode2, FileText, Folder, GitBranch, Globe, History, Image as ImageIcon, Loader2, SquareTerminal, Undo2, Pin, RotateCw, ThumbsDown, ThumbsUp } from "lucide-react";
-import { Fragment,memo,useEffect,useId,useRef,useState } from "react";
+import { Fragment,memo,useCallback,useEffect,useId,useRef,useState } from "react";
 import type { ChangeDiffPayload } from "../../../../../src/main/change-diff";
 import { eventRefKey, type EventRef } from "../../../../../src/events/session-ref";
 import { anchorKeyOf, type AnchoredEvent } from "../state/session-identity";
@@ -109,7 +109,7 @@ function ToolGlyph(props: { pending?: boolean; interrupted?: boolean; ok?: boole
   return <span className="glyph ok" aria-label="完成"><Check size={12} /></span>;
 }
 
-const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { open: boolean; onToggle: () => void; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void }) {
+const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }> & { open: boolean; onToggleRow: (seq: number) => void; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: (a: NonNullable<Extract<StreamRow, { kind: "tool" }>["artifact"]>) => void }) {
   // Verbose 档默认全展开（蓝本 §3.4）；不给 view（旧消费者/判卷）保持折叠默认。
   // 展开态由 Stream 持有（同工具簇那条理由：收口会把这一行卸载重挂，组件内 state 会归零）。
   const open = props.open;
@@ -141,7 +141,7 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
   }, [open, r.ok, diffPath]);
   return (
     <div className={`row tool${open ? " open" : ""}`} data-event-id={String(r.seq + 1)} data-state={state} data-tool-status={state}>
-      <button className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={props.onToggle}>
+      <button className="tool-head" aria-expanded={open} aria-controls={bodyId} aria-busy={r.pending === true} onClick={() => props.onToggleRow(r.seq)}>
         <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
         <ToolGlyph pending={r.pending} interrupted={r.interrupted} ok={r.ok} />
         <span className="tool-kind" aria-hidden="true"><ToolKindGlyph tool={r.tool} /></span>
@@ -237,7 +237,14 @@ const ToolRow = memo(function ToolRow(props: Extract<StreamRow, { kind: "tool" }
  *
  *  `expanded` 由 Stream 持有（按簇首 seq 记）：收口/展开过程带会把这一簇卸载重挂，
  *  组件内部 state 会随之归零——那正是「收口后展开状态丢了」的成因。 */
-function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; expanded: boolean; onToggle: () => void; openRows: ReadonlySet<number>; onToggleRow: (seq: number) => void; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: StreamActions["onOpenArtifact"] }) {
+function sameToolRow(a: Extract<StreamRow, { kind: "tool" }>, b: Extract<StreamRow, { kind: "tool" }>): boolean {
+  const ka = Object.keys(a) as Array<keyof Extract<StreamRow, { kind: "tool" }>>;
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if (a[k] !== b[k]) return false;
+  return true;
+}
+
+const ToolCluster = memo(function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; expanded: boolean; onToggle: (seq: number) => void; openRows: ReadonlySet<number>; onToggleRow: (seq: number) => void; view?: ViewMode; onCopyText?: StreamActions["onCopyText"]; onOpenArtifact?: StreamActions["onOpenArtifact"] }) {
   const id = useId();
   const open = props.view === undefined || props.view === "verbose" || props.expanded;
   const pending = props.rows.filter((r) => toolStatusOf(r) === "pending");
@@ -274,7 +281,7 @@ function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; expa
   return (
     <div className="toolcluster" data-tool-group={String(props.rows[0]?.seq)} data-open={open ? "true" : "false"}>
       {props.view !== undefined && props.view !== "verbose" && (
-        <button className="tool-group-toggle" aria-expanded={open} aria-controls={id} onClick={props.onToggle}>
+        <button className="tool-group-toggle" aria-expanded={open} aria-controls={id} onClick={() => props.onToggle(props.rows[0]!.seq)}>
           <span className="tool-group-main">
             <ChevronRight className="chev" size={12} aria-hidden="true" />
             <ToolGlyph pending={latest !== undefined} interrupted={latest === undefined && interrupted.length > 0} ok={groupOk} />
@@ -301,14 +308,18 @@ function ToolCluster(props: { rows: Extract<StreamRow, { kind: "tool" }>[]; expa
       <div id={id} className="tool-group-body" hidden={!open}>
         {props.rows.map((r) => <ToolRow key={r.seq} {...r}
           open={props.view === "verbose" || props.openRows.has(r.seq)}
-          onToggle={() => { props.onToggleRow(r.seq); }}
+          onToggleRow={props.onToggleRow}
           {...(props.view !== undefined ? { view: props.view } : {})}
           {...(props.onCopyText !== undefined ? { onCopyText: props.onCopyText } : {})}
           {...(props.onOpenArtifact !== undefined ? { onOpenArtifact: props.onOpenArtifact } : {})} />)}
       </div>
     </div>
   );
-}
+}, (prev, next) =>
+  prev.expanded === next.expanded && prev.view === next.view && prev.onToggle === next.onToggle
+  && prev.openRows === next.openRows && prev.onToggleRow === next.onToggleRow
+  && prev.onCopyText === next.onCopyText && prev.onOpenArtifact === next.onOpenArtifact
+  && prev.rows.length === next.rows.length && prev.rows.every((r, i) => r === next.rows[i] || sameToolRow(r, next.rows[i]!)));
 
 import type { StreamActions } from "../stream-actions";
 
@@ -637,20 +648,20 @@ export const Stream = memo(function Stream(props: {
   // 这一簇会卸载重挂；状态留在组件里就会归零（注释承诺的「收口不重置」也就不成立）。
   const [openClusters, setOpenClusters] = useState<ReadonlySet<number>>(() => new Set());
   const [openRows, setOpenRows] = useState<ReadonlySet<number>>(() => new Set());
-  const toggleCluster = (seq: number): void => {
+  const toggleCluster = useCallback((seq: number): void => {
     setOpenClusters((prev) => {
       const next = new Set(prev);
       if (next.has(seq)) next.delete(seq); else next.add(seq);
       return next;
     });
-  };
-  const toggleRow = (seq: number): void => {
+  }, []);
+  const toggleRow = useCallback((seq: number): void => {
     setOpenRows((prev) => {
       const next = new Set(prev);
       if (next.has(seq)) next.delete(seq); else next.add(seq);
       return next;
     });
-  };
+  }, []);
   const refOfRow = (seq: number): EventRef | undefined => props.refs?.get(seq);
   const keyOf = (prefix: string, seq: number): string => {
     const ref = refOfRow(seq);
@@ -715,7 +726,7 @@ export const Stream = memo(function Stream(props: {
         node: (
           <ToolCluster rows={toolRows}
             expanded={openClusters.has(toolRows[0]!.seq)}
-            onToggle={() => { toggleCluster(toolRows[0]!.seq); }}
+            onToggle={toggleCluster}
             openRows={openRows}
             onToggleRow={toggleRow}
             {...(view !== undefined ? { view } : {})}

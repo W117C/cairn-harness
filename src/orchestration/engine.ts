@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { AgentEvent } from "../events";
 import { decideRuntimeControl, expandRuntimeFlow, runtimeGroups } from "./control-node";
+import { sha256Json as hash } from "./remote-protocol";
 import { OrchestrationStore } from "./store";
 import { parsePlan } from "./validate";
 import { nextActions } from "./schedule";
@@ -19,7 +20,6 @@ import type {
 } from "./types";
 
 const ACTIONS = new Set(["approve_plan", "reject_plan", "pause_plan", "resume_plan", "cancel_plan", "pause_task", "resume_task", "cancel_task", "takeover_task", "retry_task", "merge_task", "reject_merge", "rollback_task"]);
-function hash(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 const own = <T>(record: Record<string, T>, key: string): T | undefined => Object.hasOwn(record, key) ? record[key] : undefined;
 function nonempty(value: unknown, name: string): asserts value is string { if (typeof value !== "string" || !value.trim() || value.length > 256) throw new Error(name + " is invalid"); }
 function cost(value: number): void { if (!Number.isFinite(value) || value < 0) throw new Error("backend returned invalid spent_usd"); }

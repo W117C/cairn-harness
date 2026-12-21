@@ -7,10 +7,20 @@
 // （`outputs/eval-harness-face-2026-10-04/verdict.md` §4.2.1「通路齐备、样本为零」）。
 // 这组测试钉的不是「算得对不对」（`tests/gym-draft.test.ts` 已钉），而是**这条跳真的会被走**：
 // 摘掉 distill 里那句调用 ⇒ 第 1 条必须红（本仓纪律：接线要钉在消费端，不钉在函数导出上）。
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+
+const tempDirs: string[] = [];
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+afterAll(async () => {
+  await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
 
 import type { AgentEvent } from "../src/events";
 import type { Provider, ModelOutput } from "../src/providers";
@@ -47,7 +57,7 @@ const GREEN: AgentEvent[] = [
 
 /** 造一个「自带靶场」的工作区：只有 `fixtures/gym/index.json` 在场，草稿才有落点。 */
 async function gymWorkspace(): Promise<string> {
-  const ws = await mkdtemp(join(tmpdir(), "gymdraft-wire-"));
+  const ws = await makeTempDir("gymdraft-wire-");
   await mkdir(join(ws, "fixtures", "gym"), { recursive: true });
   await writeFile(join(ws, "fixtures", "gym", "index.json"), JSON.stringify({ version: 1, cases: [] }), "utf8");
   return ws;
@@ -137,7 +147,7 @@ describe("writeDraftFromFailedSession（失败轨迹 ⇒ 盘上草稿）", () =>
   });
 
   it("④ 工作区没有靶场（fixtures/gym/index.json 缺席）⇒ 不落草稿：产品跑在别人的仓里不该撒文件", async () => {
-    const ws = await mkdtemp(join(tmpdir(), "gymdraft-nogym-"));
+    const ws = await makeTempDir("gymdraft-nogym-");
     const events = await replay(await writeLog(ws, "sess-x.jsonl", FAILING));
     const out = await writeDraftFromFailedSession({ events, caseId: "sess-x", digest: failureDigestFromEvents(events), workspace: ws });
     expect(out.skipped).toBe("no-gym-workspace");

@@ -82,7 +82,7 @@ describe("AboutSection：运行诊断入口", () => {
   });
 
   it("接线：走 window.agent.doctor()，同时读 providerKeyStatus 合成凭据行", () => {
-    const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings-sections.tsx", import.meta.url)), "utf8");
+    const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/settings/AboutSection.tsx", import.meta.url)), "utf8");
     expect(src).toContain("window.agent.doctor()");
     expect(src).toContain("window.agent.providerKeyStatus().catch(() => null)");
     expect(src).toContain('aria-label="诊断结果"');

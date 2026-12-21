@@ -18,6 +18,9 @@ import { fileURLToPath } from "node:url";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { readAppSurface } from "./helpers/app-surface";
+
+const appSurface = readAppSurface();
 import { UpdateOffer, checkUpdateState, withOpenError } from "../src/renderer/components/SettingsPanel";
 
 const DOWNLOAD_URL = "https://downloads.example.com/cairn/2.0.0/cairn.dmg";
@@ -148,7 +151,7 @@ describe("接线守卫：面板真的用上了更新通道", () => {
   });
 
   it("渲染层不自己开外链：没有 window.open( 调用，也没有 location.href 赋值", () => {
-    expect(src).not.toMatch(/window\.open\s*\(/);
-    expect(src).not.toMatch(/location\s*\.\s*href\s*=/);
+    expect(appSurface).not.toMatch(/window\.open\s*\(/);
+    expect(appSurface).not.toMatch(/location\s*\.\s*href\s*=/);
   });
 });
