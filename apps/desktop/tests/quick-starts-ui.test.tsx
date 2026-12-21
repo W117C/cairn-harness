@@ -134,6 +134,9 @@ describe("空屏（App 源文哨兵 · P2-1）", () => {
     expect(appSrc).toContain('workspaceReadText("package.json")');
     expect(appSrc).toContain("emptyCache.current.set(ws, surface)");
     expect(appSrc).toContain("sessionsLoaded");
+    // 最近活动变了（离开空屏再回来 / 会话清单更新）不能读旧缓存；标题取 mtime 最新。
+    expect(appSrc).toContain("emptyCache.current.clear()");
+    expect(appSrc).toContain("latestSessionTitle");
   });
 
   it("旧文案清退：「⌘N 任何时候回到这个页面」与写死 pill 不再出现", () => {

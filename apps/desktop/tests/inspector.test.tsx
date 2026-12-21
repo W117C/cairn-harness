@@ -197,6 +197,14 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
     expect(appSrc).toContain('<Separator className="pane-handle" aria-label="调整检查器宽度" />');
   });
 
+  it("没有对话时不挂载右侧面板，进入会话后再按偏好展开", () => {
+    const app = readFileSync(fileURLToPath(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url)), "utf8");
+    expect(app).toMatch(/\{activeId !== null && <WorkbenchInspector\b/);
+    expect(app).toContain("const covering = activeId !== null && overlay && !inspectorCollapsed");
+    expect(appSrc).toContain("if (inspectorCollapsed) inspectorRef.current?.collapse();");
+    expect(appSrc).toContain("inert={inspectorCollapsed}");
+  });
+
   it("检查器开合状态与 imperative collapse 同步（inert 不靠 Panel onResize）", () => {
     // 2026-10-20 真机：带窗格重载后 Panel 实际宽 ~293，但 inspectorCollapsed 初值 true ⇒
     // inert 挂在可见面板上；开合状态必须与布局同一个事实源。

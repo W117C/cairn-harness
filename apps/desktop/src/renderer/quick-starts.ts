@@ -14,6 +14,23 @@ export interface QuickStartInput {
 /** 通用回退建议（不足 3 条时补足；无任何具体文件名）。 */
 export const QUICK_START_FALLBACK: readonly string[] = STR.quickStarts.fallback;
 
+/** 最近一次有标题的会话（mtimeMs 最新；传 workspace 只在该项目里找）。 */
+export function latestSessionTitle(
+  sessions: readonly { workspace?: string; mtimeMs?: number; title?: string }[],
+  workspace: string | null,
+): string | null {
+  let title: string | null = null;
+  let at = -Infinity;
+  for (const s of sessions) {
+    if (workspace !== null && s.workspace !== workspace) continue;
+    const t = s.title?.trim() ?? "";
+    if (t === "") continue;
+    const m = s.mtimeMs ?? 0;
+    if (m > at) { at = m; title = t; }
+  }
+  return title;
+}
+
 /**
  * 排序即优先级表：继续上次 → 未提交改动计数 → 跑测试 → 解释结构；
  * 不足 3 条以 FALLBACK 补足去重（同文不重复上屏）；上限 4 条。

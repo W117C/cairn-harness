@@ -32,11 +32,13 @@ describe("工作台工具入口", () => {
     expect(html).not.toContain("tb-action-count");
   });
 
-  it("首页只保留窗口级工具入口", () => {
+  it("首页只保留窗口级工具入口，不显示对话侧栏按钮", () => {
     const html = renderToStaticMarkup(<WorkbenchTools {...props} hasSession={false} />);
     expect(html).toContain('aria-label="工作台工具"');
     expect(html).not.toContain("查看本会话改动");
     expect(html).not.toContain("tb-action-count");
+    expect(html).not.toContain('aria-label="活动面板"');
+    expect(html).not.toContain('aria-label="侧面板"');
   });
 
   it("菜单精简为两段六项（2026-11-04 业主「容纳的东西太多了」），内容包 Portal", () => {

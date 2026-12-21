@@ -1,5 +1,5 @@
-import { ChevronRight, X } from "lucide-react";
-import { lazy, Suspense, useEffect } from "react";
+import { X } from "lucide-react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import type { AgentEvent, RunAttachmentReference } from "../../../../../src/main/ipc-protocol";
@@ -8,7 +8,8 @@ import type { AppDestination } from "../app-controls";
 import type { ChangesFocus } from "../components/ChangesPane";
 import { PaneMenu, paneIcons } from "../components/PaneMenu";
 import { Inspector, type ActivityContext } from "../components/Inspector";
-import { movePane, type PaneKind } from "../components/panes";
+import { PANE_META, movePane, type PaneKind } from "../components/panes";
+import { paneShortcutKeys } from "../pane-shortcuts";
 import type { SendOutcome } from "../state/run-queue";
 
 const PaneDock = lazy(() => import("../components/PaneDock").then((m) => ({ default: m.PaneDock })));
@@ -92,6 +93,11 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
     setPaneTabs,
   } = props;
 
+  // 首页不挂载本组件（没有对话不显示右栏）；进入会话后按当前偏好收起/展开。
+  useLayoutEffect(() => {
+    if (inspectorCollapsed) inspectorRef.current?.collapse();
+  }, []);
+
   // 覆盖层出现后焦点不能停在被挡住的输入区，切标签时保留工具内部焦点。
   useEffect(() => {
     if (!overlay || inspectorCollapsed || destination !== "chat" || settingsOpen) return;
@@ -123,7 +129,7 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
         {overlay && !inspectorCollapsed && (
           <button className="panel-shade" tabIndex={-1} aria-label="收起工作面板" onClick={closeInspectorAndRestoreFocus} />
         )}
-        <div className="inspector-col" ref={inspectorColRef} tabIndex={-1} role="region" aria-label={activity ? "活动" : "工作面板"} data-panes-open={!activity ? "true" : undefined}>
+        <div className="inspector-col" ref={inspectorColRef} inert={inspectorCollapsed} tabIndex={-1} role="region" aria-label={activity ? "活动" : "工作面板"} data-panes-open={!activity ? "true" : undefined}>
           <Inspector
             preferActivity
             context={context}
@@ -138,17 +144,17 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
           />
           {!activity && paneTabs.length === 0 && (
             <section className="panel-launcher" aria-label="侧面板工具">
-              <header className="workspace-header">
-                <strong>侧面板</strong>
+              <header className="workspace-header panel-launcher-head">
                 <PaneMenu tabs={paneTabs} onOpen={openPane} />
                 <button className="iconbtn" aria-label="关闭侧面板" onClick={toggleInspector}><X size={16} /></button>
               </header>
               <div className="panel-choices">
-                <h3>在侧面板中打开</h3>
-                {(["changes", "browser", "file", "terminal"] as const).map(kind => {
+                {(["changes", "file", "terminal", "browser"] as const).map(kind => {
                   const Icon = paneIcons[kind];
-                  const label = { changes: "改动", browser: "浏览器", file: "文件", terminal: "终端" }[kind];
-                  return <button key={kind} onClick={() => openPane(kind)}><Icon size={17} />{label}<ChevronRight size={14} /></button>;
+                  return <button key={kind} onClick={() => openPane(kind)}>
+                    <Icon size={17} /><span>{PANE_META[kind].label}</span>
+                    <span className="panel-shortcut">{paneShortcutKeys(kind)}</span>
+                  </button>;
                 })}
               </div>
             </section>

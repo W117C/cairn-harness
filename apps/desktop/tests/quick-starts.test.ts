@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // P2-1 空屏建议纯函数（判据来自计划：排序表 / fallback 补足去重 / 上限 4 / 回退项无具体文件名）。
 // 文案值全部出处 STR（strings.ts 是唯一文案事实源），测试向 STR 取值比对，不另抄字面量。
-import { buildQuickStarts, greetingFor, QUICK_START_FALLBACK, type QuickStartInput } from "../src/renderer/quick-starts";
+import { buildQuickStarts, greetingFor, latestSessionTitle, QUICK_START_FALLBACK, type QuickStartInput } from "../src/renderer/quick-starts";
 import { STR } from "../src/renderer/strings";
 
 const base: QuickStartInput = {
@@ -109,6 +109,19 @@ describe("buildQuickStarts（空屏建议纯函数）", () => {
       expect(out.length).toBeLessThanOrEqual(4);
       expect(new Set(out).size).toBe(out.length);
     }
+  });
+});
+
+describe("latestSessionTitle（按最近活动取标题）", () => {
+  const s = (workspace: string, mtimeMs: number, title?: string) => ({ workspace, mtimeMs, title });
+
+  it("按 mtimeMs 取最新有标题的会话；可按项目过滤；空白标题跳过", () => {
+    const list = [s("/p", 10, "旧任务"), s("/q", 30, "别的项目"), s("/p", 20, "   "), s("/p", 25, "最近任务")];
+    expect(latestSessionTitle(list, "/p")).toBe("最近任务");
+    expect(latestSessionTitle(list, "/q")).toBe("别的项目");
+    expect(latestSessionTitle(list, null)).toBe("别的项目");
+    expect(latestSessionTitle([s("/p", 1, "  ")], null)).toBeNull();
+    expect(latestSessionTitle([], "/p")).toBeNull();
   });
 });
 

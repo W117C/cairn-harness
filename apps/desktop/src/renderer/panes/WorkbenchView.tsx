@@ -117,7 +117,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
 
   const { inspectorCollapsed, activity, setActivity } = deps;
   const { inspectorDefault, overlay, rememberWidth } = useInspectorLayout(mainGroupRef, inspectorRef, inspectorCollapsed);
-  const covering = overlay && !inspectorCollapsed && destination === "chat" && !settingsOpen;
+  const covering = activeId !== null && overlay && !inspectorCollapsed && destination === "chat" && !settingsOpen;
   const togglePanel = (showActivity: boolean) => {
     if (inspectorCollapsed || activity === showActivity) toggleInspector();
     if (!inspectorCollapsed && activity !== showActivity && inspectorTriggerRef && document.activeElement instanceof HTMLElement) {
@@ -587,7 +587,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               )}
             </main>
           </Panel>
-          <WorkbenchInspector
+          {activeId !== null && <WorkbenchInspector
             activity={activity}
             inspectorRef={inspectorRef}
             inspectorDefault={inspectorDefault}
@@ -629,7 +629,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             settingsOpen={settingsOpen}
             send={send}
             setPaneTabs={setPaneTabs}
-          />
+          />}
         </Group>
         </DestinationWorkspace>
         {destination === "chat" && pluginSidebarOpen && <PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} />}

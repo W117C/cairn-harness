@@ -1,8 +1,8 @@
 import type { Dispatch,MutableRefObject,SetStateAction } from 'react';
 // useEmptySurfaceEffects: extracted without changing event or callback behavior.
-import { useEffect,useLayoutEffect } from "react";
+import { useEffect,useLayoutEffect,useRef } from "react";
 import { shouldReduceMotion } from "./motion-pref";
-import { buildQuickStarts,type QuickStartInput } from "../quick-starts";
+import { buildQuickStarts,latestSessionTitle,type QuickStartInput } from "../quick-starts";
 import type { WorkspaceSession } from "../sessions-view";
 interface EmptySurface {
   quickStarts: string[];
@@ -22,13 +22,15 @@ interface EmptySurfaceEffectsDeps {
   setEmptyData: Dispatch<SetStateAction<EmptySurface | null>>;
   emptyCache: MutableRefObject<Map<string, EmptySurface>>;
   sessionsLoaded: boolean;
-  sessionsRef: MutableRefObject<WorkspaceSession[]>;
+  sessions: readonly WorkspaceSession[];
   composerZoneRef: MutableRefObject<HTMLDivElement | null>;
   prevEmptyRect: MutableRefObject<DOMRect | null>;
 }
 
 export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
-  const { showEmpty, activeWorkspace, setEmptyData, emptyCache, sessionsLoaded, sessionsRef, composerZoneRef, prevEmptyRect } = deps;
+  const { showEmpty, activeWorkspace, setEmptyData, emptyCache, sessionsLoaded, sessions, composerZoneRef, prevEmptyRect } = deps;
+  const cachedRevRef = useRef(new Map<string, string>());
+  const sessionsRev = sessions.map((s) => `${s.id}:${String(s.mtimeMs)}:${s.title ?? ""}`).join("|");
   // P2-1/P2-5 空屏建议装配：进入空屏（挂载 / 切项目 / ⌘N）时并发三查——
   // gitStatus（分支 + 未提交计数）/ 根目录清单（README 在场）/ package.json（test script）。
   // 失败项按 null 处理（纯函数回退自动补齐）；结果按项目路径缓存（同项目来回切不重打 IPC）。
@@ -36,6 +38,9 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
   useEffect(() => {
     const ws = activeWorkspace;
     if (!showEmpty) {
+      // 离开空屏后最近活动会变；旧建议不能一直留在缓存里。
+      emptyCache.current.clear();
+      cachedRevRef.current.clear();
       setEmptyData(null);
       if (!ws) return;
       let current = true;
@@ -44,12 +49,13 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
       }).catch(() => undefined);
       return () => { current = false; };
     }
+    const recentTitle = sessionsLoaded ? latestSessionTitle(sessions, null) : null;
     if (ws === null) {
-      setEmptyData({ quickStarts: buildQuickStarts(NULL_QUICK_INPUT), branch: null });
+      setEmptyData({ quickStarts: buildQuickStarts({ ...NULL_QUICK_INPUT, lastSessionTitle: recentTitle }), branch: null });
       return;
     }
     const cached = emptyCache.current.get(ws);
-    if (cached !== undefined) { setEmptyData(cached); return; }
+    if (cached !== undefined && cachedRevRef.current.get(ws) === sessionsRev) { setEmptyData(cached); return; }
     setEmptyData(null);
     if (!sessionsLoaded) return;
     let alive = true;
@@ -70,22 +76,23 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
         }
       })();
       const readmeExists = list !== null && list.ok && list.entries.some((en) => /^readme(\.|$)/i.test(en.name));
-      const last = sessionsRef.current.find((s) => s.workspace === ws && (s.title ?? "").trim() !== "");
+      const lastTitle = latestSessionTitle(sessions, ws) ?? recentTitle;
       const surface: EmptySurface = {
         quickStarts: buildQuickStarts({
           git: git === null ? null : git.ok ? { ok: true, branch: git.branch, dirtyFiles: git.dirtyFiles } : { ok: false },
           hasPackageJson: pkg !== null && pkg.ok,
           scripts,
           readmeExists,
-          lastSessionTitle: last?.title ?? null,
+          lastSessionTitle: lastTitle,
         }),
         branch: git !== null && git.ok ? git.branch : null,
       };
       emptyCache.current.set(ws, surface);
+      cachedRevRef.current.set(ws, sessionsRev);
       setEmptyData(surface);
     })();
     return () => { alive = false; };
-  }, [showEmpty, activeWorkspace, sessionsLoaded]);
+  }, [showEmpty, activeWorkspace, sessionsLoaded, sessionsRev]);
 
   // 下沉动画（FLIP）：空屏期间持续记录输入区位置——这就是转场时的「前一帧」。
   useLayoutEffect(() => {

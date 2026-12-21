@@ -2773,7 +2773,7 @@ body[data-dsh-claude-style] .main[data-empty="true"] .empty h1.empty-greet {
 }
 .pane-handle:hover, .pane-handle[data-resize-handle-active], .pane-handle[data-panel-resize-handle-active] { background: var(--alpha-3); }
 .pane-panel { min-width: 0; }
-.pane-dock { height: 100%; background: hsl(var(--bg-200)); border-left: 1px solid var(--hairline); }
+.pane-dock { height: 100%; background: hsl(var(--bg-100)); border-left: 1px solid var(--hairline); }
 
 /* ══ P3-2 右侧检查器（Inspector）+ 时间线 ═══════════════════════════ */
 .inspector-col { display: flex; flex-direction: column; height: 100%; min-height: 0; background: hsl(var(--bg-100)); box-shadow: inset 1px 0 var(--hairline); }
@@ -2784,10 +2784,11 @@ body[data-dsh-claude-style] .main[data-empty="true"] .empty h1.empty-greet {
 .workspace-header strong { margin-right: auto; font-size: var(--fs-body-md); font-weight: var(--fw-medium); }
 .workspace-header button, .pane-nav > .iconbtn { width: 30px; height: 30px; border-radius: var(--radius-sm); }
 .panel-choices { width: min(80%, 300px); margin: auto; padding: 16px 0 10vh; }
-.panel-choices h3 { margin: 0 0 8px 10px; color: hsl(var(--text-400)); font: inherit; font-weight: var(--fw-medium); }
 .panel-choices button { display: flex; align-items: center; gap: 12px; padding: 0 10px; height: 40px; width: 100%; border-radius: var(--radius-sm); font-size: var(--fs-body-md); }
 .panel-choices button:hover { background: hsl(var(--text-000) / var(--alpha-hover)); }
-.panel-choices button svg:last-child { margin-left: auto; color: hsl(var(--text-400)); }
+.panel-choices .panel-shortcut { margin-left: auto; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); font-variant-numeric: tabular-nums; }
+.panel-launcher-head { justify-content: space-between; }
+.pane-menu-item .sub + .check { margin-left: var(--space-xs); }
 .inspector-col[data-panes-open="true"] .isp { display: none; }
 .inspector-col[data-panes-open="true"] .pane-dock-zone { border-top: none; }
 /* 收起态（2026-10-18 改）：不再用 [hidden]{display:none}。那是把 react-resizable-panels
@@ -3095,7 +3096,7 @@ body[data-dsh-claude-style] .main[data-empty="true"] .empty h1.empty-greet {
 
 /* ── 终端窗格（xterm）──────────────────────────────────────────── */
 .term-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.term-host { font-family: var(--mono); flex: 1; min-height: 0; border: 1px solid var(--hairline); border-radius: var(--radius-sm); overflow: hidden; background: hsl(var(--bg-000)); }
+.term-host { font-family: var(--mono); flex: 1; min-height: 0; border: 1px solid var(--hairline); border-radius: var(--radius-sm); overflow: hidden; background: hsl(var(--bg-100)); }
 .term-host .xterm { height: 100%; padding: 4px 6px; }
 
 /* ── 浏览器窗格（WebContentsView 工具条 + 原生视图占位区）──────── */

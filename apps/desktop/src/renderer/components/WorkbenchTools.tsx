@@ -70,13 +70,15 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
-    <button className="tb-btn" aria-label="活动面板" title="活动面板"
-      aria-pressed={props.inspectorOpen && props.activity} onClick={() => props.togglePanel(true)}>
-      <List size={18} />
-    </button>
-    <button className="tb-btn" aria-label="侧面板" title="侧面板（⌘⌥I）"
-      aria-pressed={props.inspectorOpen && !props.activity} onClick={() => props.togglePanel(false)}>
-      <PanelRight size={18} />
-    </button>
+    {props.hasSession && <>
+      <button className="tb-btn" aria-label="活动面板" title="活动面板"
+        aria-pressed={props.inspectorOpen && props.activity} onClick={() => props.togglePanel(true)}>
+        <List size={18} />
+      </button>
+      <button className="tb-btn" aria-label="侧面板" title="侧面板（⌘⌥I）"
+        aria-pressed={props.inspectorOpen && !props.activity} onClick={() => props.togglePanel(false)}>
+        <PanelRight size={18} />
+      </button>
+    </>}
   </>;
 }

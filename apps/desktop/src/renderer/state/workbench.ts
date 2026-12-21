@@ -347,7 +347,7 @@ export function useWorkbenchModel() {
     knownSessionIds.current = new Set(sessions.map((s) => s.id));
   }, [sessions]);
 
-  useEmptySurfaceEffects({ showEmpty, activeWorkspace, setEmptyData, emptyCache, sessionsLoaded, sessionsRef, composerZoneRef, prevEmptyRect });
+  useEmptySurfaceEffects({ showEmpty, activeWorkspace, setEmptyData, emptyCache, sessionsLoaded, sessions, composerZoneRef, prevEmptyRect });
 
   const refreshProviderInfo = useCallback(() => {
     return window.agent.getProviderInfo().then(setProviderInfo).catch((err: unknown) => {

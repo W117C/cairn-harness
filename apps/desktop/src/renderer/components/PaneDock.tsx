@@ -27,6 +27,7 @@ import { ChangesPane, type ChangesFocus } from "./ChangesPane";
 import { officeDeliverablesOf, type OfficeDeliverableMeta } from "./Inspector";
 import { TasksPane } from "./TasksPane";
 import { toast } from "../toast";
+import { terminalThemeFromDocument } from "../terminal-theme";
 import { PANE_META, PANE_OPENABLE, paneTabTargetForKey, projectPlans, reorderTarget, type PaneKind } from "./panes";
 // PaneKind / PANE_META 的唯一事实源在 panes.ts（独立窗口路由同用）；此处 re-export 保接口。
 export { PANE_META, PANE_OPENABLE, type PaneKind } from "./panes";
@@ -54,6 +55,7 @@ function TerminalPane(): React.JSX.Element {
     let dataSub: { dispose: () => void } | null = null;
     let resizeSub: { dispose: () => void } | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    let themeObserver: MutationObserver | null = null;
     const fontFamily = getComputedStyle(host).fontFamily;
     // xterm 首次 fit 就要拿到真实字宽。字体不可用时仍可用系统等宽字体打开终端。
     const fontReady = document.fonts.load(`12px ${fontFamily}`).catch(() => undefined);
@@ -65,6 +67,7 @@ function TerminalPane(): React.JSX.Element {
         cursorBlink: true,
         fontFamily,
         scrollback: 4000,
+        theme: terminalThemeFromDocument(),
       });
       const fit = new FitAddon();
       t.loadAddon(fit);
@@ -93,6 +96,11 @@ function TerminalPane(): React.JSX.Element {
       });
       term = t;
       t.open(host);
+      // 主题切换（设置/系统）时令牌重算；已开终端颜色跟着桌面主题走。
+      themeObserver = new MutationObserver(() => {
+        if (alive) t.options.theme = terminalThemeFromDocument();
+      });
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-mode"] });
       const syncSize = (): void => {
         const id = termId;
         if (!alive || id === null || host.clientWidth === 0 || host.clientHeight === 0) return;
@@ -141,6 +149,7 @@ function TerminalPane(): React.JSX.Element {
       alive = false;
       offData?.(); offExit?.(); dataSub?.dispose(); resizeSub?.dispose();
       resizeObserver?.disconnect();
+      themeObserver?.disconnect();
       if (termId !== null) void window.agent.terminalKill(termId);
       term?.dispose();
     };
