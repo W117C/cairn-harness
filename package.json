@@ -97,7 +97,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@vscode/ripgrep": "^1.18.0",
     "croner": "^10.0.1",
-    "docx": "9.16.2",
+    "docx": "9.17.0",
     "exceljs": "4.4.0",
     "pptxgenjs": "4.0.1",
     "smol-toml": "1.9.0",
