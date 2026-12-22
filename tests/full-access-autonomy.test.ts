@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkPermission, evaluate, newAutonomySession, rememberDecision, runWithPlanScope } from "../src/permissions";
+import { gatedTool, setToolGateDeps } from "../src/main/tool-gates";
 import type { ToolName } from "../src/tools";
 
 describe("完全允许：用户已授权操作，不再等待操作审批", () => {
@@ -40,5 +41,33 @@ describe("完全允许：用户已授权操作，不再等待操作审批", () =
     expect(evaluate("write_file", { path: "judge.ts" }, newAutonomySession("full-access", {
       frozenJudgePaths: new Set(["judge.ts"]),
     }))).toMatchObject({ verdict: "deny", layer: "L0-hard" });
+  });
+  it("沙箱不可用（降级）时写向操作退回逐次审批：完全允许档也不无审批裸跑", () => {
+    const degraded = newAutonomySession("full-access", { sandboxAvailable: false });
+    expect(evaluate("run_shell", { command: "echo hi" }, degraded)).toMatchObject({ verdict: "ask", risk: "high" });
+    expect(evaluate("write_file", { path: "file.txt", content: "x" }, degraded)).toMatchObject({ verdict: "ask", risk: "high" });
+    expect(evaluate("read_file", { path: "file.txt" }, degraded)).toMatchObject({ verdict: "approve" });
+    // 沙箱正常时完全允许档仍按档放行
+    expect(evaluate("run_shell", { command: "echo hi" }, newAutonomySession("full-access", { sandboxAvailable: true })))
+      .toMatchObject({ verdict: "approve", auto: { source: "mode" } });
+  });
+  it("门接线：沙箱不可用 + 完全允许档，无审批门拒绝且不执行；有审批门则出卡后才执行", async () => {
+    const executed = vi.fn(async () => ({ ok: true, output: "ran" }));
+    const shell = gatedTool("run_shell", { name: "run_shell", run: executed });
+    const degraded = newAutonomySession("full-access", { sandboxAvailable: false });
+    const sandbox = { available: false, reason: "test：沙箱不可用" };
+
+    setToolGateDeps({ currentSession: () => ({ askGate: null, autonomy: degraded, sandbox }) });
+    const denied = await shell.run({ command: "echo hi" }, { workspace: "/ws" });
+    expect(denied.ok).toBe(false);
+    expect(denied.output).toContain("fail-closed");
+    expect(executed).not.toHaveBeenCalled();
+
+    const request = vi.fn(async () => ({ outcome: "approved" as const, scope: "once" as const }));
+    setToolGateDeps({ currentSession: () => ({ askGate: { request } as never, autonomy: degraded, sandbox }) });
+    const allowed = await shell.run({ command: "echo hi" }, { workspace: "/ws" });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(executed).toHaveBeenCalledTimes(1);
+    expect(allowed.ok).toBe(true);
   });
 });

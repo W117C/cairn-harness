@@ -15,8 +15,19 @@ import { killGroup, sanitizedEnv, spawnTracked } from "../tools/process";
 const OUTPUT_LIMIT = 32 * 1024;
 const DEFAULT_TIMEOUT_MS = 60_000;
 
-/** 敏感目录（相对 HOME）：读取一律拒绝。 */
-const SENSITIVE = [".ssh", ".aws", ".config/gcloud", "Library/Keychains"];
+/** 敏感路径（相对 HOME）：读取一律拒绝。凭证文件/目录与本地数据——默认断网下对应 CLI 本来也
+ *  出不去；代价是「需要这些凭证的网络命令要在沙箱外自己跑」，换来的是内容不会经工具输出进模型
+ *  上下文（事件流脱敏只在写盘侧）。路径不存在时规则只是对不上，无害。
+ *  与 `src/sensitive-paths.ts` 的工作区片段表刻意不合并（那边是执行面口径，见该文件注释）。 */
+export const SENSITIVE_HOME_PATHS: readonly string[] = [
+  ".ssh", ".aws", ".config/gcloud", "Library/Keychains",
+  // 凭证文件
+  ".netrc", ".npmrc", ".git-credentials", ".pypirc", ".yarnrc.yml",
+  // 凭证目录
+  ".config/gh", ".config/hub", ".kube", ".docker", ".gnupg", ".azure",
+  // 本应用与其他 agent 的本地数据（记忆 / 凭据 / 会话记录）
+  ".config/cairn", ".claude", ".claude.json", ".codex", ".gemini",
+];
 
 export interface SandboxStatus {
   available: boolean;
@@ -62,11 +73,14 @@ export function buildSandboxProfile(writableRoot: string, opts: SandboxProfileOp
   if (opts.network === "allow") {
     lines.push("(allow network-outbound)", "(allow network-inbound)");
   }
-  for (const rel of SENSITIVE) {
+  for (const rel of SENSITIVE_HOME_PATHS) {
     lines.push('(deny file-read* (subpath "' + join(home, rel) + '"))');
   }
   if (opts.workspaceWrite !== "deny") {
     lines.push('(allow file-write* (subpath "' + root + '"))');
+    // .agent/ 是系统区（权限/记忆/插件配置）：run_shell 的词法闸拦不住变量拼接 / `of=` / 通配符，
+    // 在 OS 层再钉一道只读（后写的 deny 覆盖先写的 allow），与内容工具的软链闸同口径。
+    lines.push('(deny file-write* (subpath "' + real(join(root, ".agent")) + '"))');
   }
   lines.push('(allow file-write* (subpath "/dev/null"))');
   for (const p of opts.denyWritePaths ?? []) {

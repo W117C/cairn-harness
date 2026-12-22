@@ -581,6 +581,18 @@ export function evaluate(
   // 「完全允许是什么都允许，让 agent 足够自治」；这条与旧注释（2026-10-24 保留 L1/方案门/出网）
   // 相反，旧口径作废。撤下的还有 L2 ask 规则、L3 断路器、L4 风险/critical/MCP 未注解。
   if (policyOf(s.mode).askNothing === true) {
+    // 沙箱不可用（自检 false）时写向操作不得无审批裸跑：sandboxRisk 已把这类调用抬成 high，
+    // 完全允许档的 askNothing 短路会把这条通道一起绕掉（没有审批卡、也不进 Seatbelt）。
+    // 退回 ask：交互态出审批卡，无人值守 askGate 缺席按 fail-closed 拒绝。
+    if (s.sandboxAvailable === false && isSideEffectTool(tool)) {
+      return {
+        verdict: "ask",
+        layer: "L4-risk",
+        reason: "沙箱不可用（降级）：完全允许档的写向操作仍需逐次确认",
+        risk,
+        riskReasons: channels.reasons,
+      };
+    }
     return { verdict: "approve", risk, layer: "L3-mode", auto: { source: "mode" } };
   }
 

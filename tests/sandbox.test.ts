@@ -1,11 +1,11 @@
 // 沙箱纯函数单测：profile 路径 realpath（坑一）、断网（默认无 network 放行 + 批准后 allow 支只加两条）、
 // 断网判据（三种真实 OS 形状抓住、两种「像但不是」不误伤）、env 白名单+秘密剥除。
 // 四项真实断言（写收敛/拒读/断网/自检）由 pnpm sandbox:check 端到端负责。
-import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { annotateNetworkDenial, buildSandboxProfile, looksLikeNetworkDenial, networkProfileFor, sandboxEnv } from "../src/main/sandbox";
+import { afterAll, describe, expect, it } from "vitest";
+import { annotateNetworkDenial, buildSandboxProfile, looksLikeNetworkDenial, networkProfileFor, runInSandbox, sandboxEnv, SENSITIVE_HOME_PATHS } from "../src/main/sandbox";
 
 describe("buildSandboxProfile", () => {
   it("可写根与敏感目录路径全部 realpath（坑一：/tmp 实为 /private/tmp）", () => {
@@ -117,6 +117,52 @@ describe("sandboxEnv", () => {
     } finally {
       delete process.env.M0B_FAKE_API_KEY;
       delete process.env.M0B_FAKE_PASSWORD;
+    }
+  });
+});
+
+describe("敏感路径拒读名单（相对 HOME，扩面后的凭证面）", () => {
+  it("名单覆盖评审点名的凭证文件/目录，且每一条都落进 profile 的 deny file-read*", () => {
+    expect(SENSITIVE_HOME_PATHS).toEqual(expect.arrayContaining([".ssh", ".aws", ".config/gcloud", "Library/Keychains", ".netrc", ".npmrc", ".config/gh"]));
+    const profile = buildSandboxProfile(tmpdir());
+    const home = realpathSync(homedir());
+    const readAllowAt = profile.indexOf("(allow file-read*)");
+    for (const rel of SENSITIVE_HOME_PATHS) {
+      const denyAt = profile.indexOf('(deny file-read* (subpath "' + join(home, rel) + '"))');
+      expect(denyAt, rel).toBeGreaterThan(readAllowAt); // 后写的 deny 覆盖先写的全开
+    }
+  });
+});
+
+describe(".agent/ 系统区只读（Seatbelt 层兜底 run_shell 的词法闸）", () => {
+  const ws = mkdtempSync(join(tmpdir(), "sandbox-agent-area-"));
+  mkdirSync(join(ws, ".agent"), { recursive: true });
+  afterAll(() => rmSync(ws, { recursive: true, force: true }));
+
+  it("profile 在允许写工作区之后把 <工作区>/.agent 钉成只读", () => {
+    const profile = buildSandboxProfile(ws);
+    const allowAt = profile.indexOf('(allow file-write* (subpath "' + realpathSync(ws) + '"))');
+    const denyAt = profile.indexOf('(deny file-write* (subpath "' + join(realpathSync(ws), ".agent") + '"))');
+    expect(allowAt).toBeGreaterThan(-1);
+    expect(denyAt).toBeGreaterThan(allowAt); // SBPL 后匹配覆盖先匹配
+  });
+
+  it("OS 层：变量拼接 / dd of= / 通配符三种写法都写不进 .agent（宿主拒载 sandbox-exec 时显式跳过）", async (ctx) => {
+    const attempts = [
+      'd=.ag; printf x > "${d}ent/permissions.json"',
+      "printf x > payload.txt && dd if=payload.txt of=.agent/permissions.json",
+      "printf x > per-a.json && cp per-*.json .agent/permissions.json",
+    ];
+    for (const command of attempts) {
+      const res = await runInSandbox(command, { cwd: ws });
+      if (/sandbox_apply:|exit code: 71/.test(res.output)) {
+        // 宿主策略拒载 sandbox-exec：本轮没测到 OS 层生效性，显式标未证而不是假绿。
+        console.log("sandbox .agent write-deny unverified: sandbox-exec refused; profile rule asserted above");
+        ctx.skip();
+        return;
+      }
+      expect(existsSync(join(ws, ".agent", "permissions.json")), command).toBe(false);
+      expect(res.ok, command).toBe(false);
     }
   });
 });
