@@ -555,6 +555,8 @@ body[data-resizing="sidebar"] .side-wrap { transition: none; }
 .ws-head, .ws-empty, .ws-foot { flex: none; }
 .ws-item { display: flex; align-items: flex-start; gap: 8px; padding: 5px var(--space-md); font-size: var(--fs-body-sm); line-height: 1.55; color: hsl(var(--text-100)); }
 .ws-item > svg { flex: none; margin-top: 3px; color: hsl(var(--text-400)); }
+.ws-item.active { color: hsl(var(--text-000)); }
+.ws-item.active > svg { color: hsl(var(--accent-brand-ink)); }
 .ws-item.done { color: hsl(var(--text-400)); }
 .ws-item.done > svg { color: hsl(var(--color-ok, var(--accent-brand))); }
 .ws-item-text { min-width: 0; overflow-wrap: anywhere; }
@@ -1752,6 +1754,10 @@ body[data-dsh-claude-style] .main[data-empty="true"] .empty h1.empty-greet {
 /* 例外：key 未配置警示行整句可折（它就是正文，不是标签） */
 .pop .mp-warn > span:first-child { flex: 1 1 auto; white-space: normal; }
 .menu-item .mi-name { max-width: 68%; overflow: hidden; text-overflow: ellipsis; }
+/* 会话行菜单（2026-12-22 参考版式）：左标签占满、末列键帽贴右缘；键帽只是绑定的提示，
+   按下时由菜单的 onKeyDown 真落动作（不摆按了没反应的装饰键）。 */
+.menu-item > .mi-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item > .mi-kbd { flex: none; margin-left: auto; padding-left: var(--space-sm); color: hsl(var(--text-400)); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; }
 .menu-item .sub { margin-left: auto; padding-left: var(--space-sm); font-size: var(--fs-footnote); color: hsl(var(--text-400)); }
 .menu-item .check { margin-left: auto; color: hsl(var(--accent-control-text)); }
 /* 权限档菜单（批 5 · 细则 §五）：图标 + 标题/副标题两行；「自动」= warning 图标 + 危险小标签（不成大色块）。 */

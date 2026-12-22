@@ -7,7 +7,7 @@
 // 关闭面自管（外点 / Esc；触发钮自己不算外点），不再走 usePopoverDismiss（那把尺认的是插槽）。
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Circle, CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleDashed, CircleDot } from "lucide-react";
 import { STR } from "../strings";
 import { currentTodoText, type TodoProjection } from "../derived/todo";
 
@@ -20,13 +20,17 @@ export interface WorkStatusProps {
 }
 
 function TaskItems({ todos, itemsRef }: { todos: TodoProjection; itemsRef?: React.Ref<HTMLUListElement> }) {
+  // 三种圈（2026-12-22 参考版式）：已完成 = 对勾；进行中 = 实心环点（首个未完成项）；待完成 = 虚线圈。
+  const activeIndex = todos.items.findIndex((item) => item.state !== "done");
   return (
     <ul className="ws-items" ref={itemsRef} tabIndex={0} aria-label="任务清单">
       {todos.items.map((item, i) => (
-        <li key={`${String(i)}:${item.text}`} className={"ws-item" + (item.state === "done" ? " done" : "")}>
+        <li key={`${String(i)}:${item.text}`} className={"ws-item" + (item.state === "done" ? " done" : i === activeIndex ? " active" : "")}>
           {item.state === "done"
-            ? <CircleCheck size={14} role="img" aria-label="已完成" />
-            : <Circle size={14} role="img" aria-label="待完成" />}
+            ? <CircleCheck size={15} role="img" aria-label="已完成" />
+            : i === activeIndex
+              ? <CircleDot size={15} role="img" aria-label="进行中" />
+              : <CircleDashed size={15} role="img" aria-label="待完成" />}
           <span className="ws-item-text" title={item.text}>{item.text}</span>
         </li>
       ))}

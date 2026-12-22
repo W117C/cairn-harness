@@ -314,39 +314,41 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.E
                   rowRef.current?.focus();
                 }}
                 onClick={(e) => { e.stopPropagation(); }}
-                onKeyDown={(e) => { e.stopPropagation(); }}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  // 键帽是真绑（参考版式右侧那列字母）：菜单开着时 P/R/F/A/⌫ 直接落动作，
+                  // 不摆按了没反应的装饰键。中文标签本来也不吃 Radix 的首字母定位。
+                  if (e.metaKey || e.ctrlKey || e.altKey) return;
+                  const k = e.key.toLowerCase();
+                  if (k === "p") { e.preventDefault(); a.onPin(s.pinned !== true); }
+                  else if (k === "r") { e.preventDefault(); props.onRenameStartSession(props.rowKey, title, s); }
+                  else if (k === "f") { e.preventDefault(); a.onFork(); }
+                  else if (k === "a") { e.preventDefault(); a.onArchive(s.archived !== true); }
+                  else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); a.onDelete(); }
+                }}
               >
-                <DropdownMenu.Item className="menu-item" onSelect={() => {
+                {/* 版式对齐参考（2026-12-22）：上组 = 常用动作 + 两个子菜单，分隔线以下 = 归档 / 删除。
+                    末列键帽与子菜单箭头贴右缘，删除整行走危险色。 */}
+                <DropdownMenu.Item className="menu-item" aria-keyshortcuts="P" onSelect={() => {
                   a.onPin(s.pinned !== true);
                   // 置顶会重排列表；Radix 的 close auto-focus 在这里落空（实测 activeElement=null），
                   // 键盘开菜单的用户选完就掉出列表。下一帧把焦点还给同一行。
                   if (ctxByKeyboard.current) requestAnimationFrame(() => { rowRef.current?.focus(); });
                 }}>
-                  {s.pinned === true ? STR.sessionMenu.unpin : STR.sessionMenu.pin}
+                  <span className="mi-label">{s.pinned === true ? STR.sessionMenu.unpin : STR.sessionMenu.pin}</span>
+                  <span className="mi-kbd" aria-hidden="true">P</span>
                 </DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item" onSelect={() => { props.onRenameStartSession(props.rowKey, title, s); }}>{STR.sessionMenu.rename}</DropdownMenu.Item>
-                {/* 预览入口（2026-10-25）：⌘+点击是快捷径，但只靠隐藏手势等于没接线——
-                    行菜单里给同一条动作，右键/⋯ 都能发现。当前会话不摆（预览自己没意义）。 */}
-                {props.onPreview !== undefined && s.id !== props.activeId && (
-                  <DropdownMenu.Item className="menu-item" onSelect={() => { props.onPreview?.(s); }}>
-                    {STR.sessionMenu.preview}
-                  </DropdownMenu.Item>
-                )}
-                <DropdownMenu.Item className="menu-item" onSelect={() => { a.onFork(); }}>{STR.sessionMenu.fork}</DropdownMenu.Item>
-                {s.isolated === true ? (
-                  <>
-                    <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("merge"); }}>{STR.sessionMenu.wtMerge}</DropdownMenu.Item>
-                    <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onWorktree("discard"); }}>{STR.sessionMenu.wtDiscard}</DropdownMenu.Item>
-                  </>
-                ) : (
-                  <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("create"); }}>{STR.sessionMenu.wtIsolate}</DropdownMenu.Item>
-                )}
+                <DropdownMenu.Item className="menu-item" aria-keyshortcuts="R" onSelect={() => { props.onRenameStartSession(props.rowKey, title, s); }}>
+                  <span className="mi-label">{STR.sessionMenu.rename}</span>
+                  <span className="mi-kbd" aria-hidden="true">R</span>
+                </DropdownMenu.Item>
                 {/* 归到项目：子菜单列可归属的项目 ＋ 「取消归属」（已归属时才有）。
                     归到一个**不存在的**项目 id 会被主进程拒（getActive），所以选项只从项目清单里取。 */}
                 {menuItems.length > 0 && (
                   <DropdownMenu.Sub>
                     <DropdownMenu.SubTrigger className="menu-item">
-                      <span>{STR.sessionProject.assign}</span>
+                      <span className="mi-label">{STR.sessionProject.assign}</span>
+                      <span className="ac-chev" aria-hidden="true"><ChevronRight size={13} /></span>
                     </DropdownMenu.SubTrigger>
                     <DropdownMenu.SubContent className="pop-rd" sideOffset={2}>
                       {menuItems.map((m) => (
@@ -355,17 +357,59 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.E
                           className="menu-item"
                           onSelect={() => { a.onAssignProject(m.projectId); }}
                         >
-                          <span>{m.label}</span>
+                          <span className="mi-label">{m.label}</span>
                         </DropdownMenu.Item>
                       ))}
                     </DropdownMenu.SubContent>
                   </DropdownMenu.Sub>
                 )}
-                <DropdownMenu.Item className="menu-item" onSelect={() => { a.onArchive(s.archived !== true); }}>
-                  {s.archived === true ? STR.sessionMenu.unarchive : STR.sessionMenu.archive}
+                <DropdownMenu.Item className="menu-item" aria-keyshortcuts="F" onSelect={() => { a.onFork(); }}>
+                  <span className="mi-label">{STR.sessionMenu.fork}</span>
+                  <span className="mi-kbd" aria-hidden="true">F</span>
                 </DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>{STR.sessionMenu.openInCli}</DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onDelete(); }}>{STR.sessionMenu.delete}</DropdownMenu.Item>
+                {/* 低频项收进「更多」：预览、工作区隔离/合并/丢弃、CLI 续跑——此前它们全平铺，
+                    菜单被撑到十几行，归档/删除这两条最要紧的掉出视野。 */}
+                <DropdownMenu.Sub>
+                  <DropdownMenu.SubTrigger className="menu-item">
+                    <span className="mi-label">{STR.sessionMenu.more}</span>
+                    <span className="ac-chev" aria-hidden="true"><ChevronRight size={13} /></span>
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.SubContent className="pop-rd" sideOffset={2}>
+                    {/* 预览入口（2026-10-25）：⌘+点击是快捷径，但只靠隐藏手势等于没接线——
+                        行菜单里给同一条动作，右键/⋯ 都能发现。当前会话不摆（预览自己没意义）。 */}
+                    {props.onPreview !== undefined && s.id !== props.activeId && (
+                      <DropdownMenu.Item className="menu-item" onSelect={() => { props.onPreview?.(s); }}>
+                        <span className="mi-label">{STR.sessionMenu.preview}</span>
+                      </DropdownMenu.Item>
+                    )}
+                    {s.isolated === true ? (
+                      <>
+                        <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("merge"); }}>
+                          <span className="mi-label">{STR.sessionMenu.wtMerge}</span>
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onWorktree("discard"); }}>
+                          <span className="mi-label">{STR.sessionMenu.wtDiscard}</span>
+                        </DropdownMenu.Item>
+                      </>
+                    ) : (
+                      <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("create"); }}>
+                        <span className="mi-label">{STR.sessionMenu.wtIsolate}</span>
+                      </DropdownMenu.Item>
+                    )}
+                    <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>
+                      <span className="mi-label">{STR.sessionMenu.openInCli}</span>
+                    </DropdownMenu.Item>
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Sub>
+                <DropdownMenu.Separator className="menu-sep" />
+                <DropdownMenu.Item className="menu-item" aria-keyshortcuts="A" onSelect={() => { a.onArchive(s.archived !== true); }}>
+                  <span className="mi-label">{s.archived === true ? STR.sessionMenu.unarchive : STR.sessionMenu.archive}</span>
+                  <span className="mi-kbd" aria-hidden="true">A</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className="menu-item danger-text" aria-keyshortcuts="Backspace" onSelect={() => { a.onDelete(); }}>
+                  <span className="mi-label">{STR.sessionMenu.delete}</span>
+                  <span className="mi-kbd" aria-hidden="true">⌫</span>
+                </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           )}

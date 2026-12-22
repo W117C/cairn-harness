@@ -17,6 +17,10 @@
   overflow: auto;
 }
 .background-commands li + li { border-top: 1px solid var(--hairline); margin-top: var(--space-sm); padding-top: var(--space-sm); }
-.background-command-row { display: flex; gap: var(--space-sm); align-items: center; margin-bottom: var(--space-xs); }
-.background-command-row code { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 头部行（2026-12-22 参考版式）：等宽类别 | 命令名（粗体） | 状态（灰） | 停止（贴右）。 */
+.bg-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: var(--space-xs); }
+.bg-kind { flex: none; font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--fs-caption-xs); color: hsl(var(--text-400)); }
+.bg-head code { flex: 0 1 auto; min-width: 0; font-weight: var(--fw-medium); color: hsl(var(--text-000)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bg-head .sp-tag { flex: none; margin-left: auto; }
+.bg-head .mini-btn { flex: none; }
 .background-commands pre { margin: var(--space-xs) 0; padding: var(--space-sm); background: hsl(var(--bg-100)); white-space: pre-wrap; overflow-wrap: anywhere; }

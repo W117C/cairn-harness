@@ -86,7 +86,7 @@ describe("WorkStatusPill（截图右上角）", () => {
     expect(h).toContain(`运行 · 3 ${STR.work.stepsUnit}`);
   });
 
-  it("有清单：pill 显示首个未完成项；面板 进程 2/3 + ✓/○ 逐项", () => {
+  it("有清单：pill 显示首个未完成项；面板 进程 2/3 + 三态圈（完成/进行中/待办）逐项", () => {
     const h = renderToStaticMarkup(
       <WorkStatusPill running={false} phaseLabel="" steps={0} todos={todos} />,
     );
@@ -94,7 +94,21 @@ describe("WorkStatusPill（截图右上角）", () => {
     expect(h).toContain(STR.work.process);
     expect(h).toContain("2/3");
     expect((h.match(/lucide-circle-check/g) ?? []).length).toBe(2);
-    expect((h.match(/lucide-circle"/g) ?? []).length).toBe(1);
+    // 2026-12-22 参考版式：首个未完成 = 实心环点（进行中）。
+    expect((h.match(/lucide-circle-dot/g) ?? []).length).toBe(1);
+    expect(h).toContain('aria-label="进行中"');
+    expect((h.match(/lucide-circle-dashed/g) ?? []).length).toBe(0);
+  });
+
+  it("三态圈：中间未完成项是虚线圈，清单全读完时没有进行中项", () => {
+    const mid = todoProjection([todoEvents[1]!] as AgentEvent[])!;
+    const h = renderToStaticMarkup(<TurnProgress todos={mid} />);
+    expect((h.match(/lucide-circle-dot/g) ?? []).length).toBe(1);
+    expect((h.match(/lucide-circle-dashed/g) ?? []).length).toBe(1);
+    const allDone = todoProjection([{ type: "todo_updated", callId: "t", items: [{ text: "甲", state: "done" }, { text: "乙", state: "done" }] }] as unknown as AgentEvent[])!;
+    const h2 = renderToStaticMarkup(<TurnProgress todos={allDone} />);
+    expect(h2).not.toContain("lucide-circle-dot");
+    expect((h2.match(/lucide-circle-check/g) ?? []).length).toBe(2);
   });
 
   it("不在运行且无清单 ⇒ 整个 pill 不摆", () => {

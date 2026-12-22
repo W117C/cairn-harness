@@ -57,7 +57,8 @@ export function BackgroundCommands({ sessionId, workspace }: { sessionId: string
       <ul>
         {tasks.map((task) => (
           <li key={task.id}>
-            <div className="background-command-row">
+            <div className="bg-head">
+              <span className="bg-kind">后台命令</span>
               <code title={task.command}>{task.command}</code>
               <span className="sp-tag">{label(task)}</span>
               {!task.done && <button className="mini-btn" disabled={stopping !== null} onClick={() => { void stop(task.id); }}>停止</button>}
