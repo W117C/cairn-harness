@@ -9,6 +9,7 @@
 //   projectContext    事件流 → 模型消息（每轮请求前都要做）
 //   projectIncremental 复用折叠器逐事件 push + 每步 finalize（loop 的目标形态）
 //   listSessions      会话列表（桌面首屏）
+//   perTurn           会话长到全部事件后，下一轮请求前要付的装配成本（session-provider 每轮路径）
 //
 // 纪律：单跑抖动可达 1.6×（见 perf-summarize.ts 头），所以只报区间与中位；
 // 不拿单点对单点宣称倍数。
@@ -19,6 +20,11 @@ import { performance } from "node:perf_hooks";
 import type { AgentEvent } from "../src/events";
 import { replay, replayIncremental } from "../src/events/log";
 import { createContextProjector, projectContext } from "../src/agent/context";
+import { anchoredContextTokens, calibrateFactor, estimateContextTextTokens } from "../src/agent/compaction";
+import { computePrune } from "../src/agent/prune";
+import { planSurfaceBudget } from "../src/agent/model-surface";
+import { imageTokensOfMessages, serializedRequestTokens } from "../src/agent/image-budget";
+import { gateToolSpecs } from "../src/agent/session-provider";
 import { listSessions } from "../src/main/sessions";
 
 export interface Spread {
@@ -80,6 +86,19 @@ async function timeIt(fn: () => Promise<unknown> | unknown, runs: number): Promi
   return spreadOf(samples);
 }
 
+/** 每轮装配：五项都在 session-provider 的一轮路径上，且都随事件数线性增长。
+ *  量的是「会话已长到全部事件时，下一轮请求前要重做一遍」的那部分 CPU。 */
+export interface PerTurnBaseline {
+  estimateContext: Spread;
+  calibrateFactor: Spread;
+  computePrune: Spread;
+  planSurface: Spread;
+  finalGate: Spread;
+  historyMessages: number;
+  historyChars: number;
+  toolSpecChars: number;
+}
+
 export interface PerfBaseline {
   runs: number;
   turns: number;
@@ -90,6 +109,7 @@ export interface PerfBaseline {
   projectContext: Spread;
   projectIncremental: Spread;
   listSessions: Spread;
+  perTurn: PerTurnBaseline;
   /** 同一份事件流：每步全量重投影 vs 复用折叠器。ratio = full/incr 的中位比。 */
   projectionRatio: number;
   /** 增量路径的最终投影与全量路径逐字节相同。false 时 measure() 已抛错。 */
@@ -163,7 +183,8 @@ export async function measure(opts: { runs: number; turns: number }): Promise<Pe
     const incr = await timeIt(() => { incrementalRun(); }, opts.runs);
 
     // 等价性：增量路径的最终投影必须与全量重投影逐字节相同，否则「快」没有意义。
-    const fullFinal = JSON.stringify(projectContext(events));
+    const history = projectContext(events);
+    const fullFinal = JSON.stringify(history);
     const incrementalFinal = incrementalRun().digest;
     const equivalent = fullFinal === incrementalFinal;
     if (!equivalent) {
@@ -171,6 +192,19 @@ export async function measure(opts: { runs: number; turns: number }): Promise<Pe
     }
 
     const list = await timeIt(() => listSessions(sessionsDir), opts.runs);
+    const specs = gateToolSpecs();
+    const coreNames = new Set(specs.map((s) => s.function.name));
+    const perTurn: PerTurnBaseline = {
+      // 生产触发侧现在是锚点优先（有 usage 走实报，无锚点回落文本尺）。
+      estimateContext: await timeIt(() => anchoredContextTokens(events) ?? estimateContextTextTokens(history, {}), opts.runs),
+      calibrateFactor: await timeIt(() => calibrateFactor(events), opts.runs),
+      computePrune: await timeIt(() => computePrune({ events }), opts.runs),
+      planSurface: await timeIt(() => planSurfaceBudget({ specs, systemChars: 0, coreNames }), opts.runs),
+      finalGate: await timeIt(() => serializedRequestTokens(history, specs) + imageTokensOfMessages(history), opts.runs),
+      historyMessages: history.length,
+      historyChars: fullFinal.length,
+      toolSpecChars: JSON.stringify(specs).length,
+    };
     return {
       runs: opts.runs,
       turns: opts.turns,
@@ -181,6 +215,7 @@ export async function measure(opts: { runs: number; turns: number }): Promise<Pe
       projectContext: proj,
       projectIncremental: incr,
       listSessions: list,
+      perTurn,
       projectionRatio: proj.median / incr.median,
       equivalent,
     };
@@ -217,6 +252,12 @@ async function main(argv: readonly string[]): Promise<number> {
   console.log(`  listSessions(20)    ${fmt(r.listSessions)}`);
   console.log(`  投影比（全量/增量）  ${r.projectionRatio.toFixed(2)}×`);
   console.log(`  增量=全量逐字节     ${r.equivalent ? "是" : "否"}`);
+  console.log(`  每轮装配（${String(r.perTurn.historyMessages)} 消息 / ${String(r.perTurn.historyChars)} 字符 / 工具表 ${String(r.perTurn.toolSpecChars)} 字符）：`);
+  console.log(`    estimateContext       ${fmt(r.perTurn.estimateContext)}`);
+  console.log(`    calibrateFactor       ${fmt(r.perTurn.calibrateFactor)}`);
+  console.log(`    computePrune          ${fmt(r.perTurn.computePrune)}`);
+  console.log(`    planSurfaceBudget     ${fmt(r.perTurn.planSurface)}`);
+  console.log(`    finalGate             ${fmt(r.perTurn.finalGate)}`);
   if (json !== null) {
     await writeFile(json, JSON.stringify(r, null, 2) + "\n", "utf8");
     console.log(`  写入 ${json}`);

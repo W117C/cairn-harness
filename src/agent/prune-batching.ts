@@ -35,7 +35,9 @@ export function shouldApplyPrune(opts: {
    *  拿累计值判会把策略判成恒真——候选集每轮都含上一轮那几条，"已经攒够"就再也不会推迟。
    *  这个坑是本格的 A/B 先跑成「两支逐字同值」之后才定位到的。 */
   savedTokens: number;
-  /** 本轮装配的估算 token（与压缩触发同一把尺：`estimateContextTokens`）。 */
+  /** 本轮装配的估算 token：有锚点用锚点尺；无锚点回落 `estimateContextTextTokens` 的消息投影。
+   *  shortcut: 此处是装配前阶段，拿不到 system/tools overhead、图片 token 与 pruneChanged ⇒ 压力判定
+   *  可能偏低估，只影响「推迟还是照剪」的时机（攒批门槛 40k 不动），越界由最终硬闸 fail-closed 兜底。 */
   estimatedTokens: number;
   /** 可用输入预算 = inputLimit − maxOutputReserve。 */
   availableTokens: number;

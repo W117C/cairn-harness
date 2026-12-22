@@ -41,7 +41,7 @@ const EXPLICIT_ONE_TIME_START = /^\s*(?:一次性例外|仅(?:这|本)次)\s*[:�
  *  每次请求白抄 ~300B）。纪律句一句不删——那是「少返工」的那一半。 */
 export const REMEMBER_DESCRIPTION =
   "记忆唯一写入口。用：用户明说记住或跨会话仍需、代码/git推不出的事实。不用：仅本次进度、已完成、可推导项。" +
-  "默认persistent；一次性传session：仅当前聊天、不写长期存储、仅append；未传时正文以「一次性例外：」「仅这次：」「仅本次：」开头才按session，其余不推断。" +
+  "默认persistent；传session：仅当前聊天、不写长期存储、仅append；未传时正文以「一次性例外：」「仅这次：」「仅本次：」开头才按session，其余不推断。" +
   "可推导不写（skip）；DECISIONS改「取代 <旧条>」，旧条留、无delete；禁写密钥/API key/凭据/令牌。";
 
 function isMemoryType(v: unknown): v is MemoryType {

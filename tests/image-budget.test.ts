@@ -8,9 +8,12 @@ import {
   imageCountOfMessages,
   imagePixelSize,
   imageTokensOfMessages,
+  serializedRequestTokens,
   sumImageTokens,
   withoutImagePayloads,
 } from "../src/agent/image-budget";
+import type { ProviderMessage } from "../src/providers";
+import { estimateTextTokens } from "../src/agent/text-budget";
 import { createImageChannel } from "../src/agent/image-channel";
 import { createMockSummarizer } from "../src/agent/compaction";
 import { createSessionProvider } from "../src/agent/session-provider";
@@ -108,6 +111,27 @@ describe("图片块按像素计价（base64 字符数不是 token 数）", () =>
     expect(imageTokensOfMessages(messages)).toBe(1_440);
     expect(imageCountOfMessages(messages)).toBe(1);
     expect(sumImageTokens([{ dataUrl: pngDataUrl(900, 1200) }, { dataUrl: pngDataUrl(900, 1200) }])).toBe(2_880);
+  });
+
+  it("serializedRequestTokens 与整包 JSON 的 estimateTextTokens 逐字同值（空表 / 带图 / tool_calls）", () => {
+    const tools = [{ type: "function", function: { name: "t", description: "d", parameters: { type: "object" } } }];
+    const shapes: ProviderMessage[][] = [
+      [],
+      [{ role: "user", content: "hi" }],
+      [
+        { role: "system", content: "SYS" },
+        { role: "user", content: "看图", contentParts: [{ type: "image", dataUrl: pngDataUrl(900, 1200, 5_000) }] },
+        { role: "assistant", content: null, tool_calls: [{ id: "a", type: "function", function: { name: "x", arguments: "{\"q\":\"中\"}" } }] },
+        { role: "tool", tool_call_id: "a", content: "ok" },
+      ],
+    ];
+    for (const messages of shapes) {
+      for (const t of [tools, []]) {
+        const expected = estimateTextTokens(JSON.stringify({ messages: withoutImagePayloads(messages), tools: t }));
+        expect(serializedRequestTokens(messages, t)).toBe(expected);
+        expect(serializedRequestTokens(messages, t)).toBe(expected); // 第二遍：走逐消息缓存
+      }
+    }
   });
 });
 

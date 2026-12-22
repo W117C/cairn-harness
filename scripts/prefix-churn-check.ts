@@ -206,8 +206,10 @@ async function driveMutating(opts: {
               // tail 三个旋钮刻意不覆盖：拿生产缺省（tailMin 2,000 / tailMax 15,000 / ratio 0.25），
               // 否则 tail 预算落到工作集下限之下，摊销按设计拒绝动作（第一版就踩在这)。
               // inputLimit 在 PC7/PC9 各取一份：PC9 要「大结果 + 压缩」同场，窗口必须容得下 40k 结果
-              // 又能在几轮后够到阈值（实测 60,000 ⇒ 8 轮压 3 次，逐轮交替）。
-              config: { inputLimit: opts.kind === "both" ? 60_000 : 12_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 },
+              // 又能在几轮后够到阈值（实测 160,000 ⇒ 8 轮压 3 次，压缩轮 [1,4,7] 与落盘轮一致）。
+              // 窗口按 CQ-1 的估计尺（estimateTextTokens：CJK ≈1 token/字）重标：20k 字结果 ≈ 20k token
+              // （旧尺 chars/4 下 ~5k）⇒ PC7 12k→48k、PC9 60k→160k，保住「几轮够到 0.35 阈值」的相对关系。
+              config: { inputLimit: opts.kind === "both" ? 160_000 : 48_000, maxOutputReserve: 400, ratio: 0.35, retryBackoffMs: 1 },
               summarizer: countedSummarizer,
               amortizeRewriteCost: opts.amortize === true,
             },
@@ -502,7 +504,9 @@ export const CHURN_RULES: readonly ChurnRule[] = [
     id: "PC8-分批裁剪确实少断前缀（A/B 同一条链）",
     why: "裁剪的隐藏成本不是省得少，是**每次越界都整段作废已发前缀**（PC6 量到一次 ~40,299 字符）。攒够再剪就是把这个次数压下来——前提：证据链仍然齐全（真落盘过附件）",
     run: async () => {
-      const rounds = 6;
+      // 5 轮：新尺下 20k 字结果 ≈ 20k token（旧尺 ~5k），默认 128k 窗口约 4 轮就到 85% 压力线；
+      // 6 轮时 85% 压力会让分批臂后段每轮照剪（实测 5 vs 3，不再「省一半」），5 轮实测 4 vs 2。
+      const rounds = 5;
       const off = await driveMutating({ kind: "prune", rounds });
       const on = await driveMutating({ kind: "prune", rounds, batching: true });
       const tally = (r: typeof off) => {
@@ -530,8 +534,8 @@ export const CHURN_RULES: readonly ChurnRule[] = [
     id: "PC9-免费车只在断过头的那一轮放行",
     why: "既然前缀本轮已被压缩打断，攒批就没有可省的东西——顺手剪是免费的（省掉将来那一次断）。但这条支路写错方向（无条件放行 / 旗标忘清零变成每轮放行）省的就不是缓存而是失控。判法：把攒批门槛抬到不可能达到，此后**落盘的轮次集合必须恰好等于压缩的轮次集合**——两侧都判，只判一侧两种错法各能过一种",
     run: async () => {
-      // 窗口取 60k/结果 20k：这是实测唯一让压缩与裁剪**同场**的配方（12k 窗口配 20k 结果是每轮
-      // overflow 压、裁剪攒不到 ⇒ 那条链上根本没有免费车，PC8 用的就是它）。
+      // 窗口取 160k/结果 20k（新尺下结果 ≈ 20k token；旧尺 60k）：这是实测让压缩与裁剪**同场**的配方
+      // （窗口再小成每轮 overflow 压、裁剪攒不到 ⇒ 那条链上根本没有免费车，PC8 用的就是它）。
       const { perRound } = await driveMutating({ kind: "both", rounds: 8, batching: { minSavedTokens: 1_000_000_000 } });
       const v = freeRideCoincidence(perRound);
       // 对照臂：门槛压到 1（等于"有活就剪"），必须看到**没压缩的那一轮也落盘**。

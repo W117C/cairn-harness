@@ -34,9 +34,9 @@ export function sniffImageMime(buf: Buffer): string | null {
 }
 
 export const READ_IMAGE_DESCRIPTION =
-  "读取工作区内图片进上下文（识图）：用户发的截图/设计稿/报错界面，或核对刚生成的可视化产物。" +
+  "读取工作区图片进上下文（识图）：用户发的截图/设计稿/报错界面，或核对刚生成的可视化产物。" +
   "读源码/配置/日志用 read_file；勿试探任意二进制。" +
-  "可用工作区路径或已批准的项目外附件路径；单图 ≤ " + String(Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)) + "MB；" +
+  "可用工作区或已批准的项目外附件路径；单图 ≤ " + String(Math.floor(MAX_IMAGE_BYTES / 1024 / 1024)) + "MB；" +
   "按 data URL 整体进上下文，别一次读太多张。";
 
 export const read_image: Tool = {

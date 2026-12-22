@@ -8,17 +8,16 @@ import { createEventLog, numericCompactionIds, numericCompactionOffset, replay, 
 import { projectContext, summaryEnvelope } from "../src/agent/context";
 import {
   DEFAULT_COMPACTION_CONFIG,
-  calibrateFactor,
   CompactionCoordinator,
   compactionCardPayload,
   createMockSummarizer,
-  estimateContextTokens,
-  estimateTokens,
+  estimateContextTextTokens,
   keepFirstSet,
   runCompaction,
   shouldCompact,
 } from "../src/agent/compaction";
 import { createSessionSummarizer } from "../src/agent/session-provider";
+import { estimateTextTokens } from "../src/agent/text-budget";
 import { sha256MatchesFrozen } from "../src/frozen";
 import { providerUnavailableReason } from "./lib/provider-unavailable";
 
@@ -142,8 +141,9 @@ async function main(): Promise<void> {
       const log = createEventLog(logPath);
       for (const e of events) await log.append(e);
       const all = await replay(logPath);
-      const factor = calibrateFactor(all);
-      const est = estimateContextTokens(projectContext(all), { systemChars: 4000, toolSchemaChars: 6000 }, factor);
+      // 与触发同一把尺（CQ-1）：provider 触发侧用 estimateContextTextTokens（消息投影 + 开销 chars/4）。
+      // 旧 calibrateFactor 尺只有新尺的 ~0.58×，它算出的窗口在真实触发估算下是 overflow 而非 threshold。
+      const est = estimateContextTextTokens(projectContext(all), { systemChars: 4000, toolSchemaChars: 6000 });
       const config = { ...DEFAULT_COMPACTION_CONFIG, inputLimit: est + 20_000, maxOutputReserve: 8_192 };
       const decision = shouldCompact(est, config);
       assert(decision !== null, "估算 " + est + " 未触发（可用 " + (config.inputLimit - config.maxOutputReserve) + "）");
@@ -168,10 +168,10 @@ async function main(): Promise<void> {
     await check("长会话②：tail 长度落在 clamp(可用×0.25, 2k, 15k) 区间", () => {
       const st = state();
       const offset = numericCompactionOffset(st.event);
-      const factor = calibrateFactor(st.all); // 与切点同一校准口径（生产函数）
+      // 与切点同一把尺：selectCut 现在按 eventTextTokens（estimateTextTokens）量 tail。
       let tail = 0;
       st.all.forEach((e, i) => {
-        if (i + 1 >= offset) tail += estimateTokens(JSON.stringify(e).length, factor);
+        if (i + 1 >= offset) tail += estimateTextTokens(JSON.stringify(e));
       });
       assert(tail <= 15_000, "tail " + tail + " 超上界 15000");
       assert(tail >= 2_000, "tail " + tail + " 低于下界 2000");

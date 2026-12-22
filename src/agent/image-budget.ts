@@ -10,8 +10,8 @@
  *  真值在另一处：同一形态的上一请求（同样两张 ~106KB 图）provider 实报 inputTokens 15,939，
  *  模型思考里也明写了 "The screenshots show…" —— 图确实到了，也确实只值两千上下。
  *
- *  ⇒ 图片按**像素**计价，文本才走 chars/factor；两个估算口（触发侧 `estimateContextTokens`
- *  的加项、最终硬闸）共用本模块，否则又是两把尺。
+ *  ⇒ 图片按**像素**计价，文本才走文本尺（CQ-1/Q13：触发侧锚点/`estimateContextTextTokens`、
+ *  最终硬闸 `estimateTextTokens`）；两个估算口共用本模块，否则又是两把尺。
  *
  *  为什么不是「按字节数打折」：PNG 的字节数由画面复杂度决定（同一张 900×1200 的空白页
  *  与噪点页能差 20 倍），而视觉编码器的开销只认像素网格。拿字节当代理只是把倍数改小，
@@ -19,6 +19,7 @@
  */
 
 import type { ProviderMessage } from "../providers";
+import { weightText } from "./text-budget";
 
 /** 视觉 token 的折算比：tokens ≈ 宽 × 高 / 750。
  *
@@ -95,6 +96,64 @@ export function withoutImagePayloads(messages: readonly ProviderMessage[]): Prov
     if (message.contentParts === undefined || message.contentParts.length === 0) return message;
     return { ...message, contentParts: message.contentParts.map((part) => ({ ...part, dataUrl: "" })) };
   });
+}
+
+/** 单条消息的 JSON 统计（带图消息按「载荷换空串」计，与 `withoutImagePayloads` 同形）：字符数与文本 token 权重。
+ *
+ *  缓存键是消息对象恒等：投影器保证「进 msgs 后不再原地改」（context.ts 的 finalize 契约），
+ *  所以同一条消息跨轮复用读数安全。装配路径每一步都要量整份请求体，全量 stringify 是那里的主开销。 */
+const messageJsonStats = new WeakMap<object, { chars: number; weight: number }>();
+
+function messageJsonStatsOf(message: ProviderMessage): { chars: number; weight: number } {
+  if (message.contentParts === undefined || message.contentParts.length === 0) {
+    const hit = messageJsonStats.get(message);
+    if (hit !== undefined) return hit;
+    const json = JSON.stringify(message);
+    const stats = { chars: json.length, weight: weightText(json) };
+    messageJsonStats.set(message, stats);
+    return stats;
+  }
+  const json = JSON.stringify({ ...message, contentParts: message.contentParts.map((part) => ({ ...part, dataUrl: "" })) });
+  return { chars: json.length, weight: weightText(json) };
+}
+
+/** 导出给 `compaction.assemblyChars` 共用同一份缓存：两条口径量的都是「这条消息序列化多长」。 */
+export function messageJsonCharsOf(message: ProviderMessage): number {
+  return messageJsonStatsOf(message).chars;
+}
+
+/** 单份工具规格的 JSON 文本权重，按规格对象恒等缓存：`planSurfaceBudget` 每轮现建数组壳但
+ *  原样复用未压/未丢的规格对象，所以同一条规格跨轮命中（现改的规格是新对象，按新值称重）。 */
+const toolSpecWeight = new WeakMap<object, number>();
+
+function toolSpecWeightOf(spec: unknown): number {
+  if (spec === null || typeof spec !== "object") return weightText(JSON.stringify(spec) ?? "null");
+  const hit = toolSpecWeight.get(spec);
+  if (hit !== undefined) return hit;
+  const weight = weightText(JSON.stringify(spec));
+  toolSpecWeight.set(spec, weight);
+  return weight;
+}
+
+function toolsJsonWeight(tools: readonly unknown[]): number {
+  let weight = 0.5 + Math.max(0, tools.length - 1) * 0.25; // 方括号与数组分隔逗号（ASCII，字重 0.25）
+  for (const spec of tools) weight += toolSpecWeightOf(spec);
+  return weight;
+}
+
+/** `estimateTextTokens(JSON.stringify({ messages: withoutImagePayloads(messages), tools }))` 的等价实现
+ *  （逐字同值，判据在 tests/image-budget.test.ts）：字重逐字符可加，逐消息/逐规格缓存权重累加、
+ *  只取整一次，省掉每步对整份历史与工具表的重复序列化与逐字符称重。 */
+export function serializedRequestTokens(
+  messages: readonly ProviderMessage[],
+  tools: readonly unknown[],
+): number {
+  let weight = messages.length > 0 ? (messages.length - 1) * 0.25 : 0; // 数组分隔逗号（ASCII，字重 0.25）
+  for (const message of messages) weight += messageJsonStatsOf(message).weight;
+  return Math.ceil(
+    weightText("{\"messages\":[") + weight + weightText("],\"tools\":") +
+    toolsJsonWeight(tools) + weightText("}"),
+  );
 }
 
 // ---- 头部解析（只读 magic + 尺寸字段，不做任何解码）----

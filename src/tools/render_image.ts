@@ -54,8 +54,7 @@ export function isPng(buf: Buffer): boolean {
 }
 
 export const RENDER_IMAGE_DESCRIPTION =
-  "把工作区内 HTML/SVG 渲染成 PNG 并读进上下文（交付可视化产物前先看）。" +
-  "写完/改完 HTML/SVG/动画/图表后确认长相用；读已有图片用 read_image。" +
+  "把工作区 HTML/SVG 渲染成 PNG 并读进上下文；读已有图片用 read_image。" +
   "atMs 是虚拟时间预算（动画取不同时刻，省略＝加载完那一刻）；" +
   "width/height 是视口宽高 px（缺省 1200/1200）——定的是视口不是页面："
   + "页面矮留白、高被裁，要全貌调大 height。"

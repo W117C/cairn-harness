@@ -12,7 +12,31 @@ import { join } from "node:path";
 import { workspaceUsablePath } from "./recall-path";
 import type { AgentEvent } from "../events";
 import { hasWorkerAttribution } from "./context";
-import { estimateTextTokens } from "./text-budget";
+import { estimateTextTokens as estimateTextTokensRaw } from "./text-budget";
+
+/** 字重记忆化（prune 私用）。同一份原文每轮要被量两遍（最小闸 → savedTokens），
+ *  而 `replayIncremental` 跨轮复用事件对象、被裁原文还是同一个字符串 ⇒ 命中率随轮次趋近 1。
+ *  只记 ≥64 字符的长串：短串的 Map 开销不值，`tool_call` 的 JSON.stringify(args) 又每轮是新串
+ *  （记进来只会把大块原文挤出缓存）。总量有上限，超限整表清空 —— 清空只回到每轮重算，不会算错。 */
+const weightMemo = new Map<string, number>();
+let weightMemoChars = 0;
+const WEIGHT_MEMO_MIN_CHARS = 64;
+const WEIGHT_MEMO_MAX_CHARS = 4_000_000;
+function estimateTextTokens(text: string): number {
+  if (text.length < WEIGHT_MEMO_MIN_CHARS) return estimateTextTokensRaw(text);
+  const hit = weightMemo.get(text);
+  if (hit !== undefined) return hit;
+  const tokens = estimateTextTokensRaw(text);
+  if (text.length <= WEIGHT_MEMO_MAX_CHARS) {
+    if (weightMemoChars + text.length > WEIGHT_MEMO_MAX_CHARS) {
+      weightMemo.clear();
+      weightMemoChars = 0;
+    }
+    weightMemo.set(text, tokens);
+    weightMemoChars += text.length;
+  }
+  return tokens;
+}
 
 export const PRUNE_PROTECT_TOKENS = 40_000;
 export const PRUNE_MINIMUM_TOKENS = 20_000;
@@ -260,13 +284,33 @@ export function computePrune(input: PruneInput): PruneOutcome {
   return out;
 }
 
-/** 被裁原文写附件目录（computePrune 之后调用；写失败不抛——回取是尽力而为）。 */
+/** 独占创建；EEXIST（文件已在盘上）先回调记账、再把错误原样抛回给调用方的幂等跳过分支。
+ *  记账放在这里而不是 catch 里：catch 的 `if (… === "EEXIST") continue;` 是变异锚点的针脚，
+ *  那一行必须逐字节保留。 */
+async function openExclusive(file: string, onExists: () => void) {
+  try {
+    return await open(
+      file,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+      0o600,
+    );
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") onExists();
+    throw err;
+  }
+}
+
+/** 被裁原文写附件目录（computePrune 之后调用；写失败不抛——回取是尽力而为）。
+ *  返回**已在盘上**的事件 id（本次写入，或前一次装配已经写过的 EEXIST 命中）：
+ *  组装侧据此免掉每轮重复的「mkdir + N 次注定 EEXIST 的 open」——被裁表每轮都是同一份，
+ *  附件又按 callId 独占命名，写过一次就不会再变。 */
 export async function writePruneAttachments(
   events: AgentEvent[],
   outcome: PruneOutcome,
   attachmentsDir: string,
   sessionId: string,
-): Promise<void> {
+): Promise<Set<number>> {
+  const onDisk = new Set<number>();
   try {
     await mkdir(attachmentsDir, { recursive: true });
     for (const id of outcome.replacements.keys()) {
@@ -277,11 +321,7 @@ export async function writePruneAttachments(
       // 跟随预先放在附件位置上的软链。EEXIST 是正常的幂等命中。
       let fh;
       try {
-        fh = await open(
-          file,
-          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-          0o600,
-        );
+        fh = await openExclusive(file, () => onDisk.add(id));
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
         throw err;
@@ -291,10 +331,12 @@ export async function writePruneAttachments(
       } finally {
         await fh.close();
       }
+      onDisk.add(id);
     }
   } catch (err) {
     console.debug("[prune] 附件写失败（回取不可用，不阻断）:", err instanceof Error ? err.message : String(err));
   }
+  return onDisk;
 }
 
 /** 附件回取路径（prune-check ④「读回且逐字一致」用）。 */
