@@ -151,6 +151,8 @@ export function describeAsk(ask: { tool?: string; args?: Record<string, unknown>
     const face = s(args.face);
     return { title: "跑诊断", body: face === undefined ? "全部检查" : face === "lint" ? "只跑 lint" : "只跑 test" };
   }
+  // 沙箱不可用时 verify 命令的逐条确认（一次性，不记忆 scope）：把要直跑的命令摆上卡面。
+  if (tool === "verify_exec") return { title: "无沙箱直跑验证命令", body: s(args.command) ?? JSON.stringify(args) };
   // 名单外（MCP scoped 工具、运行期注入的诊断/检索等）也得看见**批的是哪把工具**：
   // 卡片原来只给「需要你批准」+ 参数 JSON，工具名只藏在 aria-label 里 ⇒ 视觉上无从判断。
   return { title: "需要你批准", subject: s(tool), body: JSON.stringify(args) };

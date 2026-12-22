@@ -261,6 +261,27 @@ describe("项目外附件审批卡（2026-11-02）", () => {
   });
 });
 
+describe("沙箱降级直跑 verify_exec 审批卡", () => {
+  it("describeAsk：标题说清是无沙箱直跑，命令上卡面（不塞 JSON）", () => {
+    expect(describeAsk({ tool: "verify_exec", args: { command: "pnpm test", cwd: "/w" } }))
+      .toEqual({ title: "无沙箱直跑验证命令", body: "pnpm test" });
+  });
+
+  it("SSR：只给一次性允许——批准只执行这一条命令，不摆持久 scope 下拉", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalCard
+        ask={ask({ tool: "verify_exec", args: { command: "pnpm test", cwd: "/w" }, risk: "high" })}
+        onDecide={() => undefined}
+      />,
+    );
+    expect(html).toContain("<h3>无沙箱直跑验证命令</h3>");
+    expect(html).toContain("pnpm test");
+    expect(html).toContain("允许 · 本次");
+    expect(html).not.toContain("总是允许");
+    expect(html).not.toContain("本会话此类");
+  });
+});
+
 // ── P3-1 Step 3（计划稿「审批卡键盘」）：⏎ = 允许一次（焦点在卡本体时——按钮的原生 ⏎ 不抢、
 //    不双发）；**Esc 不做决议保留**：计划前提「按钮集合一致」核证不成立（现行三枚 = 允许·本次/
 //    拒绝/总是允许 + 卡面明示「Esc 不做决议」），且 Esc=拒绝 会与全局 Esc（浮层优先/停止）打架

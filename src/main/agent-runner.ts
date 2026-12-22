@@ -57,7 +57,7 @@ import { createCurrentSessionSearchHistoryTool, searchHistorySpec } from "../too
 import { makeWebFetch, webFetch, type WebFetchDeps } from "../tools/web_fetch";
 import { loadSearchConfig, makeWebSearch, webSearchSpec, type SearchConfig } from "../tools/web-search";
 import { run_shell } from "../tools/run_shell";
-import type { AgentEvent, BotDispatchOrigin, EventLog, GoalTurnOrigin, RuntimeFaceStamp } from "../events";
+import type { AgentEvent, BotDispatchOrigin, EventLog, GoalTurnOrigin, RuntimeFaceStamp, VerifyCommandResult } from "../events";
 import { frozenJudgePathSet } from "../frozen";
 import { createEventLog, redactEventForLog, replay } from "../events";
 // goal 模式：判据与投影全在纯函数面（src/agent/goal.ts），这里只做「读事件流 → 问它 → 落流 → 起下一轮」。
@@ -1084,11 +1084,47 @@ export interface RunOptions extends SolpiFlags, ImpactOptions {
   automationTools?: boolean;
 }
 
-// verify 执行器：沙箱可用时命令走 Seatbelt（坑三：pnpm 映射为直连 vitest），否则直跑。
+// 审批卡名：沙箱不可用时降级直跑 verify 命令的逐条确认（一次性，不记忆 scope、不落盘）。
+export const VERIFY_EXEC_CARD = "verify_exec";
+
+// verify 执行器：沙箱可用时命令走 Seatbelt（坑三：pnpm 映射为直连 vitest）。
+// 沙箱不可用（降级）时不再裸跑：逐条命令过审批门（卡名 verify_exec），无门 / 未批准一律 fail-closed
+// 返回 cause:"skipped"（不扣修复额度、不冒充成代码红，与「信任闸拒绝」同一格）。
+// `sandbox === null` = 未接线（判卷脚本 / 非沙箱宿主），维持旧直跑——与 `sandboxRisk`「null 不触发」同口径。
 // `run` 可注入：这条链上「超时传没传、命令映射对不对、事件里报的是哪条命令」三件事都只有
 // 换掉真 spawn 才测得到（沙箱不可用的宿主上分支 A 根本跑不起来）；缺省仍是 runInSandbox。
-export function verifyExec(sandbox: SandboxStatus | null, run: typeof runInSandbox = runInSandbox): ExecFn {
-  if (!sandbox?.available) return defaultExec;
+// `bare` 可注入：降级分支批准后的直跑执行器（缺省 defaultExec），同样是为了判卷不必真 spawn。
+export function verifyExec(
+  sandbox: SandboxStatus | null,
+  run: typeof runInSandbox = runInSandbox,
+  bare: ExecFn = defaultExec,
+): ExecFn {
+  if (sandbox === null) return defaultExec;
+  if (!sandbox.available) {
+    const why = "沙箱不可用（" + (sandbox.reason ?? "自检未通过") + "）";
+    const skip = (command: string, detail: string): VerifyCommandResult => ({
+      command,
+      ok: false,
+      exitCode: null,
+      cause: "skipped",
+      output: "[verify] " + why + "：" + detail + "——这条命令没有执行。",
+    });
+    return async (command, cwd, timeoutMs, signal) => {
+      const gate = currentSession()?.askGate ?? null;
+      if (gate === null) return skip(command, "降级直跑需逐次审批，但本场没有审批门（非交互 fail-closed）");
+      const r = await gate.request(VERIFY_EXEC_CARD, { command, cwd }, {
+        reason: why + "：验证命令将以无沙箱方式直接在本机执行（不经 Seatbelt，文件系统与网络不受限），需逐次确认；批准只对这一次生效。",
+        risk: "high",
+        riskReasons: ["沙箱不可用（降级）：直跑绕过 Seatbelt 的写收敛 / 拒读 / 断网"],
+        ...(signal ? { signal } : {}),
+      });
+      if (r.outcome !== "approved") {
+        const by = r.reason === "timeout" ? "审批等待超时" : r.reason === "unattended" ? "无人值守 / 无人应答" : "用户拒绝";
+        return skip(command, "未获批准（" + by + "）");
+      }
+      return bare(command, cwd, timeoutMs, signal);
+    };
+  }
   return async (command, cwd, timeoutMs, signal) => {
     const mapped = mapSandboxTestCommandForWorkspace(command, cwd);
     // 超时与取消都要穿过去：沙箱是发货缺省路径，少接一个就等于那条路径上的 runCancel 失效。

@@ -18,7 +18,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleAgentRun, initSessionsDir, initSettingsStore, runAgent } from "../src/main/agent-runner";
+import { handleAgentDecide, handleAgentRun, initSessionsDir, initSettingsStore, runAgent, setAppHooks } from "../src/main/agent-runner";
 import { replay } from "../src/events";
 import type { AgentEvent } from "../src/events";
 
@@ -123,15 +123,20 @@ describe("能力 5 收束闸的装配链（runAgent 直调 vs 生产入口）", 
   // 上一格证伪了"入口那条路从不触发"，这一格才是它该钉的断言——两头都钉住，中间那一棒才算有观察着。
   it("②b 走 handleAgentRun + allow 批条 ⇒ 写成功，那一拍真补上（正向观察）", async () => {
     await savePermissionRules(alwaysRulesPath(dir), [{ behavior: "allow", tool: "write_file", scope: "always" }]);
-    await settings({ provider: "demo", safeMode: "off" }); // 无 autoVerify 键 ⇒ 吃到缺省开（裁决 6）
-    const events = await runViaIpc({ trustedRepo: true }); // S3：本目录是本用例现搭的 fixture，自行断言可信
-    const results = events.filter((e) => e.type === "tool_result");
-    expect(results.length).toBeGreaterThan(0);
-    expect(results.every((e) => e.ok === true), JSON.stringify(results)).toBe(true);
-    expect(await readFile(join(dir, "target.txt"), "utf8")).toBe("changed\n");
-    const beats = autoBeats(events);
-    expect(beats.length).toBe(1);
-    expect(beats[0]).toMatchObject({ callId: "harness-auto-verify", auto: true });
+    await settings({ provider: "demo", safeMode: "off", autoMemory: false }); // 无 autoVerify 键 ⇒ 吃到缺省开（裁决 6）
+    // 本进程没自检沙箱（handleAgentRun 读模块级 sandboxState = 尚未自检）⇒ 降级：verify 命令逐条过审批卡
+    // （verify_exec）。交互面走 appAskGate，按 action-fusion 的先例经 hooks 自动批准；unattended 门会当场拒。
+    setAppHooks({ onAsk: (req) => { handleAgentDecide(req.askId, true); } });
+    try {
+      const events = await runViaIpc({ trustedRepo: true, unattended: false }); // S3：本目录是本用例现搭的 fixture，自行断言可信
+      const results = events.filter((e) => e.type === "tool_result");
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.every((e) => e.ok === true), JSON.stringify(results)).toBe(true);
+      expect(await readFile(join(dir, "target.txt"), "utf8")).toBe("changed\n");
+      const beats = autoBeats(events);
+      expect(beats.length).toBe(1);
+      expect(beats[0]).toMatchObject({ callId: "harness-auto-verify", auto: true });
+    } finally { setAppHooks({ onAsk: undefined }); }
   });
 
   // 那一行是 `over.autoVerify ?? settings 的值`：右半边有 ②b 观察着，**左半边此前一格都没有**

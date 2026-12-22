@@ -49,9 +49,10 @@ export function ApprovalCard(props: {
   }, [alwaysArmed]);
   const a = props.ask;
   const digest = describeAsk(a);
-  // 项目外附件是**本轮一次性**读取授权：不提供「本会话此类 / 总是允许」——
-  // 那两个按钮的语义是持久 scope，而附件 grant 按设计不落盘、不跨 run。
-  const oneShot = a.tool === "attachment";
+  // 项目外附件与沙箱降级直跑（verify_exec）都是**本轮一次性**授权：不提供「本会话此类 / 总是允许」——
+  // 那两个按钮的语义是持久 scope，而附件 grant 按设计不落盘、不跨 run；verify_exec 的批准只执行这一条命令，
+  // 既不入 session scope 也不写规则库。
+  const oneShot = a.tool === "attachment" || a.tool === "verify_exec";
   const chip = a.risk !== undefined ? RISK_CHIP[a.risk] : undefined;
   const dangerHead = a.risk === "high" || a.risk === "critical";
   const Icon = dangerHead ? AlertTriangle : toolIcon(a.tool);

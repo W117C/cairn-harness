@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-import { handleAgentRun, initSettingsStore } from "../src/main/agent-runner";
+import { handleAgentDecide, handleAgentRun, initSettingsStore, setAppHooks } from "../src/main/agent-runner";
 import { projectContext } from "../src/agent/context";
 import type { AgentEvent } from "../src/events";
 
@@ -61,7 +61,8 @@ async function spawnWriteWorker(test: string): Promise<{ events: AgentEvent[]; r
   initSettingsStore(join(home, "settings.json"));
   // 只开 autoVerify：worker 的收束闸复用这一个设置位（agent-runner 的 W4a 那一行），
   // 所以这条用例同时钉住「设置 → 装配 → worker 真补了一拍」的接线，不只是载荷形状。
-  await writeFile(join(home, "settings.json"), JSON.stringify({ autoVerify: true }), "utf8");
+  // autoMemory:false：交互面跑（审批卡才有人答）⇒ 尾沉淀默认开会抢 mock 剧本，关掉保确定性。
+  await writeFile(join(home, "settings.json"), JSON.stringify({ autoVerify: true, autoMemory: false }), "utf8");
   await mkdir(join(repo, ".agent"), { recursive: true });
   // 两条批条都是**前提**而不是装饰：`write-demo.jsonl` 先 write_file 再 `shell_rw git status`，
   // 缺任一条批条 ⇒ worker 卡在 waiting_approval（实测现场：statuses 末位就是它），
@@ -97,32 +98,37 @@ async function spawnWriteWorker(test: string): Promise<{ events: AgentEvent[]; r
   process.env.M3A_AGENTS_DEMO = "1";
 
   const seen: AgentEvent[] = [];
-  const run = await handleAgentRun(
-    { message: "派 worker 写示例配置", mode: "auto" },
-    // S3 信任闸：本用例现搭 repo 这个 fixture，自行断言可信（否则 worker 的 verify 拍被闸跳过，
-    // `verified` 字段根本不出现——那正是这条判卷要判的东西）。
-    { workspace: repo, logPath: join(home, "events.jsonl"), unattended: true, trustedRepo: true, onEvent: (e) => { seen.push(e); } },
-  );
-  expect(run.ok, JSON.stringify(run)).toBe(true);
-  // worker 终态是**异步**落到主流上的：主 run 收口时合成回执可能还没到，而 0 条看起来跟
-  // 「回执丢了」一样像话 ⇒ 等到出现那一笔（等不到就红，红时带现场：卡在谁身上要一眼看得见）。
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline && !seen.some(isSyntheticResult)) await new Promise((r) => setTimeout(r, 25));
-  expect(
-    seen.some(isSyntheticResult),
-    "worker 的终态回执没回到主流 ⇒ 现场: " +
-      JSON.stringify({
-        types: seen.map((e) => e.type),
-        statuses: seen.filter((e) => e.type === "agent_status").map((e) => [e.agent_id, e.status]),
-        approvals: seen.filter((e) => e.type === "approval_requested").map((e) => [e.id, e.tool]),
-        results: seen
-          .filter((e) => e.type === "tool_result" && (e as { agent_id?: string }).agent_id !== undefined)
-          .map((e) => {
-            const r = e as Extract<AgentEvent, { type: "tool_result" }>;
-            return [r.callId, r.ok, String(r.output).slice(0, 60)];
-          }),
-      }),
-  ).toBe(true);
+  // 沙箱未自检（模块级 sandboxState）⇒ verify 降级逐条过审批卡；交互面经 hooks 自动批准（action-fusion 先例）。
+  // worker 的 verify 走同一只门（异步链继承父 run 的 RunScope），钩子要留到 worker 收尾之后。
+  setAppHooks({ onAsk: (req) => { handleAgentDecide(req.askId, true); } });
+  try {
+    const run = await handleAgentRun(
+      { message: "派 worker 写示例配置", mode: "auto" },
+      // S3 信任闸：本用例现搭 repo 这个 fixture，自行断言可信（否则 worker 的 verify 拍被闸跳过，
+      // `verified` 字段根本不出现——那正是这条判卷要判的东西）。
+      { workspace: repo, logPath: join(home, "events.jsonl"), trustedRepo: true, onEvent: (e) => { seen.push(e); } },
+    );
+    expect(run.ok, JSON.stringify(run)).toBe(true);
+    // worker 终态是**异步**落到主流上的：主 run 收口时合成回执可能还没到，而 0 条看起来跟
+    // 「回执丢了」一样像话 ⇒ 等到出现那一笔（等不到就红，红时带现场：卡在谁身上要一眼看得见）。
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline && !seen.some(isSyntheticResult)) await new Promise((r) => setTimeout(r, 25));
+    expect(
+      seen.some(isSyntheticResult),
+      "worker 的终态回执没回到主流 ⇒ 现场: " +
+        JSON.stringify({
+          types: seen.map((e) => e.type),
+          statuses: seen.filter((e) => e.type === "agent_status").map((e) => [e.agent_id, e.status]),
+          approvals: seen.filter((e) => e.type === "approval_requested").map((e) => [e.id, e.tool]),
+          results: seen
+            .filter((e) => e.type === "tool_result" && (e as { agent_id?: string }).agent_id !== undefined)
+            .map((e) => {
+              const r = e as Extract<AgentEvent, { type: "tool_result" }>;
+              return [r.callId, r.ok, String(r.output).slice(0, 60)];
+            }),
+        }),
+    ).toBe(true);
+  } finally { setAppHooks({ onAsk: undefined }); }
   return { events: seen, repo };
 }
 

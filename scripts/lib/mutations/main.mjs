@@ -340,7 +340,7 @@ export const MUTATIONS = [
     src: "src/main/agent-runner.ts",
     test: "tests/verify-exec-sandbox.test.ts",
     desc: "沙箱可用与否都直接走 defaultExec ⇒ verify 的 lint/test 逃逸到沙箱外跑（写收敛 / 拒读 / 断网三道壁全失效）",
-    apply: (s) => s.replace("  if (!sandbox?.available) return defaultExec;", "  if (true) return defaultExec;"),
+    apply: (s) => s.replace("  if (sandbox === null) return defaultExec;", "  if (true) return defaultExec;"),
     expectFail: "超时透传给 runInSandbox；未给时不写这个键（沿用沙箱自己的缺省，不越权改写）",
   },
   {

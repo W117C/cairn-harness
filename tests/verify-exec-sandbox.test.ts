@@ -38,9 +38,9 @@ function spy(result: ToolResult = { ok: true, output: "Tests 3 passed (3)" }): {
 }
 
 describe("verifyExec（沙箱是发货缺省路径）", () => {
-  it("沙箱不可用 / 未知 ⇒ 直接就是 defaultExec（非沙箱宿主零行为，不多包一层）", () => {
+  it("未接线（null）⇒ 直接就是 defaultExec；沙箱不可用（OFF）⇒ 包一层走审批，不再裸奔", () => {
     expect(verifyExec(null)).toBe(defaultExec);
-    expect(verifyExec(OFF)).toBe(defaultExec);
+    expect(verifyExec(OFF)).not.toBe(defaultExec);
   });
 
   it("超时透传给 runInSandbox；未给时不写这个键（沿用沙箱自己的缺省，不越权改写）", async () => {

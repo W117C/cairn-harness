@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
-import { handleAgentRun, initSettingsStore } from "../src/main/agent-runner";
+import { handleAgentDecide, handleAgentRun, initSettingsStore, setAppHooks } from "../src/main/agent-runner";
 import { alwaysRulesPath, savePermissionRules } from "../src/permissions/rules";
 import type { AgentEvent } from "../src/events";
 import { HARNESS_VERIFY_CALL_ID } from "../src/agent/loop";
@@ -25,7 +25,8 @@ it("生产入口：自动验证红的回执带 active 的 verify:red 经验与�
   const workspace = await mkdtemp(join(tmpdir(), "evolve-nudge-ws-"));
   dirs.push(home, workspace);
   initSettingsStore(join(home, "settings.json"));
-  await writeFile(join(home, "settings.json"), JSON.stringify({ autoVerifyRepair: true }), "utf8");
+  // autoMemory:false：交互面跑（审批卡才有人答）⇒ 尾沉淀默认开会抢 mock 剧本，关掉保确定性。
+  await writeFile(join(home, "settings.json"), JSON.stringify({ autoVerifyRepair: true, autoMemory: false }), "utf8");
   await mkdir(join(workspace, ".agent"), { recursive: true });
   vi.stubEnv("DSH_APPDATA", join(home, "appdata"));
   await savePermissionRules(alwaysRulesPath(workspace), [{ behavior: "allow", tool: "write_file", scope: "always" }]);
@@ -65,16 +66,21 @@ it("生产入口：自动验证红的回执带 active 的 verify:red 经验与�
   process.env.M3A_MAIN_SCRIPT = script;
 
   const seen: AgentEvent[] = [];
-  const result = await handleAgentRun(
-    { message: "让验证通过", mode: "auto" },
-    {
-      workspace,
-      logPath: join(home, "events.jsonl"),
-      unattended: true,
-      trustedRepo: true,
-      onEvent: (event) => { seen.push(event); },
-    },
-  );
+  // 沙箱未自检（模块级 sandboxState）⇒ verify 降级逐条过审批卡；交互面经 hooks 自动批准（action-fusion 先例）。
+  const result = await (async () => {
+    setAppHooks({ onAsk: (req) => { handleAgentDecide(req.askId, true); } });
+    try {
+      return await handleAgentRun(
+        { message: "让验证通过", mode: "auto" },
+        {
+          workspace,
+          logPath: join(home, "events.jsonl"),
+          trustedRepo: true,
+          onEvent: (event) => { seen.push(event); },
+        },
+      );
+    } finally { setAppHooks({ onAsk: undefined }); }
+  })();
   expect(result.ok, JSON.stringify(result)).toBe(true);
 
   const auto = seen.find((event) => event.type === "tool_result" && event.callId === HARNESS_VERIFY_CALL_ID);

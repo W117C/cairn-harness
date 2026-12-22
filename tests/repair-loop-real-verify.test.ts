@@ -17,7 +17,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { handleAgentRun, initSettingsStore } from "../src/main/agent-runner";
+import { handleAgentDecide, handleAgentRun, initSettingsStore, setAppHooks } from "../src/main/agent-runner";
 import { alwaysRulesPath, savePermissionRules } from "../src/permissions/rules";
 import type { AgentEvent } from "../src/events";
 import { scoreStream } from "../scripts/replay/run-scorecard";
@@ -34,18 +34,25 @@ const GREENER = "grep -q FIXED src/a.ts";
 /** 与盘无关的恒绿（反向格用：它证明"翻绿"是返修挣来的，不是验证命令自己送的）。 */
 const ALWAYS_GREEN = "true";
 
+/** 交互面经 hooks 自动批准审批卡（沙箱未自检时 verify 降级逐条要卡），用完即卸。 */
+async function withApprovedAsks<T>(fn: () => Promise<T>): Promise<T> {
+  setAppHooks({ onAsk: (req) => { handleAgentDecide(req.askId, true); } });
+  try { return await fn(); } finally { setAppHooks({ onAsk: undefined }); }
+}
+
 async function run(opts: { repair: boolean; test: string; secondWrite: string }): Promise<{ events: AgentEvent[]; ws: string }> {
   const home = await mkdtemp(join(tmpdir(), "rp-real-"));
   const ws = await mkdtemp(join(tmpdir(), "rp-ws-"));
   dirs.push(home, ws);
   initSettingsStore(join(home, "settings.json"));
+  // autoMemory:false：交互面跑（审批卡才有人答）⇒ 尾沉淀默认开会抢 mock 剧本，关掉保确定性。
   await writeFile(
     join(home, "settings.json"),
-    JSON.stringify({ ...(opts.repair ? { autoVerifyRepair: true } : {}) }),
+    JSON.stringify({ autoMemory: false, ...(opts.repair ? { autoVerifyRepair: true } : {}) }),
     "utf8",
   );
   await mkdir(join(ws, ".agent"), { recursive: true });
-  // 批条在场：auto + 无人值守 + 无批条 ⇒ 权限门先拒写，红拍根本不发生（那条假绿的形状）。
+  // 批条保留（原前提是 auto + 无人值守 + 无批条 ⇒ 权限门先拒写，红拍根本不发生；改交互面后 hooks 也会代批）。
   vi.stubEnv("DSH_APPDATA", join(home, "appdata"));
   await savePermissionRules(alwaysRulesPath(ws), [{ behavior: "allow", tool: "write_file", scope: "always" }]);
   await writeFile(join(ws, ".agent", "config.json"), JSON.stringify({ verify: { test: [opts.test] } }), "utf8");
@@ -68,9 +75,12 @@ async function run(opts: { repair: boolean; test: string; secondWrite: string })
   );
   process.env.M3A_MAIN_SCRIPT = join(home, "main.jsonl");
   const seen: AgentEvent[] = [];
-  const res = await handleAgentRun(
-    { message: "让验证通过", mode: "auto" },
-    { workspace: ws, logPath: join(home, "events.jsonl"), unattended: true, trustedRepo: true, onEvent: (e) => { seen.push(e); } },
+  // 沙箱未自检（模块级 sandboxState）⇒ verify 降级逐条过审批卡；交互面经 hooks 自动批准（action-fusion 先例）。
+  const res = await withApprovedAsks(() =>
+    handleAgentRun(
+      { message: "让验证通过", mode: "auto" },
+      { workspace: ws, logPath: join(home, "events.jsonl"), trustedRepo: true, onEvent: (e) => { seen.push(e); } },
+    ),
   );
   expect(res.ok, JSON.stringify(res)).toBe(true);
   return { events: seen, ws };

@@ -13,7 +13,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { handleAgentRun, initSettingsStore } from "../src/main/agent-runner";
+import { handleAgentDecide, handleAgentRun, initSettingsStore, setAppHooks } from "../src/main/agent-runner";
 import { alwaysRulesPath, savePermissionRules } from "../src/permissions/rules";
 import type { AgentEvent } from "../src/events";
 
@@ -24,16 +24,23 @@ afterAll(async () => {
   for (const d of dirs) await rm(d, { recursive: true, force: true }).catch(() => {});
 });
 
+/** 交互面经 hooks 自动批准审批卡（沙箱未自检时 verify 降级逐条要卡），用完即卸。 */
+async function withApprovedAsks<T>(fn: () => Promise<T>): Promise<T> {
+  setAppHooks({ onAsk: (req) => { handleAgentDecide(req.askId, true); } });
+  try { return await fn(); } finally { setAppHooks({ onAsk: undefined }); }
+}
+
 /** 走生产入口跑一轮：模型 = `M3A_MAIN_SCRIPT` 剧本，验证面 = 目标仓 .agent/config.json 的 verify.test。 */
 async function runViaProduction(settingsRaw: Record<string, unknown>): Promise<AgentEvent[]> {
   const home = await mkdtemp(join(tmpdir(), "av-repair-runner-"));
   const ws = await mkdtemp(join(tmpdir(), "av-repair-ws-"));
   dirs.push(home, ws);
   initSettingsStore(join(home, "settings.json"));
-  await writeFile(join(home, "settings.json"), JSON.stringify(settingsRaw), "utf8");
+  // autoMemory:false：本用例改成交互面跑（unattended 关，审批卡才有人答）⇒ 尾沉淀默认开会抢 mock 剧本，关掉保确定性。
+  await writeFile(join(home, "settings.json"), JSON.stringify({ autoMemory: false, ...settingsRaw }), "utf8");
   await mkdir(join(ws, ".agent"), { recursive: true });
-  // 批条必须在场：auto + 无人值守 + 无批条 ⇒ 权限门先拒写，那一拍**正确地**不发生，
-  // 于是"只拍一次"可以被"根本没写盘"满足（同 auto-verify-wiring ② 与影响面第四环的教训）。
+  // 批条保留（原前提是 auto + 无人值守 + 无批条 ⇒ 权限门先拒写；改交互面后 hooks 也会代批，规则留着双保险）：
+  // 批条缺场时那一拍**正确地**不发生，"只拍一次"就成不了"根本没写盘"的假绿（同 auto-verify-wiring ② 与影响面第四环的教训）。
   vi.stubEnv("DSH_APPDATA", join(home, "appdata"));
   await savePermissionRules(alwaysRulesPath(ws), [{ behavior: "allow", tool: "write_file", scope: "always" }]);
   // 一个**必失败**的验证面：返修那一支只认代码红，所以这里不能是"没得验"（那会被归成因 no-surface 而整段跳过）。
@@ -62,9 +69,12 @@ async function runViaProduction(settingsRaw: Record<string, unknown>): Promise<A
   );
   process.env.M3A_MAIN_SCRIPT = script;
   const seen: AgentEvent[] = [];
-  const res = await handleAgentRun(
-    { message: "修那个失败的测试", mode: "auto" },
-    { workspace: ws, logPath: join(home, "events.jsonl"), unattended: true, trustedRepo: true, onEvent: (e) => { seen.push(e); } },
+  // 沙箱未自检（模块级 sandboxState）⇒ verify 降级逐条过审批卡；交互面经 hooks 自动批准（action-fusion 先例）。
+  const res = await withApprovedAsks(() =>
+    handleAgentRun(
+      { message: "修那个失败的测试", mode: "auto" },
+      { workspace: ws, logPath: join(home, "events.jsonl"), trustedRepo: true, onEvent: (e) => { seen.push(e); } },
+    ),
   );
   expect(res.ok, JSON.stringify(res)).toBe(true);
   // 前置自检：写盘真成功过。少了它，"一拍"可以是"根本没写"（那条假绿的形状本仓栽过两次）。
