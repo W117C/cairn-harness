@@ -30,6 +30,12 @@ export class WindowWorkspaceContext<Owner extends object = object> {
     return call?.entry.alive ? call.entry.tempWorkspace : null;
   }
 
+  /** 空的默认作品改名后，窗口缓存跟着新路径走。 */
+  replaceTemp(path: string): void {
+    const call = this.invocation.getStore();
+    if (call?.entry.alive) call.entry.tempWorkspace = path;
+  }
+
   /** Only a direct agent run grants a browser owner. Other IPC and timer jobs carry none. */
   currentRunOwner(): Owner | null {
     const call = this.invocation.getStore();

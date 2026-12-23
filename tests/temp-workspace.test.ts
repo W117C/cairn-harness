@@ -85,6 +85,9 @@ describe("WindowWorkspaceContext.resolveOrTemp", () => {
       return ctx.resolveOrTemp(alloc);
     });
     expect(ctx.run(winA, () => ctx.peekTemp())).toBe(wsA1);
+    ctx.run(winA, () => ctx.replaceTemp("/renamed/work"));
+    expect(ctx.run(winA, () => ctx.peekTemp())).toBe("/renamed/work");
+    ctx.run(winA, () => ctx.replaceTemp(wsA1));
     const wsA2 = ctx.run(winA, () => ctx.resolveOrTemp(alloc));
     const wsB = ctx.run(winB, () => ctx.resolveOrTemp(alloc));
 

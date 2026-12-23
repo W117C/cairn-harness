@@ -167,7 +167,7 @@ import { createProjectFolder } from "../../../../src/main/project-create";
 import { createProjectFromTemplate, diagnoseProjectDirectory, templateCatalog } from "../../../../src/main/project-templates";
 import { PreviewRuntime } from "../../../../src/main/project-preview";
 import { decideWorkExport, exportWorkArchive } from "../../../../src/main/work-export";
-import { createDefaultWorkFolder } from "../../../../src/main/default-work";
+import { createDefaultWorkFolder, defaultWorkIsEmpty, renameDefaultWorkFolder } from "../../../../src/main/default-work";
 import { checkProviderConnection } from "../../../../src/main/provider-connection";
 import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../../../../src/main/search-settings";
 import { resolveEntry } from "../../../../src/main/workspace-fs";
@@ -368,6 +368,31 @@ const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspace
 const resolveWorkspace = (): string => workspaceContext() ?? windowWorkspaces.peekTemp() ?? workspace;
 // 文件/diff/终端要落在作品树上：没有显式项目时沿用或新建本窗口的默认作品，不回落仓库根。
 const resolveWorkTree = (): string => workspaceContext() ?? resolveWorkspaceOrTemp();
+const renameEmptyDefaultWork = async (path: string, hint: string): Promise<string> => {
+  await persistDefaultWork(path);
+  if (!defaultWorkIsEmpty(path)) return path;
+  try {
+    const idle = await handleIdleTaskList(path);
+    if (idle.tasks.length > 0) return path;
+  } catch { return path; }
+  const renamed = renameDefaultWorkFolder(path, hint);
+  if (renamed.path === path) return path;
+  defaultWorksCreated.delete(path);
+  defaultWorksCreated.add(renamed.path);
+  defaultWorkNames.delete(path);
+  defaultWorkNames.set(renamed.path, renamed.name);
+  registeredDefaultWorks.delete(path);
+  host.removeWorkspace(path);
+  host.addWorkspace(renamed.path);
+  windowWorkspaces.replaceTemp(renamed.path);
+  const record = (await projectRegistry.list().catch(() => [])).find((item) => item.path === path);
+  if (record !== undefined) {
+    await projectRegistry.relocate(record.id, renamed.path);
+    await projectRegistry.add({ name: renamed.name, path: renamed.path });
+  }
+  registeredDefaultWorks.add(renamed.path);
+  return renamed.path;
+};
 
 // 插件安装、registry 与运行时发现必须共享同一个数据根；renderer 永远不提供落点路径。
 const pluginDataRoot = pluginDataRootOf(process.env, homedir());
@@ -863,10 +888,10 @@ const evolveHandlers = createEvolveIpcHandlers(resolveWorkTree);
 
 const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // 当前调用窗口的可信工作区；不接受 renderer 自报的目录。
-  searchSettingsGet: () => getSearchSettings(resolveWorkspace()),
-  // 读写必须同一棵树：保存若新建作品目录，重开设置或重启后会读到另一处，密钥也按路径哈希。
-  searchSettingsSave: (input) => saveSearchSettings(resolveWorkspace(), input as SearchSettingsInput),
-  searchSettingsTest: (input) => testSearchSettings(resolveWorkspace(), input as SearchSettingsInput | undefined),
+  // 搜索、供应商和闲时任务跟首条作品同一棵树：未选项目时先落到本窗口的默认作品，首发沿用它。
+  searchSettingsGet: () => getSearchSettings(resolveWorkTree()),
+  searchSettingsSave: (input) => saveSearchSettings(resolveWorkTree(), input as SearchSettingsInput),
+  searchSettingsTest: (input) => testSearchSettings(resolveWorkTree(), input as SearchSettingsInput | undefined),
   // §2.1 完成通知的挂点：run 收束后（会话模式）窗口失焦则发系统通知；不改变 run 的任何语义。
   run: async (req) => {
     const request = req as { sessionId?: string; workspace?: unknown; message?: unknown } | null;
@@ -934,7 +959,13 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   createSession: async (workspaceArg, workNameHint) => {
     const explicit = typeof workspaceArg === "string" && workspaceArg.trim() !== "" ? workspaceArg : undefined;
     const hint = typeof workNameHint === "string" ? workNameHint : undefined;
-    const target = explicit ?? workspaceContext() ?? resolveWorkspaceOrTemp(hint);
+    let target = explicit ?? workspaceContext() ?? undefined;
+    if (target === undefined) {
+      const cached = windowWorkspaces.peekTemp();
+      target = cached !== null && hint !== undefined && hint.trim() !== "" && defaultWorksCreated.has(cached)
+        ? await renameEmptyDefaultWork(cached, hint)
+        : resolveWorkspaceOrTemp(hint);
+    }
     await persistDefaultWork(target);
     return host.createSession(target);
   },
@@ -1775,7 +1806,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 为什么不是「先存钥匙」：钥匙面的判据是「已装上的 provider 才许存」（本仓既有判据，未知 id 拒收），
     // 所以首次添加一家时先存钥匙必然被拒 —— 用户看到的就是「点了保存没有回音」。
     // 判据是对的，错的是顺序。
-    const prepared = prepareCustomProvider(resolveWorkspace(), {
+    const prepared = prepareCustomProvider(resolveWorkTree(), {
       id: providerId,
       ...(r.label !== undefined ? { label: r.label } : {}),
       protocol: r.protocol,
@@ -1799,7 +1830,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   },
   // 自定义供应商编辑模式的预填数据面：DerivedCustomProvider 的界面投影（不含 key 明文）。
   providerCustomList: async () => {
-    const loaded = loadCustomProviders(resolveWorkspace());
+    const loaded = loadCustomProviders(resolveWorkTree());
     if (loaded.kind !== "ok") return { ok: true, entries: [] };
     return {
       ok: true,
@@ -1826,9 +1857,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   subagentSettingsRemove: (file, expectedRevision) => subagentSettings.remove(file as string, expectedRevision as string),
   settingsPreviewMigration: (source) => settingsMigration.preview(source as SettingsMigrationSource),
   settingsApplyMigration: (id, items) => settingsMigration.apply(id as string, items as string[]),
-  idleTaskList: () => handleIdleTaskList(resolveWorkspace()),
-  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkspace()),
-  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkspace()),
+  idleTaskList: () => handleIdleTaskList(resolveWorkTree()),
+  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkTree()),
+  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkTree()),
   backgroundTaskList: (id, workspace) => host.backgroundTaskList(id as string, workspace as string | undefined),
   backgroundTaskStop: (id, taskId, workspace) => host.backgroundTaskStop(id as string, taskId as string, workspace as string | undefined),
   mcpUserConfig: () => userIntegrations.mcpConfig(),

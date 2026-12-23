@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createDefaultWorkFolder, workNameFromPrompt } from "../src/main/default-work";
+import { createDefaultWorkFolder, defaultWorkIsEmpty, renameDefaultWorkFolder, workNameFromPrompt } from "../src/main/default-work";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -30,5 +30,16 @@ describe("createDefaultWorkFolder", () => {
     expect(second.path).toBe(join(home, "CairnProjects", "介绍页 2"));
     expect(existsSync(first.path)).toBe(true);
     expect(existsSync(second.path)).toBe(true);
+  });
+
+  it("空作品可改成首条需求名，非空目录保持原名", () => {
+    const home = mkdtempSync(join(tmpdir(), "cairn-home-"));
+    dirs.push(home);
+    const made = createDefaultWorkFolder(undefined, home, new Date("2026-12-23T10:00:00Z"));
+    expect(defaultWorkIsEmpty(made.path)).toBe(true);
+    const renamed = renameDefaultWorkFolder(made.path, "介绍页", home);
+    expect(renamed.path).toBe(join(home, "CairnProjects", "介绍页"));
+    expect(existsSync(made.path)).toBe(false);
+    expect(defaultWorkIsEmpty(renamed.path)).toBe(true);
   });
 });
