@@ -48,6 +48,7 @@ interface RunQueueDeps {
   setActiveWorkspace: (workspace: string) => void;
   activate: (id: string | null) => void;
   refreshSessions: () => Promise<void>;
+  retryProjects: () => void;
   setDraftRestore: (v: { forSession: string | null; text: string; attachments: RunAttachmentReference[]; seq: number; } | undefined) => void;
   draftRestoreSeq: MutableRefObject<number>;
   compactNow: () => void;
@@ -55,8 +56,21 @@ interface RunQueueDeps {
   eventsRef: MutableRefObject<AgentEvent[]>;
 }
 
+/** 首发还在等回包时，窗口是否仍停在这次发送上。后来回到空工作区不算留下。 */
+export function firstSendStayed(input: {
+  activeId: string | null;
+  viewing: string | null;
+  sendWorkspace: string | null;
+  createdWorkspace: string;
+  previousWorkspace?: string;
+}): boolean {
+  if (input.activeId !== null) return false;
+  if (input.viewing === input.sendWorkspace || input.viewing === input.createdWorkspace) return true;
+  return input.previousWorkspace !== undefined && input.viewing === input.previousWorkspace;
+}
+
 export function useRunQueue(deps: RunQueueDeps) {
-  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef } = deps;
+  const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, retryProjects, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef } = deps;
   // 默认目标只跟随当前渲染；异步发送与后台恢复显式携带工作区，不反写后来切换的窗口上下文。
   const workspaceRef = useRef<string | null>(activeWorkspace);
   workspaceRef.current = activeWorkspace;
@@ -276,19 +290,30 @@ export function useRunQueue(deps: RunQueueDeps) {
       let runWorkspace = sendWorkspace;
       // 续聊、重试和重跑都追加到当前会话；只有首页首发才创建会话。
       if (newId === null) {
-        const created = await window.agent.createSession(activeWorkspace ?? undefined);
+        const created = await window.agent.createSession(activeWorkspace ?? undefined, text);
         newId = created.id;
         id = newId;
         runWorkspace = created.workspace ?? activeWorkspace;
-        // 空屏首发采纳主进程实际使用的默认工作区。
-        if (activeWorkspace === null) setActiveWorkspace(created.workspace);
+        retryProjects();
         // 空屏上选的思考档必须落在**这条**新会话上；否则芯片显示「思考 强」、请求里没有 thinking。
         seedNewSessionThinking(newId, pendingThinking, thinkingBySession.current, runWorkspace);
         if (pendingThinking !== "off") {
           try { await saveSessionPrefs(newId, { thinking: pendingThinking }, runWorkspace ?? undefined); }
           catch (error) { setLastError(`会话思考档保存失败：${error instanceof Error ? error.message : String(error)}`, newId); }
         }
-        activate(newId);
+        // 等待期间若已切走，不把窗口拽回这条新会话，也不改活动工作区。
+        const viewing = workspaceRef.current;
+        const stayed = firstSendStayed({
+          activeId: activeIdRef.current,
+          viewing,
+          sendWorkspace,
+          createdWorkspace: created.workspace,
+          previousWorkspace: created.previousWorkspace,
+        });
+        if (stayed) {
+          if (created.workspace) setActiveWorkspace(created.workspace);
+          activate(newId);
+        }
         refreshSessions();
       }
       const goalCmd = pendingGoal.current;

@@ -80,9 +80,14 @@ describe("WindowWorkspaceContext.resolveOrTemp", () => {
 
     const wsA1 = ctx.run(winA, () => {
       expect(ctx.current()).toBeNull();
+      expect(ctx.peekTemp()).toBeNull();
       expect(() => ctx.require()).toThrow("工作区未知");
       return ctx.resolveOrTemp(alloc);
     });
+    expect(ctx.run(winA, () => ctx.peekTemp())).toBe(wsA1);
+    ctx.run(winA, () => ctx.replaceTemp("/renamed/work"));
+    expect(ctx.run(winA, () => ctx.peekTemp())).toBe("/renamed/work");
+    ctx.run(winA, () => ctx.replaceTemp(wsA1));
     const wsA2 = ctx.run(winA, () => ctx.resolveOrTemp(alloc));
     const wsB = ctx.run(winB, () => ctx.resolveOrTemp(alloc));
 
@@ -101,7 +106,7 @@ describe("WindowWorkspaceContext.resolveOrTemp", () => {
 
 describe("IPC v55 temp workspace & plugin feature toggles wiring", () => {
   it("bumps protocol version to 55 and registers ensureTempWorkspace & setPluginFeatureToggles channels", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(59);
+    expect(IPC_PROTOCOL_VERSION).toBe(60);
     expect(INVOKE_CHANNELS.ensureTempWorkspace).toBe("agent:ensure-temp-workspace");
     expect(INVOKE_CHANNELS.setPluginFeatureToggles).toBe("agent:plugin-set-feature-toggles");
   });

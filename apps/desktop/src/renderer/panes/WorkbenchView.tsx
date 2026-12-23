@@ -12,6 +12,8 @@ import { BackgroundCommands } from "../components/BackgroundCommands";
 import { useDesktopNavigation } from "../state/desktop-navigation";
 import { WaitingForModel } from "../components/CairnLoader";
 import { ChangeSummaryCard } from "../components/ChangeSummaryCard";
+import { WorkResultCard } from "../components/WorkResultCard";
+import { useFinishedWork } from "../state/finished-work";
 import type { ChangesFocus } from "../components/ChangesPane";
 import { Composer } from "../components/Composer";
 import { ErrorStrip } from "../components/ErrorStrip";
@@ -84,6 +86,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     closeInspectorAndRestoreFocus, jumpToEvent,
     handleRestoreSnapshot, toggleInspector, attachFromPane, pickSignal, handlePickResult, preview,
     closePane, send, setPaneTabs, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar,
+    openPreview, exportActiveProject,
     fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn,
     permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm,
     setArchiveConfirm, doArchiveSession, deleteConfirm, setDeleteConfirm, doDeleteSession, wtDiscard,
@@ -262,7 +265,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const activeProjectLabel = activeWorkspace === null ? null
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1));
   const workTodos = useMemo(() => todoProjection(events, runningActive ? "turn" : "session"), [events, runningActive]);
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, activity, togglePanel, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, runSteps, todos: workTodos });
+  const finishedWork = useFinishedWork({ runningActive, activeId, activeWorkspace, activeIdRef, activeWorkspaceRef, outcomes, streamRows, fileCount, openPreview });
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, activity, togglePanel, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, runSteps, todos: workTodos, desktopMode: navigation.mode });
 
   return (
     <div className="app" data-desktop-mode={navigation.mode}
@@ -416,6 +420,14 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                             )}
                             {showEarlier && olderItems.map(renderItem)}
                             {tailItems.map(renderItem)}
+                            {finishedWork !== null && !runningActive && activeWorkspace !== null && (
+                              <WorkResultCard
+                                summary={finishedWork.summary}
+                                canPreview={finishedWork.canPreview}
+                                onPreview={() => { void openPreview(activeWorkspace); }}
+                                onExport={() => { void exportActiveProject(activeWorkspace); }}
+                              />
+                            )}
                           </>
                         );
                       })()}
@@ -588,6 +600,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             </main>
           </Panel>
           <WorkbenchInspector
+            desktopMode={navigation.mode}
             activity={activity}
             inspectorRef={inspectorRef}
             inspectorDefault={inspectorDefault}

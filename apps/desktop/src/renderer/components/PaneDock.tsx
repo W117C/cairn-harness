@@ -546,6 +546,7 @@ export function PaneDock(props: {
                     <OfficeDeliverableStrip items={officeDeliverables} workspace={props.workspace ?? null} />
                   )}
                   <FilePane
+                    key={props.workspace ?? "no-workspace"}
                     onPathMenu={openPathMenu}
                     {...(props.fileTarget !== undefined ? { openTarget: props.fileTarget } : {})}
                   />

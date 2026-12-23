@@ -44,6 +44,31 @@ describe("窗口工作区归属", () => {
     expect(context.run(a, () => context.require())).toBe("A2");
   });
 
+  it("调用快照停在进入时，live 读到 await 期间的新选择", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    await context.run(owner, () => context.select("A"));
+    const seen = context.run(owner, async () => {
+      const started = context.current();
+      await context.run(owner, () => context.select("B"));
+      return { started, snapshot: context.current(), live: context.live() };
+    });
+    expect(await seen).toEqual({ started: "A", snapshot: "A", live: "B" });
+  });
+
+  it("改名会改到不在调用栈里的窗口缓存", () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const main = {}, popup = {};
+    context.run(main, () => {
+      context.resolveOrTemp(() => "old-work");
+      context.inherit(popup);
+    });
+    context.run(popup, () => expect(context.peekTemp()).toBe("old-work"));
+    context.replaceTempOf(popup, "old-work", "new-work");
+    context.run(popup, () => expect(context.peekTemp()).toBe("new-work"));
+    expect(context.run(main, () => context.currentOwner())).toBe(main);
+  });
+
   it("较早的慢校验不能覆盖较新的选择", async () => {
     const slow = deferred<string | null>();
     const context = new WindowWorkspaceContext(async (path) => path === "slow" ? slow.promise : path);

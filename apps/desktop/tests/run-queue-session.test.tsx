@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useRunQueue } from "../src/renderer/state/run-queue";
+import { firstSendStayed, useRunQueue } from "../src/renderer/state/run-queue";
 import { runKey } from "../src/renderer/state/session-identity";
 import type { QueuedSend } from "../src/renderer/send-queue";
 
@@ -31,7 +31,7 @@ function harness(sessionId: string | null = "current") {
     activeId: sessionId, activeIdRef: ref(sessionId), editCtxRef: ref(null), setEditCtx: vi.fn(),
     askById: ref(new Map()), setLastNotice: vi.fn(), queueSeq: ref(0), setPendingSend: vi.fn(),
     activeWorkspace: "/workspace", setActiveWorkspace: vi.fn(), activate: vi.fn(),
-    refreshSessions: vi.fn(async () => undefined), setDraftRestore: vi.fn(),
+    refreshSessions: vi.fn(async () => undefined), retryProjects: vi.fn(), setDraftRestore: vi.fn(),
     draftRestoreSeq: ref(0), compactNow: vi.fn(),
     eventsRef: ref([{ type: "user_message", content: "original request" }]),
   };
@@ -42,6 +42,32 @@ function harness(sessionId: string | null = "current") {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("first send stay", () => {
+  it("does not treat a later empty workspace as still waiting on a project send", () => {
+    expect(firstSendStayed({ activeId: null, viewing: null, sendWorkspace: "/project", createdWorkspace: "/project" })).toBe(false);
+  });
+
+  it("keeps the first send when a pane adopted the folder that was then renamed", () => {
+    expect(firstSendStayed({
+      activeId: null,
+      viewing: "/works/draft",
+      sendWorkspace: null,
+      createdWorkspace: "/works/named",
+      previousWorkspace: "/works/draft",
+    })).toBe(true);
+  });
+
+  it("does not follow a switch to another project", () => {
+    expect(firstSendStayed({
+      activeId: null,
+      viewing: "/other",
+      sendWorkspace: null,
+      createdWorkspace: "/works/named",
+      previousWorkspace: "/works/draft",
+    })).toBe(false);
+  });
+});
 
 describe("send keeps the active conversation", () => {
   it("keeps steering, FIFO queueing and explicit interruption distinct", async () => {
@@ -103,6 +129,21 @@ describe("send keeps the active conversation", () => {
       { message: "first", mode: "default", sessionId: "created", workspace: "/workspace", model: undefined, thinking: "medium" },
       { message: "second", mode: "default", sessionId: "created", workspace: "/workspace", model: undefined, thinking: "medium" },
     ]);
+  });
+
+  it("does not take over the window after the user switches away during first send", async () => {
+    const { agent, deps, render } = harness(null);
+    deps.activeWorkspace = null;
+    agent.createSession.mockImplementationOnce(async () => {
+      deps.activeId = deps.activeIdRef.current = "other";
+      deps.activeWorkspace = "/other";
+      render();
+      return { id: "created", workspace: "/workspace" };
+    });
+    await render().send("first");
+    expect(deps.activate).not.toHaveBeenCalled();
+    expect(deps.setActiveWorkspace).not.toHaveBeenCalled();
+    expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "created", workspace: "/workspace", message: "first" }));
   });
 
   it("starts the first run under the workspace returned by createSession", async () => {

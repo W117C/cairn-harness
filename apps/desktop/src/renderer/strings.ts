@@ -307,7 +307,7 @@ export const STR = {
     greetingCode: "今天想构建什么？",
     local: "本地",
     greetingAsk: "今天想做点什么？",
-    pickProject: "选择项目",
+    pickProject: "打开已有项目",
     searchProjects: "搜索项目",
     projectsLabel: "项目",
     noProjectMatch: "没有匹配的项目",
@@ -986,5 +986,10 @@ export const STR = {
     autoWarn: "低风险动作直接执行，高风险动作仍会先询问你。",
     finish: "完成，开始使用",
     finishing: "正在保存…",
+  },
+  workResult: {
+    aria: "作品结果",
+    view: "查看成品",
+    takeaway: "拿走作品",
   },
 } as const;

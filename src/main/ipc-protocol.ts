@@ -156,8 +156,9 @@ export type { SearchProvider } from "../tools/web-search";
  *        shareGrants / shareRevokeGrant；share-grants.json 只存 token 哈希）。
  * v58 = 设置变更推送（onSettingsChanged：SettingsStore.subscribe 的写路径通知 → 各窗口；主窗改主题后
  *        弹出窗即时跟随，不再只读一次挂载时的值）。
- * v59 = 模块包人工回滚（evolveRollbackModule：active/previous 指针对换；设置面那句「可回滚」第一次有入口）。 */
-export const IPC_PROTOCOL_VERSION = 59;
+ * v59 = 模块包人工回滚（evolveRollbackModule：active/previous 指针对换；设置面那句「可回滚」第一次有入口）。
+ * v60 = 作品导出改 zip/DMG（projectExport 回执增 kind/reason）；createSession 增可选作品名提示。 */
+export const IPC_PROTOCOL_VERSION = 60;
 
 /** v58：设置落盘后推给各窗口的载荷——**只说哪些顶层键变了**，不带值（要值自己 `getSettings()`）。
  *  这样一条推送不会把敏感设置（如密钥周边字段）复制到每个窗口的 IPC 流里。 */
@@ -667,7 +668,7 @@ export interface AgentApi {
   sessionLog(id: string, tailLines?: number): Promise<SessionLogPayload>;
   /** 新建会话；`workspace` = 该会话实际落点的规范工作区（缺省 = host 的 activeWorkspace）。
    *  回传归属：渲染层空屏直接发任务时 activeWorkspace 仍是 null，不回传就只能靠猜。 */
-  createSession(name?: string): Promise<{ id: string; workspace: string }>;
+  createSession(name?: string, workNameHint?: string): Promise<{ id: string; workspace: string; previousWorkspace?: string }>;
   /** v19：`events` = 本地 raw；`session`/`view` = 来源视图（父前缀 + 物理行号）。
    *  workspace 显式给出会话归属（同名 id 跨项目时按它定位）；缺省 = host 自行解析，歧义拒绝。 */
   openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: SessionRef; view: SessionView }>;
@@ -974,9 +975,10 @@ export interface AgentApi {
   projectDiagnose(projectPath: string): Promise<ProjectDiagnosis>;
   /** 预览状态推送（准备/启动/就绪/失败/停止）。 */
   onPreviewState(cb: (s: PreviewSnapshot) => void): () => void;
-  /** 导出项目到用户选的目录：排除 node_modules/dist/.git/.agent/.DS_Store，不覆盖已有目标。 */
+  /** 导出作品：静态页优先 DMG，否则 zip 并说明原因。排除 node_modules/dist/.git/.agent/.DS_Store。 */
   projectExport(projectPath: string): Promise<
-    { ok: true; dest: string; copiedFiles: number } | { ok: false; error: string; cancelled?: boolean }
+    | { ok: true; dest: string; copiedFiles: number; kind: "zip" | "dmg"; reason?: string }
+    | { ok: false; error: string; cancelled?: boolean }
   >;
   /** 一次「检查连接」：GET 模型清单（不产生 token 费用），返回分类结果与下一步。 */
   providerCheck(provider: string): Promise<ProviderConnectionResult>;

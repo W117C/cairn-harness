@@ -166,7 +166,9 @@ import { discoverForProviderSetup, prepareCustomProvider, commitProviderSetup } 
 import { createProjectFolder } from "../../../../src/main/project-create";
 import { createProjectFromTemplate, diagnoseProjectDirectory, templateCatalog } from "../../../../src/main/project-templates";
 import { PreviewRuntime } from "../../../../src/main/project-preview";
-import { exportProject } from "../../../../src/main/project-export";
+import { decideWorkExport, exportWorkArchive } from "../../../../src/main/work-export";
+import { createDefaultWorkFolder, defaultWorkIsEmpty, renameDefaultWorkFolder } from "../../../../src/main/default-work";
+import { readPendingDefaultWork, writePendingDefaultWork } from "./pending-default-work";
 import { checkProviderConnection } from "../../../../src/main/provider-connection";
 import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../../../../src/main/search-settings";
 import { resolveEntry } from "../../../../src/main/workspace-fs";
@@ -342,14 +344,122 @@ if (app.isPackaged && process.env.CAIRN_DESKTOP_WORKSPACE === undefined) {
 // 缺少窗口上下文时，文件/回滚/终端操作拒绝执行，不能回落到别的窗口最近跑过的项目。
 const windowWorkspaces = new WindowWorkspaceContext<WebContents>(canonicalKnownProjectPath);
 const tempWorkspacesCreated = new Set<string>();
+const defaultWorksCreated = new Set<string>();
+const defaultWorkNames = new Map<string, string>();
+const defaultWorksClaimed = new Map<string, number>();
+const defaultWorkHolders = new Map<WebContents, string>();
+const claimCount = (path: string, delta: number): void => {
+  const next = (defaultWorksClaimed.get(path) ?? 0) + delta;
+  if (next <= 0) defaultWorksClaimed.delete(path);
+  else defaultWorksClaimed.set(path, next);
+};
+const claimDefaultWork = (owner: WebContents, path: string): void => {
+  if (defaultWorkHolders.get(owner) === path) return;
+  releaseDefaultWork(owner);
+  defaultWorkHolders.set(owner, path);
+  claimCount(path, 1);
+};
+const releaseDefaultWork = (owner: WebContents): void => {
+  const path = defaultWorkHolders.get(owner);
+  if (path === undefined) return;
+  defaultWorkHolders.delete(owner);
+  claimCount(path, -1);
+};
+const sameDefaultWork = (left: string, right: string): boolean => {
+  if (left === right) return true;
+  const a = createdDefaultPath(left);
+  const b = createdDefaultPath(right);
+  return a !== undefined && a === b;
+};
+const pendingDefaultWorkFile = join(userData, "pending-default-work.json");
 const workspaceContext = (): string | null => windowWorkspaces.current();
+const registeredDefaultWorks = new Set<string>();
+const persistDefaultWork = async (path: string): Promise<void> => {
+  if (registeredDefaultWorks.has(path)) return;
+  const name = defaultWorkNames.get(path);
+  if (name === undefined) return;
+  try {
+    await projectRegistry.add({ name, path });
+    registeredDefaultWorks.add(path);
+  } catch { /* 侧栏暂时没有名字，本窗口仍可继续 */ }
+};
+const rememberPendingDefaultWork = (path: string, name: string): void => {
+  writePendingDefaultWork(pendingDefaultWorkFile, { path, name });
+};
+const adoptDefaultWork = (path: string, name: string): string => {
+  defaultWorksCreated.add(path);
+  defaultWorkNames.set(path, name);
+  const owner = windowWorkspaces.currentOwner();
+  if (owner !== null) claimDefaultWork(owner, path);
+  else claimCount(path, 1);
+  host.addWorkspace(path);
+  rememberPendingDefaultWork(path, name);
+  void persistDefaultWork(path);
+  return path;
+};
 const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspaces.resolveOrTemp(() => {
-  const { workspace: tempWs } = ensureTempWorkspace(userData, sessionHint);
-  tempWorkspacesCreated.add(tempWs);
-  host.addWorkspace(tempWs);
-  return tempWs;
+  const pending = readPendingDefaultWork(pendingDefaultWorkFile);
+  if (pending !== null && !defaultWorksClaimed.has(pending.path)) {
+    const loaded = loadCustomProviders(pending.path);
+    if (loaded.kind === "ok") installCustomProviders(loaded.derived);
+    return adoptDefaultWork(pending.path, pending.name);
+  }
+  const made = createDefaultWorkFolder(sessionHint);
+  return adoptDefaultWork(made.path, made.name);
 });
-const resolveWorkspace = (): string => resolveWorkspaceOrTemp();
+// 只读通道在未选项目时不新建作品目录；已为本窗口建过的默认作品仍可读。
+const resolveWorkspace = (): string => workspaceContext() ?? windowWorkspaces.peekTemp() ?? workspace;
+// 文件/diff/终端要落在作品树上：没有显式项目时沿用或新建本窗口的默认作品，不回落仓库根。
+const resolveWorkTree = (): string => workspaceContext() ?? resolveWorkspaceOrTemp();
+const createdDefaultPath = (path: string): string | undefined => {
+  let canonical = path;
+  try { canonical = canonicalWorkspacePath(path); } catch { /* 目录刚改名或尚未落盘时按原路径比 */ }
+  for (const created of defaultWorksCreated) {
+    if (created === path) return created;
+    try { if (canonicalWorkspacePath(created) === canonical) return created; } catch { /* 跳过已不在的旧路径 */ }
+  }
+  return undefined;
+};
+const renameEmptyDefaultWork = async (path: string, hint: string): Promise<string> => {
+  await persistDefaultWork(path);
+  if (!defaultWorkIsEmpty(path)) return path;
+  try {
+    const idle = await handleIdleTaskList(path);
+    if (idle.tasks.length > 0) return path;
+  } catch { return path; }
+  let records;
+  try { records = await projectRegistry.list(); } catch { return path; }
+  const canonical = await realpath(path).catch(() => path);
+  const record = records.find((item) => item.path === canonical || item.path === path);
+  const renamed = renameDefaultWorkFolder(path, hint);
+  if (renamed.path === path) return path;
+  defaultWorksCreated.delete(path);
+  defaultWorksCreated.add(renamed.path);
+  defaultWorkNames.delete(path);
+  defaultWorkNames.set(renamed.path, renamed.name);
+  const heldClaims = defaultWorksClaimed.get(path) ?? 0;
+  defaultWorksClaimed.delete(path);
+  if (heldClaims > 0) defaultWorksClaimed.set(renamed.path, heldClaims);
+  for (const [owner, held] of defaultWorkHolders) {
+    if (held !== path) continue;
+    defaultWorkHolders.set(owner, renamed.path);
+    windowWorkspaces.replaceTempOf(owner, path, renamed.path);
+  }
+  rememberPendingDefaultWork(renamed.path, renamed.name);
+  registeredDefaultWorks.delete(path);
+  host.removeWorkspace(path);
+  host.addWorkspace(renamed.path);
+  windowWorkspaces.replaceTemp(renamed.path);
+  if (record !== undefined) {
+    await projectRegistry.relocate(record.id, renamed.path);
+    await projectRegistry.add({ name: renamed.name, path: renamed.path });
+    registeredDefaultWorks.add(renamed.path);
+  }
+  const live = windowWorkspaces.live();
+  const stillOnRenamedWork = live !== null && (live === path || live === canonical);
+  if (stillOnRenamedWork) await windowWorkspaces.select(renamed.path);
+  return renamed.path;
+};
 
 // 插件安装、registry 与运行时发现必须共享同一个数据根；renderer 永远不提供落点路径。
 const pluginDataRoot = pluginDataRootOf(process.env, homedir());
@@ -676,7 +786,7 @@ const pickedDirs = new Set<string>();
  *  口径：**等于某个根**（项目目录本身）或**落在某个根之内**（工作区里 agent 交付的单文件
  *  交付物也要能预览——那是产品明确支持的一路，不能顺手砍掉）。根之外的路径一律拒绝。 */
 async function knownProjectRoots(requireRegistry = false): Promise<string[]> {
-  const roots: (string | null)[] = [workspace, getLastWorkspace(), ...tempWorkspacesCreated];
+  const roots: (string | null)[] = [workspace, getLastWorkspace(), ...tempWorkspacesCreated, ...defaultWorksCreated];
   try {
     for (const record of await projectRegistry.list()) roots.push(record.path);
   } catch (error) {
@@ -841,13 +951,14 @@ const projectRehydrate = (async () => {
 // { ok:false, error:"…（暂未实现）" }），而不是从表里删行——删行 = 编译红。
 // addProject 一行仍记 M3-3 修复轮的语义：透传之外在成功后同步 host.addWorkspace(record.path)，
 // 新工作区并入 host 扫描面（main 进程内直调，不经 IPC、renderer 无感知自动生效）。
-const evolveHandlers = createEvolveIpcHandlers(resolveWorkspace);
+const evolveHandlers = createEvolveIpcHandlers(resolveWorkTree);
 
 const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // 当前调用窗口的可信工作区；不接受 renderer 自报的目录。
-  searchSettingsGet: () => getSearchSettings(resolveWorkspace()),
-  searchSettingsSave: (input) => saveSearchSettings(resolveWorkspace(), input as SearchSettingsInput),
-  searchSettingsTest: (input) => testSearchSettings(resolveWorkspace(), input as SearchSettingsInput | undefined),
+  // 搜索、供应商和闲时任务跟首条作品同一棵树：未选项目时先落到本窗口的默认作品，首发沿用它。
+  searchSettingsGet: () => getSearchSettings(resolveWorkTree()),
+  searchSettingsSave: (input) => saveSearchSettings(resolveWorkTree(), input as SearchSettingsInput),
+  searchSettingsTest: (input) => testSearchSettings(resolveWorkTree(), input as SearchSettingsInput | undefined),
   // §2.1 完成通知的挂点：run 收束后（会话模式）窗口失焦则发系统通知；不改变 run 的任何语义。
   run: async (req) => {
     const request = req as { sessionId?: string; workspace?: unknown; message?: unknown } | null;
@@ -911,11 +1022,25 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   orchestrationControl: request => host.orchestrationControl(request as never),
   // v15：会话日志尾部（只读；会话归属由 host 解析，renderer 不传路径）。
   sessionLog: (id, tailLines) => host.sessionLog(id as string, typeof tailLines === "number" ? tailLines : undefined),
-  // createSession 首参 M3 起是工作区（原 name 槽位被 M3 接口接管）；渲染层现不传 ⇒ 缺省 activeWorkspace（未选项目则分配临时工作区）
-  createSession: (workspaceArg) => {
+  // createSession 首参 M3 起是工作区；未选项目时在 ~/CairnProjects 建作品目录，第二参是作品名提示。
+  createSession: async (workspaceArg, workNameHint) => {
     const explicit = typeof workspaceArg === "string" && workspaceArg.trim() !== "" ? workspaceArg : undefined;
-    const target = explicit ?? workspaceContext() ?? resolveWorkspaceOrTemp();
-    return host.createSession(target);
+    const hint = typeof workNameHint === "string" ? workNameHint : undefined;
+    let target = explicit ?? workspaceContext() ?? windowWorkspaces.peekTemp() ?? undefined;
+    if (target === undefined) target = resolveWorkspaceOrTemp(hint);
+    const createdDefault = createdDefaultPath(target);
+    const beforeRename = target;
+    if (createdDefault !== undefined && hint !== undefined && hint.trim() !== "") {
+      target = await renameEmptyDefaultWork(createdDefault, hint);
+    }
+    await persistDefaultWork(target);
+    const created = await host.createSession(target);
+    const pending = readPendingDefaultWork(pendingDefaultWorkFile);
+    const sessionDefault = createdDefaultPath(target);
+    if (pending !== null && sessionDefault !== undefined && (pending.path === sessionDefault || pending.path === target)) {
+      writePendingDefaultWork(pendingDefaultWorkFile, null);
+    }
+    return target === beforeRename ? created : { ...created, previousWorkspace: beforeRename };
   },
   openSession: (id, workspace) => host.openSession(id as string, workspace as string | undefined),
   queueGet: (sessionId, workspace) => host.queueGet(sessionId as string, workspace as string | undefined),
@@ -1007,18 +1132,23 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   previewStatus: (projectPath) => Promise.resolve(previewRuntime.status(String(projectPath))),
   // v12 导入诊断（ADR 0004 §4）：只读判定，不写盘、不登记——诊断只提示不阻断。
   projectDiagnose: (projectPath) => diagnoseProjectDirectory(String(projectPath)),
-  // v6 导出：位置由用户选（系统目录选择器）；取消不是错误，不弹失败条。
+  // v6/v60 导出：保存对话框由用户点选；取消不是错误。静态页优先 DMG，否则 zip。
   projectExport: async (projectPath) => {
-    // 导出源目录也是**落点**（整份拷走）⇒ 与预览同口径先过已知工作区门。
     const p = String(projectPath);
     const canonical = await resolveKnownProjectTarget(p);
     if (canonical === null) return { ok: false as const, error: `未注册的项目路径，已拒绝：${p}` };
-    const picked = await dialog.showOpenDialog({ title: "选择导出位置（将在其中新建同名文件夹）", properties: ["openDirectory", "createDirectory"] });
-    const destParent = picked.filePaths[0];
-    if (destParent === undefined) return { ok: false, error: "已取消导出", cancelled: true };
-    const r = exportProject(canonical, destParent);
+    const exportKind = decideWorkExport(canonical).kind;
+    const picked = await dialog.showSaveDialog({
+      title: "拿走作品",
+      defaultPath: `${canonical.split("/").pop() ?? "作品"}.${exportKind}`,
+      filters: [{ name: "作品", extensions: [exportKind, exportKind === "dmg" ? "zip" : "dmg"] }],
+    });
+    if (picked.canceled || picked.filePath === undefined || picked.filePath === "") {
+      return { ok: false, error: "已取消导出", cancelled: true };
+    }
+    const r = exportWorkArchive(canonical, picked.filePath);
     if (!r.ok) return { ok: false, error: r.message };
-    return { ok: true, dest: r.dest, copiedFiles: r.copiedFiles };
+    return { ok: true, dest: r.dest, copiedFiles: r.copiedFiles, kind: r.kind, ...(r.reason !== undefined ? { reason: r.reason } : {}) };
   },
   // v6 连接自检：GET 模型清单（不产生 token 费用）。
   providerCheck: (provider) => checkProviderConnection({ provider: String(provider) }),
@@ -1027,7 +1157,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 批 133：workspace 是"去哪棵树里读技能"的根；只认已登记根。空参数回落到上下文。
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    return await handleListSkills(gate.workspace ?? resolveWorkspaceOrTemp());
+    return await handleListSkills(gate.workspace ?? resolveWorkspace());
   },
   // v56：Bot/Team 注册表与毕业技能控制（侧栏 BotTeamSection / 技能中心消费）。
   listBotsTeams: async () => ({
@@ -1169,7 +1299,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   skillBody: async (name, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) return { ok: false, error: gate.error };
-    return await handleSkillBody(String(name ?? ""), gate.workspace ?? resolveWorkspaceOrTemp());
+    return await handleSkillBody(String(name ?? ""), gate.workspace ?? resolveWorkspace());
   },
   // 导出对话为 .md（2026-10-18）：原生保存面板；取消是合法结果（canceled），不是错误。
   exportPreferences: async () => {
@@ -1308,8 +1438,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       if (current !== null) {
         return { ok: true as const, workspace: current, temporary: isTempWorkspace(current) };
       }
-      const tempWs = resolveWorkspaceOrTemp();
-      return { ok: true as const, workspace: tempWs, temporary: true };
+      const work = resolveWorkspaceOrTemp();
+      await persistDefaultWork(work);
+      return { ok: true as const, workspace: work, temporary: isTempWorkspace(work) };
     } catch (error) {
       return { ok: false as const, error: errorText(error) };
     }
@@ -1350,14 +1481,14 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   revertTurn: async (id, round, workspace) =>
     handleSessionRevert(id as string, round as number, null, await explicitSessionsRoot(workspace)),
   // v4 变更审阅（diff 窗格逐 hunk）。
-  changeDiff: (req) => handleChangeDiff(req as never, resolveWorkspace()),
+  changeDiff: (req) => handleChangeDiff(req as never, resolveWorkTree()),
   // v5 file 窗格（只读浏览）。
-  workspaceListDir: (relPath) => handleWorkspaceListDir(relPath as string, resolveWorkspace()),
-  workspaceReadText: (relPath) => handleWorkspaceReadText(relPath as string, resolveWorkspace()),
+  workspaceListDir: (relPath) => handleWorkspaceListDir(relPath as string, resolveWorkTree()),
+  workspaceReadText: (relPath) => handleWorkspaceReadText(relPath as string, resolveWorkTree()),
   // v7 路径动作（§2.3 右键菜单）：解析段（存在性 + 越界拒绝）在 workspace-fs（纯 Node 判卷面），
   // shell 调用留在壳。openPath 空串 = 成功（Electron 口径）。
   workspacePathAction: async (relPath, action) => {
-    const ws = resolveWorkspace();
+    const ws = resolveWorkTree();
     const resolved = await resolveEntry(ws, String(relPath ?? ""));
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const act = String(action);
@@ -1393,7 +1524,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   },
   // v5 terminal 窗格（PTY 宿主见 terminal-host.ts）。
   // 与 diff/文件窗格/回滚同一条工作区解析：只使用当前调用窗口的上下文。
-  terminalStart: (owner) => terminalHost.start(resolveWorkspace(), process.env, owner as BrowserWindow),
+  terminalStart: (owner) => terminalHost.start(resolveWorkTree(), process.env, owner as BrowserWindow),
   terminalWrite: (id, data) => Promise.resolve(terminalHost.write(id as string, data as string)),
   terminalResize: (id, cols, rows) => Promise.resolve(terminalHost.resize(id as string, cols as number, rows as number)),
   terminalKill: (id) => { terminalHost.kill(id as string); return Promise.resolve(); },
@@ -1409,6 +1540,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     });
     win.on("closed", () => { viewingByWindow.delete(win.id); });
     windowWorkspaces.inherit(win.webContents);
+    const inheritedDefault = windowWorkspaces.peekTemp();
+    const inheritedWorkspace = windowWorkspaces.current();
+    if (inheritedDefault !== null && (inheritedWorkspace === null || sameDefaultWork(inheritedWorkspace, inheritedDefault))) {
+      claimDefaultWork(win.webContents, inheritedDefault);
+    }
     hardenAppWindow(win);
     const ws = workspaceContext();
     const hash = `pane=${encodeURIComponent(kind as string)}${typeof sessionId === "string" && sessionId !== "" ? `&session=${encodeURIComponent(sessionId)}` : ""}${ws !== null && ws !== "" ? `&workspace=${encodeURIComponent(ws)}` : ""}`;
@@ -1442,8 +1578,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   worktreeClean: (name, workspace) => host.worktreeClean(name as string, workspace as string | undefined),
   worktreeDiff: (ref, workspace) => host.worktreeDiff(ref as string, workspace as string | undefined),
   assignSessionProject: (sessionId, projectId) => handleSessionAssignProject(sessionId as string, projectId as string | null),
-  deleteMemory: (scope, topic) => handleMemoryDelete(scope as never, topic as string, scope === "project" ? resolveWorkspace() : workspaceContext()),
-  setMemoryStatus: (scope, topic, status) => handleMemorySetStatus(scope as never, topic as string, status as never, scope === "project" ? resolveWorkspace() : workspaceContext()),
+  deleteMemory: (scope, topic) => handleMemoryDelete(scope as never, topic as string, scope === "project" ? resolveWorkTree() : workspaceContext()),
+  setMemoryStatus: (scope, topic, status) => handleMemorySetStatus(scope as never, topic as string, status as never, scope === "project" ? resolveWorkTree() : workspaceContext()),
   pluginDecide: async (plugin, trusted, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) return { ok: false };
@@ -1748,7 +1884,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 为什么不是「先存钥匙」：钥匙面的判据是「已装上的 provider 才许存」（本仓既有判据，未知 id 拒收），
     // 所以首次添加一家时先存钥匙必然被拒 —— 用户看到的就是「点了保存没有回音」。
     // 判据是对的，错的是顺序。
-    const prepared = prepareCustomProvider(resolveWorkspace(), {
+    const prepared = prepareCustomProvider(resolveWorkTree(), {
       id: providerId,
       ...(r.label !== undefined ? { label: r.label } : {}),
       protocol: r.protocol,
@@ -1772,7 +1908,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   },
   // 自定义供应商编辑模式的预填数据面：DerivedCustomProvider 的界面投影（不含 key 明文）。
   providerCustomList: async () => {
-    const loaded = loadCustomProviders(resolveWorkspace());
+    const loaded = loadCustomProviders(resolveWorkTree());
     if (loaded.kind !== "ok") return { ok: true, entries: [] };
     return {
       ok: true,
@@ -1799,9 +1935,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   subagentSettingsRemove: (file, expectedRevision) => subagentSettings.remove(file as string, expectedRevision as string),
   settingsPreviewMigration: (source) => settingsMigration.preview(source as SettingsMigrationSource),
   settingsApplyMigration: (id, items) => settingsMigration.apply(id as string, items as string[]),
-  idleTaskList: () => handleIdleTaskList(resolveWorkspace()),
-  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkspace()),
-  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkspace()),
+  idleTaskList: () => handleIdleTaskList(resolveWorkTree()),
+  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkTree()),
+  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkTree()),
   backgroundTaskList: (id, workspace) => host.backgroundTaskList(id as string, workspace as string | undefined),
   backgroundTaskStop: (id, taskId, workspace) => host.backgroundTaskStop(id as string, taskId as string, workspace as string | undefined),
   mcpUserConfig: () => userIntegrations.mcpConfig(),
@@ -1868,7 +2004,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   workspaceSearch: async (ws, query) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
+    const targetWs = gate.workspace ?? resolveWorkspace();
     return await searchWorkspace(targetWs, String(query));
   },
   // v18：会话正文全文检索（只读）。**主进程扫会话 JSONL，渲染层不碰盘**——
@@ -1879,7 +2015,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   sessionSearch: async (ws, query, options) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
+    const targetWs = gate.workspace ?? resolveWorkspace();
     const o = options as { budgetBytes?: unknown; maxSessions?: unknown } | undefined;
     return await host.sessionSearch(targetWs, String(query), {
       ...(typeof o?.budgetBytes === "number" ? { budgetBytes: o.budgetBytes } : {}),
@@ -1897,7 +2033,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       const root = await explicitSessionsRoot(request.workspace) ??
         (request.sessionId ? await resolveSessionRoot(request.sessionId) : undefined);
       if (root === null) return { ok: false, error: `会话不存在：${request.sessionId}` };
-      return await handleSnapshotRestore(request, root === undefined ? resolveWorkspace() : null, root);
+      return await handleSnapshotRestore(request, root === undefined ? resolveWorkTree() : null, root);
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -1979,7 +2115,10 @@ function openExternalSafe(raw: string): void {
 }
 function hardenAppWindow(win: BrowserWindow): void {
   const wc = win.webContents;
-  wc.once("destroyed", () => windowWorkspaces.forget(wc));
+  wc.once("destroyed", () => {
+    releaseDefaultWork(wc);
+    windowWorkspaces.forget(wc);
+  });
   wc.setWindowOpenHandler(({ url }) => {
     openExternalSafe(url);
     return { action: "deny" };

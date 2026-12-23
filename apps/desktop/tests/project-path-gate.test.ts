@@ -108,11 +108,11 @@ describe("接线：previewStart / projectExport / gitClone 都走这道门", () 
     expect(fn.indexOf("resolveKnownProjectTarget(p)")).toBeLessThan(fn.indexOf("previewRuntime.start"));
   });
 
-  it("projectExport 先判已知工作区，再开目录选择器（判不过连对话框都不弹）", () => {
+  it("projectExport 先判已知工作区，再开保存对话框（判不过连对话框都不弹）", () => {
     const i = main.indexOf("projectExport:");
     const fn = main.slice(i, i + 900);
     expect(fn).toContain("resolveKnownProjectTarget(p)");
-    expect(fn.indexOf("resolveKnownProjectTarget(p)")).toBeLessThan(fn.indexOf("showOpenDialog"));
+    expect(fn.indexOf("resolveKnownProjectTarget(p)")).toBeLessThan(fn.indexOf("showSaveDialog"));
   });
 
   it("gitClone 的落点只认用户真选过的目录", () => {

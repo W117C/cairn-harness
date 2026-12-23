@@ -87,6 +87,6 @@ describe("协议版本握手接线（§3.5/§12）", () => {
     //            shareRevokeGrant；脱敏分享导出/导入与授权撤销）。
     // v57 → v58（＋onSettingsChanged 推送：SettingsStore.subscribe 的写路径通知 → 各窗口；
     //            主窗改主题后弹出窗即时跟随。只带 changed 键名，不带值）。
-    expect(IPC_PROTOCOL_VERSION).toBe(59);
+    expect(IPC_PROTOCOL_VERSION).toBe(60);
   });
 });

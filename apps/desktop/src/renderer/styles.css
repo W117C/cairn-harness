@@ -2628,6 +2628,9 @@ body[data-dsh-claude-style] .main[data-empty="true"] .empty h1.empty-greet {
 /* 连接检查成功回执（v6）：成功与失败都要有颜色可辨，不能都灰成一条说明文字。 */
 .sp-note.ok { color: hsl(var(--color-diff-add-ink)); }
 
+.work-result-card { margin: var(--space-md) 0; padding: var(--space-md); border: 1px solid var(--hairline); border-radius: var(--radius-md); background: hsl(var(--bg-100)); }
+.work-result-summary { margin: 0 0 var(--space-sm); color: hsl(var(--text-200)); }
+.work-result-actions { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
 .delivery-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); flex-wrap: wrap; border-top: 1px solid var(--hairline); background: hsl(var(--bg-100)); }
 .delivery-action { display: inline-flex; align-items: center; gap: 5px; }
 /* 交付卡动作行（2026-10-28 第 740 页）：打开预览 = 主操作（实心主按钮），
