@@ -62,8 +62,9 @@ describe("桌面创作路径", () => {
     expect(main).toContain("stillOnRenamedWork");
     expect(main).toContain("readPendingDefaultWork(pendingDefaultWorkFile)");
     expect(main).toContain("writePendingDefaultWork(pendingDefaultWorkFile, null)");
-    expect(main).toContain("if (claimed !== null) releaseDefaultWork(claimed);");
-    expect(main).toContain("if (inheritedDefault !== null) claimDefaultWork(inheritedDefault);");
+    expect(main).toContain("releaseDefaultWork(wc);");
+    expect(main).toContain("claimDefaultWork(win.webContents, inheritedDefault);");
+    expect(main).toContain("previousWorkspace: beforeRename");
   });
 
   it("导出先过已知工作区门，再保存 zip 或 DMG", () => {

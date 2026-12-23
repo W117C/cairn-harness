@@ -347,14 +347,29 @@ const tempWorkspacesCreated = new Set<string>();
 const defaultWorksCreated = new Set<string>();
 const defaultWorkNames = new Map<string, string>();
 const defaultWorksClaimed = new Map<string, number>();
-const claimDefaultWork = (path: string): void => {
-  defaultWorksClaimed.set(path, (defaultWorksClaimed.get(path) ?? 0) + 1);
+const defaultWorkHolders = new Map<WebContents, string>();
+const claimCount = (path: string, delta: number): void => {
+  const next = (defaultWorksClaimed.get(path) ?? 0) + delta;
+  if (next <= 0) defaultWorksClaimed.delete(path);
+  else defaultWorksClaimed.set(path, next);
 };
-const releaseDefaultWork = (path: string): void => {
-  const held = defaultWorksClaimed.get(path);
-  if (held === undefined) return;
-  if (held <= 1) defaultWorksClaimed.delete(path);
-  else defaultWorksClaimed.set(path, held - 1);
+const claimDefaultWork = (owner: WebContents, path: string): void => {
+  if (defaultWorkHolders.get(owner) === path) return;
+  releaseDefaultWork(owner);
+  defaultWorkHolders.set(owner, path);
+  claimCount(path, 1);
+};
+const releaseDefaultWork = (owner: WebContents): void => {
+  const path = defaultWorkHolders.get(owner);
+  if (path === undefined) return;
+  defaultWorkHolders.delete(owner);
+  claimCount(path, -1);
+};
+const sameDefaultWork = (left: string, right: string): boolean => {
+  if (left === right) return true;
+  const a = createdDefaultPath(left);
+  const b = createdDefaultPath(right);
+  return a !== undefined && a === b;
 };
 const pendingDefaultWorkFile = join(userData, "pending-default-work.json");
 const workspaceContext = (): string | null => windowWorkspaces.current();
@@ -374,7 +389,9 @@ const rememberPendingDefaultWork = (path: string, name: string): void => {
 const adoptDefaultWork = (path: string, name: string): string => {
   defaultWorksCreated.add(path);
   defaultWorkNames.set(path, name);
-  claimDefaultWork(path);
+  const owner = windowWorkspaces.currentOwner();
+  if (owner !== null) claimDefaultWork(owner, path);
+  else claimCount(path, 1);
   host.addWorkspace(path);
   rememberPendingDefaultWork(path, name);
   void persistDefaultWork(path);
@@ -423,6 +440,11 @@ const renameEmptyDefaultWork = async (path: string, hint: string): Promise<strin
   const heldClaims = defaultWorksClaimed.get(path) ?? 0;
   defaultWorksClaimed.delete(path);
   if (heldClaims > 0) defaultWorksClaimed.set(renamed.path, heldClaims);
+  for (const [owner, held] of defaultWorkHolders) {
+    if (held !== path) continue;
+    defaultWorkHolders.set(owner, renamed.path);
+    windowWorkspaces.replaceTempOf(owner, path, renamed.path);
+  }
   rememberPendingDefaultWork(renamed.path, renamed.name);
   registeredDefaultWorks.delete(path);
   host.removeWorkspace(path);
@@ -1007,6 +1029,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     let target = explicit ?? workspaceContext() ?? windowWorkspaces.peekTemp() ?? undefined;
     if (target === undefined) target = resolveWorkspaceOrTemp(hint);
     const createdDefault = createdDefaultPath(target);
+    const beforeRename = target;
     if (createdDefault !== undefined && hint !== undefined && hint.trim() !== "") {
       target = await renameEmptyDefaultWork(createdDefault, hint);
     }
@@ -1017,7 +1040,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     if (pending !== null && sessionDefault !== undefined && (pending.path === sessionDefault || pending.path === target)) {
       writePendingDefaultWork(pendingDefaultWorkFile, null);
     }
-    return created;
+    return target === beforeRename ? created : { ...created, previousWorkspace: beforeRename };
   },
   openSession: (id, workspace) => host.openSession(id as string, workspace as string | undefined),
   queueGet: (sessionId, workspace) => host.queueGet(sessionId as string, workspace as string | undefined),
@@ -1518,7 +1541,10 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     win.on("closed", () => { viewingByWindow.delete(win.id); });
     windowWorkspaces.inherit(win.webContents);
     const inheritedDefault = windowWorkspaces.peekTemp();
-    if (inheritedDefault !== null) claimDefaultWork(inheritedDefault);
+    const inheritedWorkspace = windowWorkspaces.current();
+    if (inheritedDefault !== null && (inheritedWorkspace === null || sameDefaultWork(inheritedWorkspace, inheritedDefault))) {
+      claimDefaultWork(win.webContents, inheritedDefault);
+    }
     hardenAppWindow(win);
     const ws = workspaceContext();
     const hash = `pane=${encodeURIComponent(kind as string)}${typeof sessionId === "string" && sessionId !== "" ? `&session=${encodeURIComponent(sessionId)}` : ""}${ws !== null && ws !== "" ? `&workspace=${encodeURIComponent(ws)}` : ""}`;
@@ -2090,9 +2116,8 @@ function openExternalSafe(raw: string): void {
 function hardenAppWindow(win: BrowserWindow): void {
   const wc = win.webContents;
   wc.once("destroyed", () => {
-    const claimed = windowWorkspaces.cachedTemp(wc);
+    releaseDefaultWork(wc);
     windowWorkspaces.forget(wc);
-    if (claimed !== null) releaseDefaultWork(claimed);
   });
   wc.setWindowOpenHandler(({ url }) => {
     openExternalSafe(url);

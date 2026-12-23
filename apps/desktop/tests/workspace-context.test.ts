@@ -49,8 +49,8 @@ describe("活动工作区上下文（override）", () => {
     expect(app).toContain("void applyWorkspaceContext(sessionWs)");
     // 空屏默认工作区：createSession 回包带回实际归属，渲染层采纳它（否则 activeWorkspace 恒 null，
     // 文件/终端/diff/回滚整路「工作区未知」，侧栏也不高亮新会话）。
-    expect(read("src/main/ipc-protocol.ts")).toContain("createSession(name?: string, workNameHint?: string): Promise<{ id: string; workspace: string }>");
-    expect(app).toContain("const stayed = activeIdRef.current === null && (viewing === sendWorkspace || viewing === null || viewing === created.workspace);");
+    expect(read("src/main/ipc-protocol.ts")).toContain("createSession(name?: string, workNameHint?: string): Promise<{ id: string; workspace: string; previousWorkspace?: string }>");
+    expect(app).toContain("firstSendStayed({");
     expect(app).toContain("if (created.workspace) setActiveWorkspace(created.workspace);");
     // 选择被拒时不许沿用旧根：显式清空并把原因说出来。
     expect(app).toContain("void window.agent.setWorkspaceContext(\"\");");

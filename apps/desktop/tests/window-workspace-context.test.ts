@@ -56,13 +56,17 @@ describe("窗口工作区归属", () => {
     expect(await seen).toEqual({ started: "A", snapshot: "A", live: "B" });
   });
 
-  it("窗口销毁前还能读到它缓存的默认作品", () => {
+  it("改名会改到不在调用栈里的窗口缓存", () => {
     const context = new WindowWorkspaceContext(async (path) => path);
-    const owner = {};
-    context.run(owner, () => context.resolveOrTemp(() => "pending-work"));
-    expect(context.cachedTemp(owner)).toBe("pending-work");
-    context.forget(owner);
-    expect(context.cachedTemp(owner)).toBeNull();
+    const main = {}, popup = {};
+    context.run(main, () => {
+      context.resolveOrTemp(() => "old-work");
+      context.inherit(popup);
+    });
+    context.run(popup, () => expect(context.peekTemp()).toBe("old-work"));
+    context.replaceTempOf(popup, "old-work", "new-work");
+    context.run(popup, () => expect(context.peekTemp()).toBe("new-work"));
+    expect(context.run(main, () => context.currentOwner())).toBe(main);
   });
 
   it("较早的慢校验不能覆盖较新的选择", async () => {

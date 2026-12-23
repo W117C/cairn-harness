@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 interface Entry { workspace: string | null; tempWorkspace: string | null; version: number; alive: boolean }
-interface Invocation<Owner> { runOwner: Owner | null; entry: Entry; workspace: string | null }
+interface Invocation<Owner> { owner: Owner; runOwner: Owner | null; entry: Entry; workspace: string | null }
 
 /** Trusted IPC sender owns the selection; each invocation reads a stable snapshot. */
 export class WindowWorkspaceContext<Owner extends object = object> {
@@ -16,7 +16,7 @@ export class WindowWorkspaceContext<Owner extends object = object> {
       entry = { workspace: null, tempWorkspace: null, version: 0, alive: true };
       this.windows.set(owner, entry);
     }
-    return this.invocation.run({ runOwner: agentRun ? owner : null, entry, workspace: entry.workspace }, callback);
+    return this.invocation.run({ owner, runOwner: agentRun ? owner : null, entry, workspace: entry.workspace }, callback);
   }
 
   current(): string | null {
@@ -36,9 +36,15 @@ export class WindowWorkspaceContext<Owner extends object = object> {
     return call?.entry.alive ? call.entry.tempWorkspace : null;
   }
 
-  /** 窗口销毁时读回它缓存的默认作品；不依赖还在进行中的 IPC。 */
-  cachedTemp(owner: Owner): string | null {
-    return this.windows.get(owner)?.tempWorkspace ?? null;
+  /** 当前 IPC 所属窗口。占用默认作品时要记到这个窗口上。 */
+  currentOwner(): Owner | null {
+    return this.invocation.getStore()?.owner ?? null;
+  }
+
+  /** 改名后，指定窗口的默认作品缓存跟着走。弹出窗格不在调用栈里，也要改。 */
+  replaceTempOf(owner: Owner, from: string, to: string): void {
+    const entry = this.windows.get(owner);
+    if (entry?.alive && entry.tempWorkspace === from) entry.tempWorkspace = to;
   }
 
   /** 空的默认作品改名后，窗口缓存跟着新路径走。 */

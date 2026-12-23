@@ -56,6 +56,19 @@ interface RunQueueDeps {
   eventsRef: MutableRefObject<AgentEvent[]>;
 }
 
+/** 首发还在等回包时，窗口是否仍停在这次发送上。后来回到空工作区不算留下。 */
+export function firstSendStayed(input: {
+  activeId: string | null;
+  viewing: string | null;
+  sendWorkspace: string | null;
+  createdWorkspace: string;
+  previousWorkspace?: string;
+}): boolean {
+  if (input.activeId !== null) return false;
+  if (input.viewing === input.sendWorkspace || input.viewing === input.createdWorkspace) return true;
+  return input.previousWorkspace !== undefined && input.viewing === input.previousWorkspace;
+}
+
 export function useRunQueue(deps: RunQueueDeps) {
   const { setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, retryProjects, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef } = deps;
   // 默认目标只跟随当前渲染；异步发送与后台恢复显式携带工作区，不反写后来切换的窗口上下文。
@@ -290,7 +303,13 @@ export function useRunQueue(deps: RunQueueDeps) {
         }
         // 等待期间若已切走，不把窗口拽回这条新会话，也不改活动工作区。
         const viewing = workspaceRef.current;
-        const stayed = activeIdRef.current === null && (viewing === sendWorkspace || viewing === null || viewing === created.workspace);
+        const stayed = firstSendStayed({
+          activeId: activeIdRef.current,
+          viewing,
+          sendWorkspace,
+          createdWorkspace: created.workspace,
+          previousWorkspace: created.previousWorkspace,
+        });
         if (stayed) {
           if (created.workspace) setActiveWorkspace(created.workspace);
           activate(newId);

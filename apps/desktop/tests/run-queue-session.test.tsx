@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useRunQueue } from "../src/renderer/state/run-queue";
+import { firstSendStayed, useRunQueue } from "../src/renderer/state/run-queue";
 import { runKey } from "../src/renderer/state/session-identity";
 import type { QueuedSend } from "../src/renderer/send-queue";
 
@@ -42,6 +42,32 @@ function harness(sessionId: string | null = "current") {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("first send stay", () => {
+  it("does not treat a later empty workspace as still waiting on a project send", () => {
+    expect(firstSendStayed({ activeId: null, viewing: null, sendWorkspace: "/project", createdWorkspace: "/project" })).toBe(false);
+  });
+
+  it("keeps the first send when a pane adopted the folder that was then renamed", () => {
+    expect(firstSendStayed({
+      activeId: null,
+      viewing: "/works/draft",
+      sendWorkspace: null,
+      createdWorkspace: "/works/named",
+      previousWorkspace: "/works/draft",
+    })).toBe(true);
+  });
+
+  it("does not follow a switch to another project", () => {
+    expect(firstSendStayed({
+      activeId: null,
+      viewing: "/other",
+      sendWorkspace: null,
+      createdWorkspace: "/works/named",
+      previousWorkspace: "/works/draft",
+    })).toBe(false);
+  });
+});
 
 describe("send keeps the active conversation", () => {
   it("keeps steering, FIFO queueing and explicit interruption distinct", async () => {

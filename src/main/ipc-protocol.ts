@@ -668,7 +668,7 @@ export interface AgentApi {
   sessionLog(id: string, tailLines?: number): Promise<SessionLogPayload>;
   /** 新建会话；`workspace` = 该会话实际落点的规范工作区（缺省 = host 的 activeWorkspace）。
    *  回传归属：渲染层空屏直接发任务时 activeWorkspace 仍是 null，不回传就只能靠猜。 */
-  createSession(name?: string, workNameHint?: string): Promise<{ id: string; workspace: string }>;
+  createSession(name?: string, workNameHint?: string): Promise<{ id: string; workspace: string; previousWorkspace?: string }>;
   /** v19：`events` = 本地 raw；`session`/`view` = 来源视图（父前缀 + 物理行号）。
    *  workspace 显式给出会话归属（同名 id 跨项目时按它定位）；缺省 = host 自行解析，歧义拒绝。 */
   openSession(id: string, workspace?: string): Promise<{ events: AgentEvent[]; session: SessionRef; view: SessionView }>;
