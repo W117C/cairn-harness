@@ -368,6 +368,15 @@ const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspace
 const resolveWorkspace = (): string => workspaceContext() ?? windowWorkspaces.peekTemp() ?? workspace;
 // 文件/diff/终端要落在作品树上：没有显式项目时沿用或新建本窗口的默认作品，不回落仓库根。
 const resolveWorkTree = (): string => workspaceContext() ?? resolveWorkspaceOrTemp();
+const createdDefaultPath = (path: string): string | undefined => {
+  let canonical = path;
+  try { canonical = canonicalWorkspacePath(path); } catch { /* 目录刚改名或尚未落盘时按原路径比 */ }
+  for (const created of defaultWorksCreated) {
+    if (created === path) return created;
+    try { if (canonicalWorkspacePath(created) === canonical) return created; } catch { /* 跳过已不在的旧路径 */ }
+  }
+  return undefined;
+};
 const renameEmptyDefaultWork = async (path: string, hint: string): Promise<string> => {
   await persistDefaultWork(path);
   if (!defaultWorkIsEmpty(path)) return path;
@@ -375,6 +384,11 @@ const renameEmptyDefaultWork = async (path: string, hint: string): Promise<strin
     const idle = await handleIdleTaskList(path);
     if (idle.tasks.length > 0) return path;
   } catch { return path; }
+  let records;
+  try { records = await projectRegistry.list(); } catch { return path; }
+  const canonical = await realpath(path).catch(() => path);
+  const record = records.find((item) => item.path === canonical || item.path === path);
+  const selected = workspaceContext();
   const renamed = renameDefaultWorkFolder(path, hint);
   if (renamed.path === path) return path;
   defaultWorksCreated.delete(path);
@@ -385,12 +399,15 @@ const renameEmptyDefaultWork = async (path: string, hint: string): Promise<strin
   host.removeWorkspace(path);
   host.addWorkspace(renamed.path);
   windowWorkspaces.replaceTemp(renamed.path);
-  const record = (await projectRegistry.list().catch(() => [])).find((item) => item.path === path);
   if (record !== undefined) {
     await projectRegistry.relocate(record.id, renamed.path);
     await projectRegistry.add({ name: renamed.name, path: renamed.path });
+    registeredDefaultWorks.add(renamed.path);
   }
-  registeredDefaultWorks.add(renamed.path);
+  if (selected !== null) {
+    const moved = await windowWorkspaces.select(renamed.path);
+    if (!moved.ok) throw new Error(moved.error);
+  }
   return renamed.path;
 };
 
@@ -959,12 +976,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   createSession: async (workspaceArg, workNameHint) => {
     const explicit = typeof workspaceArg === "string" && workspaceArg.trim() !== "" ? workspaceArg : undefined;
     const hint = typeof workNameHint === "string" ? workNameHint : undefined;
-    let target = explicit ?? workspaceContext() ?? undefined;
-    if (target === undefined) {
-      const cached = windowWorkspaces.peekTemp();
-      target = cached !== null && hint !== undefined && hint.trim() !== "" && defaultWorksCreated.has(cached)
-        ? await renameEmptyDefaultWork(cached, hint)
-        : resolveWorkspaceOrTemp(hint);
+    let target = explicit ?? workspaceContext() ?? windowWorkspaces.peekTemp() ?? undefined;
+    if (target === undefined) target = resolveWorkspaceOrTemp(hint);
+    const createdDefault = createdDefaultPath(target);
+    if (createdDefault !== undefined && hint !== undefined && hint.trim() !== "") {
+      target = await renameEmptyDefaultWork(createdDefault, hint);
     }
     await persistDefaultWork(target);
     return host.createSession(target);

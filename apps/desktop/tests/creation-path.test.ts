@@ -56,6 +56,9 @@ describe("桌面创作路径", () => {
     expect(main).toContain("handleIdleTaskEnqueue(raw, resolveWorkTree())");
     expect(main).toContain("handleIdleTaskUpdate(id, action, resolveWorkTree())");
     expect(main).toContain("renameEmptyDefaultWork");
+    expect(main).toContain("createdDefaultPath(target)");
+    expect(main).toContain("item.path === canonical || item.path === path");
+    expect(main).toContain("if (!moved.ok) throw new Error(moved.error);");
   });
 
   it("导出先过已知工作区门，再保存 zip 或 DMG", () => {

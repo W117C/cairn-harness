@@ -281,9 +281,9 @@ export function useRunQueue(deps: RunQueueDeps) {
         newId = created.id;
         id = newId;
         runWorkspace = created.workspace ?? activeWorkspace;
-        // 空屏首发采纳主进程实际使用的默认工作区。
-        if (activeWorkspace === null) setActiveWorkspace(created.workspace);
-        if (activeWorkspace === null) retryProjects();
+        // 首发采纳主进程实际使用的作品目录；空目录改名后旧路径不能继续当活动工作区。
+        if (created.workspace) setActiveWorkspace(created.workspace);
+        retryProjects();
         // 空屏上选的思考档必须落在**这条**新会话上；否则芯片显示「思考 强」、请求里没有 thinking。
         seedNewSessionThinking(newId, pendingThinking, thinkingBySession.current, runWorkspace);
         if (pendingThinking !== "off") {
