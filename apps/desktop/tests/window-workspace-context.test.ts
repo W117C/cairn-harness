@@ -44,6 +44,18 @@ describe("窗口工作区归属", () => {
     expect(context.run(a, () => context.require())).toBe("A2");
   });
 
+  it("调用快照停在进入时，live 读到 await 期间的新选择", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    await context.run(owner, () => context.select("A"));
+    const seen = context.run(owner, async () => {
+      const started = context.current();
+      await context.run(owner, () => context.select("B"));
+      return { started, snapshot: context.current(), live: context.live() };
+    });
+    expect(await seen).toEqual({ started: "A", snapshot: "A", live: "B" });
+  });
+
   it("较早的慢校验不能覆盖较新的选择", async () => {
     const slow = deferred<string | null>();
     const context = new WindowWorkspaceContext(async (path) => path === "slow" ? slow.promise : path);

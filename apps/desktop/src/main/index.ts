@@ -405,7 +405,6 @@ const renameEmptyDefaultWork = async (path: string, hint: string): Promise<strin
   try { records = await projectRegistry.list(); } catch { return path; }
   const canonical = await realpath(path).catch(() => path);
   const record = records.find((item) => item.path === canonical || item.path === path);
-  const selected = workspaceContext();
   const renamed = renameDefaultWorkFolder(path, hint);
   if (renamed.path === path) return path;
   defaultWorksCreated.delete(path);
@@ -424,10 +423,9 @@ const renameEmptyDefaultWork = async (path: string, hint: string): Promise<strin
     await projectRegistry.add({ name: renamed.name, path: renamed.path });
     registeredDefaultWorks.add(renamed.path);
   }
-  if (selected !== null) {
-    const moved = await windowWorkspaces.select(renamed.path);
-    if (!moved.ok) throw new Error(moved.error);
-  }
+  const live = windowWorkspaces.live();
+  const stillOnRenamedWork = live !== null && (live === path || live === canonical);
+  if (stillOnRenamedWork) await windowWorkspaces.select(renamed.path);
   return renamed.path;
 };
 

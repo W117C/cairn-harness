@@ -24,6 +24,12 @@ export class WindowWorkspaceContext<Owner extends object = object> {
     return call?.entry.alive ? call.workspace : null;
   }
 
+  /** 窗口此刻的选择。调用快照在 await 期间不会跟着变，改名后要不要改选看这个。 */
+  live(): string | null {
+    const call = this.invocation.getStore();
+    return call?.entry.alive ? call.entry.workspace : null;
+  }
+
   /** 已为本窗口建过、但尚未写成显式选择的默认作品；只读，不新建。 */
   peekTemp(): string | null {
     const call = this.invocation.getStore();
