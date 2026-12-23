@@ -16,6 +16,7 @@ export interface WorkbenchToolsProps {
   onToggleInspector: () => void;
   onTogglePluginSidebar: () => void;
   onToggleFocusMode: () => void;
+  desktopMode?: "cairn" | "code";
 }
 
 /** 工具只在需要时出现；改动是直接导航，已挂载的窗格也应切到前台。
@@ -49,7 +50,7 @@ export function WorkbenchTools(props: WorkbenchToolsProps) {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="pop-rd" data-workbench-menu="true" side="bottom" align="end" sideOffset={4}>
-          {TOOL_PANES.map(kind => (
+          {TOOL_PANES.filter((kind) => props.desktopMode !== "cairn" || kind !== "terminal").map(kind => (
             <DropdownMenu.Item key={kind} className="menu-item" onSelect={() => props.onOpenPane(kind)}>
               <span>{props.paneTabs.includes(kind) ? "查看" : "打开"}{PANE_META[kind].label}窗格</span>
               <span className="sub">{paneShortcutKeys(kind)}</span>

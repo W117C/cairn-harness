@@ -977,7 +977,7 @@ export function Composer(props: {
             open={overlayLayer === "model"}
             onOpenChange={setModelOpen}
         />
-        {!props.home && <UsageMeter
+        {!props.home && props.desktopMode !== "cairn" && <UsageMeter
             usage={props.usage}
             steps={props.steps}
             {...(props.ctxWindow !== undefined ? { ctxWindow: props.ctxWindow } : {})}

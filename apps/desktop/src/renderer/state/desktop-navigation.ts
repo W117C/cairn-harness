@@ -13,8 +13,11 @@ function same(a: Location, b: Location): boolean {
 export function useDesktopNavigation(page: AppDestination, id: string | null, workspace: string | null,
   sessions: readonly WorkspaceSession[], visit: (location: Location) => void) {
   const [mode, setMode] = useState<DesktopMode>(() => {
-    try { return localStorage.getItem("cairn.desktop.mode") === "cairn" ? "cairn" : "code"; }
-    catch { return "code"; }
+    try {
+      const saved = localStorage.getItem("cairn.desktop.mode");
+      if (saved === "code" || saved === "cairn") return saved;
+      return "cairn";
+    } catch { return "cairn"; }
   });
   const [history, setHistory] = useState({ entries: [{ page, id, workspace }], index: 0 });
   useLayoutEffect(() => {

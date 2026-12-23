@@ -17,7 +17,7 @@ const icons = { chat: MessageCircle, bots: Bot, plugins: Puzzle, memory: Brain, 
 
 /** v1.0.0：Bots 入口下架（功能保留在页面路由里，只是不在全局栏露出）。 */
 export function moreDestinations(mode: DesktopMode): AppDestination[] {
-  return mode === "code" ? ["memory", "automation"] : ["memory"];
+  return mode === "code" ? ["memory", "automation"] : ["plugins", "memory", "automation"];
 }
 
 export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRailProps) {
@@ -31,8 +31,7 @@ export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRai
   }, [destination]);
   const primary: AppDestination[] = [];
   if (destination !== "chat") primary.push("chat");
-  if (mode === "cairn") primary.push("automation");
-  primary.push("plugins");
+  if (mode === "code") primary.push("plugins");
   const more = moreDestinations(mode);
   function item(page: AppDestination, menu = false) {
     const Icon = icons[page];

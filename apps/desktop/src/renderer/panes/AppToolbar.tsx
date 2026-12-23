@@ -47,6 +47,7 @@ interface AppToolbarProps {
   phaseLabel?: string;
   runSteps?: number;
   todos?: TodoProjection | null;
+  desktopMode?: "cairn" | "code";
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
@@ -166,6 +167,7 @@ export function renderAppToolbar(deps: AppToolbarProps) {
         onToggleInspector={onToggleInspector}
         onTogglePluginSidebar={togglePluginSidebar}
         onToggleFocusMode={toggleFocusMode}
+        {...(deps.desktopMode !== undefined ? { desktopMode: deps.desktopMode } : {})}
       />
     </>
   );

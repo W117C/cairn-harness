@@ -39,7 +39,7 @@ describe("首启向导", () => {
 describe("Bots 入口下架", () => {
   it("全局栏的更多菜单不再列 Bots（两种模式）", () => {
     expect(moreDestinations("code")).toEqual(["memory", "automation"]);
-    expect(moreDestinations("cairn")).toEqual(["memory"]);
+    expect(moreDestinations("cairn")).toEqual(["plugins", "memory", "automation"]);
   });
 
   it("AppRail 渲染带「全局功能」导航且不露出智能体入口", () => {

@@ -48,6 +48,7 @@ export interface WorkbenchInspectorProps {
   preview: PreviewSnapshot | null;
   browserLinkTarget: { url: string; seq: number } | null;
   destination: AppDestination;
+  desktopMode?: "cairn" | "code";
   settingsOpen: boolean;
   send: (text: string, attachments?: RunAttachmentReference[]) => Promise<void>;
   setPaneTabs: Dispatch<SetStateAction<PaneKind[]>>;
@@ -140,12 +141,12 @@ export function WorkbenchInspector(props: WorkbenchInspectorProps): React.JSX.El
             <section className="panel-launcher" aria-label="侧面板工具">
               <header className="workspace-header">
                 <strong>侧面板</strong>
-                <PaneMenu tabs={paneTabs} onOpen={openPane} />
+                <PaneMenu tabs={paneTabs} onOpen={openPane} hideTerminal={props.desktopMode === "cairn"} />
                 <button className="iconbtn" aria-label="关闭侧面板" onClick={toggleInspector}><X size={16} /></button>
               </header>
               <div className="panel-choices">
                 <h3>在侧面板中打开</h3>
-                {(["changes", "browser", "file", "terminal"] as const).map(kind => {
+                {(["changes", "browser", "file", "terminal"] as const).filter((kind) => props.desktopMode !== "cairn" || kind !== "terminal").map(kind => {
                   const Icon = paneIcons[kind];
                   const label = { changes: "改动", browser: "浏览器", file: "文件", terminal: "终端" }[kind];
                   return <button key={kind} onClick={() => openPane(kind)}><Icon size={17} />{label}<ChevronRight size={14} /></button>;

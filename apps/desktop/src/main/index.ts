@@ -166,7 +166,8 @@ import { discoverForProviderSetup, prepareCustomProvider, commitProviderSetup } 
 import { createProjectFolder } from "../../../../src/main/project-create";
 import { createProjectFromTemplate, diagnoseProjectDirectory, templateCatalog } from "../../../../src/main/project-templates";
 import { PreviewRuntime } from "../../../../src/main/project-preview";
-import { exportProject } from "../../../../src/main/project-export";
+import { exportWorkArchive } from "../../../../src/main/work-export";
+import { createDefaultWorkFolder } from "../../../../src/main/default-work";
 import { checkProviderConnection } from "../../../../src/main/provider-connection";
 import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../../../../src/main/search-settings";
 import { resolveEntry } from "../../../../src/main/workspace-fs";
@@ -342,12 +343,21 @@ if (app.isPackaged && process.env.CAIRN_DESKTOP_WORKSPACE === undefined) {
 // 缺少窗口上下文时，文件/回滚/终端操作拒绝执行，不能回落到别的窗口最近跑过的项目。
 const windowWorkspaces = new WindowWorkspaceContext<WebContents>(canonicalKnownProjectPath);
 const tempWorkspacesCreated = new Set<string>();
+const defaultWorksCreated = new Set<string>();
+const defaultWorkNames = new Map<string, string>();
 const workspaceContext = (): string | null => windowWorkspaces.current();
+const persistDefaultWork = async (path: string): Promise<void> => {
+  const name = defaultWorkNames.get(path);
+  if (name === undefined) return;
+  try { await projectRegistry.add({ name, path }); } catch { /* 侧栏暂时没有名字，本窗口仍可继续 */ }
+};
 const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspaces.resolveOrTemp(() => {
-  const { workspace: tempWs } = ensureTempWorkspace(userData, sessionHint);
-  tempWorkspacesCreated.add(tempWs);
-  host.addWorkspace(tempWs);
-  return tempWs;
+  const made = createDefaultWorkFolder(sessionHint);
+  defaultWorksCreated.add(made.path);
+  defaultWorkNames.set(made.path, made.name);
+  host.addWorkspace(made.path);
+  void persistDefaultWork(made.path);
+  return made.path;
 });
 const resolveWorkspace = (): string => resolveWorkspaceOrTemp();
 
@@ -676,7 +686,7 @@ const pickedDirs = new Set<string>();
  *  口径：**等于某个根**（项目目录本身）或**落在某个根之内**（工作区里 agent 交付的单文件
  *  交付物也要能预览——那是产品明确支持的一路，不能顺手砍掉）。根之外的路径一律拒绝。 */
 async function knownProjectRoots(requireRegistry = false): Promise<string[]> {
-  const roots: (string | null)[] = [workspace, getLastWorkspace(), ...tempWorkspacesCreated];
+  const roots: (string | null)[] = [workspace, getLastWorkspace(), ...tempWorkspacesCreated, ...defaultWorksCreated];
   try {
     for (const record of await projectRegistry.list()) roots.push(record.path);
   } catch (error) {
@@ -911,10 +921,12 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   orchestrationControl: request => host.orchestrationControl(request as never),
   // v15：会话日志尾部（只读；会话归属由 host 解析，renderer 不传路径）。
   sessionLog: (id, tailLines) => host.sessionLog(id as string, typeof tailLines === "number" ? tailLines : undefined),
-  // createSession 首参 M3 起是工作区（原 name 槽位被 M3 接口接管）；渲染层现不传 ⇒ 缺省 activeWorkspace（未选项目则分配临时工作区）
-  createSession: (workspaceArg) => {
+  // createSession 首参 M3 起是工作区；未选项目时在 ~/CairnProjects 建作品目录，第二参是作品名提示。
+  createSession: async (workspaceArg, workNameHint) => {
     const explicit = typeof workspaceArg === "string" && workspaceArg.trim() !== "" ? workspaceArg : undefined;
-    const target = explicit ?? workspaceContext() ?? resolveWorkspaceOrTemp();
+    const hint = typeof workNameHint === "string" ? workNameHint : undefined;
+    const target = explicit ?? workspaceContext() ?? resolveWorkspaceOrTemp(hint);
+    await persistDefaultWork(target);
     return host.createSession(target);
   },
   openSession: (id, workspace) => host.openSession(id as string, workspace as string | undefined),
@@ -1007,18 +1019,22 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   previewStatus: (projectPath) => Promise.resolve(previewRuntime.status(String(projectPath))),
   // v12 导入诊断（ADR 0004 §4）：只读判定，不写盘、不登记——诊断只提示不阻断。
   projectDiagnose: (projectPath) => diagnoseProjectDirectory(String(projectPath)),
-  // v6 导出：位置由用户选（系统目录选择器）；取消不是错误，不弹失败条。
+  // v6/v60 导出：保存对话框由用户点选；取消不是错误。静态页优先 DMG，否则 zip。
   projectExport: async (projectPath) => {
-    // 导出源目录也是**落点**（整份拷走）⇒ 与预览同口径先过已知工作区门。
     const p = String(projectPath);
     const canonical = await resolveKnownProjectTarget(p);
     if (canonical === null) return { ok: false as const, error: `未注册的项目路径，已拒绝：${p}` };
-    const picked = await dialog.showOpenDialog({ title: "选择导出位置（将在其中新建同名文件夹）", properties: ["openDirectory", "createDirectory"] });
-    const destParent = picked.filePaths[0];
-    if (destParent === undefined) return { ok: false, error: "已取消导出", cancelled: true };
-    const r = exportProject(canonical, destParent);
+    const picked = await dialog.showSaveDialog({
+      title: "拿走作品",
+      defaultPath: `${canonical.split("/").pop() ?? "作品"}.dmg`,
+      filters: [{ name: "作品", extensions: ["dmg", "zip"] }],
+    });
+    if (picked.canceled || picked.filePath === undefined || picked.filePath === "") {
+      return { ok: false, error: "已取消导出", cancelled: true };
+    }
+    const r = exportWorkArchive(canonical, picked.filePath);
     if (!r.ok) return { ok: false, error: r.message };
-    return { ok: true, dest: r.dest, copiedFiles: r.copiedFiles };
+    return { ok: true, dest: r.dest, copiedFiles: r.copiedFiles, kind: r.kind, ...(r.reason !== undefined ? { reason: r.reason } : {}) };
   },
   // v6 连接自检：GET 模型清单（不产生 token 费用）。
   providerCheck: (provider) => checkProviderConnection({ provider: String(provider) }),
@@ -1308,8 +1324,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       if (current !== null) {
         return { ok: true as const, workspace: current, temporary: isTempWorkspace(current) };
       }
-      const tempWs = resolveWorkspaceOrTemp();
-      return { ok: true as const, workspace: tempWs, temporary: true };
+      const work = resolveWorkspaceOrTemp();
+      await persistDefaultWork(work);
+      return { ok: true as const, workspace: work, temporary: isTempWorkspace(work) };
     } catch (error) {
       return { ok: false as const, error: errorText(error) };
     }

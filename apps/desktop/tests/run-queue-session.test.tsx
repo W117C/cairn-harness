@@ -31,7 +31,7 @@ function harness(sessionId: string | null = "current") {
     activeId: sessionId, activeIdRef: ref(sessionId), editCtxRef: ref(null), setEditCtx: vi.fn(),
     askById: ref(new Map()), setLastNotice: vi.fn(), queueSeq: ref(0), setPendingSend: vi.fn(),
     activeWorkspace: "/workspace", setActiveWorkspace: vi.fn(), activate: vi.fn(),
-    refreshSessions: vi.fn(async () => undefined), setDraftRestore: vi.fn(),
+    refreshSessions: vi.fn(async () => undefined), retryProjects: vi.fn(), setDraftRestore: vi.fn(),
     draftRestoreSeq: ref(0), compactNow: vi.fn(),
     eventsRef: ref([{ type: "user_message", content: "original request" }]),
   };

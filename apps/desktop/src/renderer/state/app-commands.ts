@@ -164,6 +164,7 @@ export function useAppCommands(deps: AppCommandsDeps) {
       // 多按了修饰键不匹配，交给下面的普通键处理（不误吞）。
       const paneKind = paneShortcutFor(e.code, { meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
       if (paneKind !== null) {
+        if (paneKind === "terminal" && document.querySelector('.app[data-desktop-mode="cairn"]') !== null) return;
         e.preventDefault();
         h.togglePane(paneKind);
         return;

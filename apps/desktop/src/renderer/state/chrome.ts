@@ -510,7 +510,9 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     try {
       const r = await window.agent.projectExport(projectPath);
       if (r.ok) {
-        setLastNotice(`项目已导出：${r.dest}（${r.copiedFiles} 个文件）`);
+        const kind = r.kind === "dmg" ? "DMG" : "zip";
+        const extra = r.reason !== undefined && r.reason !== "" ? ` ${r.reason}` : "";
+        setLastNotice(`作品已拿走：${r.dest}（${kind}，${r.copiedFiles} 个文件）${extra}`);
         return;
       }
       if (r.cancelled === true) return;

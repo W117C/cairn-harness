@@ -102,6 +102,7 @@ interface SessionRowProps {
   dragProps?: PinnedDragProps;
   onReorder?: (delta: -1 | 1) => void;
   actions: SessionRowActions | null;
+  hideDevMenu?: boolean;
 }
 
 function sameDragAttrs(a?: PinnedRowAttrs, b?: PinnedRowAttrs): boolean {
@@ -134,6 +135,7 @@ function areSessionRowPropsEqual(prev: SessionRowProps, next: SessionRowProps): 
     && prev.projectName === next.projectName
     && prev.projectOptions === next.projectOptions
     && prev.actions === next.actions
+    && prev.hideDevMenu === next.hideDevMenu
     && Boolean(prev.dragProps) === Boolean(next.dragProps)
     && Boolean(prev.onReorder) === Boolean(next.onReorder)
     && sameDragAttrs(prev.dragAttrs, next.dragAttrs);
@@ -333,14 +335,14 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.E
                   </DropdownMenu.Item>
                 )}
                 <DropdownMenu.Item className="menu-item" onSelect={() => { a.onFork(); }}>{STR.sessionMenu.fork}</DropdownMenu.Item>
-                {s.isolated === true ? (
+                {props.hideDevMenu !== true && (s.isolated === true ? (
                   <>
                     <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("merge"); }}>{STR.sessionMenu.wtMerge}</DropdownMenu.Item>
                     <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onWorktree("discard"); }}>{STR.sessionMenu.wtDiscard}</DropdownMenu.Item>
                   </>
                 ) : (
                   <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("create"); }}>{STR.sessionMenu.wtIsolate}</DropdownMenu.Item>
-                )}
+                ))}
                 {/* 归到项目：子菜单列可归属的项目 ＋ 「取消归属」（已归属时才有）。
                     归到一个**不存在的**项目 id 会被主进程拒（getActive），所以选项只从项目清单里取。 */}
                 {menuItems.length > 0 && (
@@ -364,7 +366,9 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.E
                 <DropdownMenu.Item className="menu-item" onSelect={() => { a.onArchive(s.archived !== true); }}>
                   {s.archived === true ? STR.sessionMenu.unarchive : STR.sessionMenu.archive}
                 </DropdownMenu.Item>
-                <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>{STR.sessionMenu.openInCli}</DropdownMenu.Item>
+                {props.hideDevMenu !== true && (
+                  <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>{STR.sessionMenu.openInCli}</DropdownMenu.Item>
+                )}
                 <DropdownMenu.Item className="menu-item danger-text" onSelect={() => { a.onDelete(); }}>{STR.sessionMenu.delete}</DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Root>
@@ -611,6 +615,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         onRenameCommit={handleRenameCommit}
         onRenameCancel={handleRenameCancel}
         actions={rowActions}
+        hideDevMenu={general}
       />
     );
   };
