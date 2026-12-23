@@ -35,6 +35,10 @@ export function useFinishedWork(deps: {
   const [view, setView] = useState<FinishedWorkView | null>(null);
   const runningKey = useRef<string | null>(null);
   const handledKey = useRef<string | null>(null);
+  const streamRowsRef = useRef(streamRows);
+  const fileCountRef = useRef(fileCount);
+  streamRowsRef.current = streamRows;
+  fileCountRef.current = fileCount;
 
   useEffect(() => { setView(null); }, [activeId, activeWorkspace]);
 
@@ -57,8 +61,6 @@ export function useFinishedWork(deps: {
     let cancelled = false;
     const workspace = activeWorkspace;
     const sessionId = activeId;
-    const tail = lastAssistantTail(streamRows);
-    const files = fileCount;
     const stillHere = (): boolean =>
       !cancelled && activeIdRef.current === sessionId && activeWorkspaceRef.current === workspace;
     void (async () => {
@@ -67,6 +69,8 @@ export function useFinishedWork(deps: {
       const canPreview = finishedPreviewDecision(diagnosis) === "preview";
       if (canPreview) await openPreview(workspace);
       if (!stillHere()) return;
+      const files = fileCountRef.current;
+      const tail = lastAssistantTail(streamRowsRef.current);
       setView({
         canPreview,
         summary: canPreview
@@ -75,7 +79,7 @@ export function useFinishedWork(deps: {
       });
     })();
     return () => { cancelled = true; };
-  }, [runningActive, activeId, activeWorkspace, activeIdRef, activeWorkspaceRef, outcome, streamRows, fileCount, openPreview]);
+  }, [runningActive, activeId, activeWorkspace, activeIdRef, activeWorkspaceRef, outcome, openPreview]);
 
   return view;
 }

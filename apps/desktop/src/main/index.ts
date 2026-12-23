@@ -364,8 +364,10 @@ const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspace
   void persistDefaultWork(made.path);
   return made.path;
 });
-// 只读通道在未选项目时不新建作品目录；真正开做才走 resolveWorkspaceOrTemp。
-const resolveWorkspace = (): string => workspaceContext() ?? workspace;
+// 只读通道在未选项目时不新建作品目录；已为本窗口建过的默认作品仍可读。
+const resolveWorkspace = (): string => workspaceContext() ?? windowWorkspaces.peekTemp() ?? workspace;
+// 文件/diff/终端要落在作品树上：没有显式项目时沿用或新建本窗口的默认作品，不回落仓库根。
+const resolveWorkTree = (): string => workspaceContext() ?? resolveWorkspaceOrTemp();
 
 // 插件安装、registry 与运行时发现必须共享同一个数据根；renderer 永远不提供落点路径。
 const pluginDataRoot = pluginDataRootOf(process.env, homedir());
@@ -857,12 +859,12 @@ const projectRehydrate = (async () => {
 // { ok:false, error:"…（暂未实现）" }），而不是从表里删行——删行 = 编译红。
 // addProject 一行仍记 M3-3 修复轮的语义：透传之外在成功后同步 host.addWorkspace(record.path)，
 // 新工作区并入 host 扫描面（main 进程内直调，不经 IPC、renderer 无感知自动生效）。
-const evolveHandlers = createEvolveIpcHandlers(resolveWorkspace);
+const evolveHandlers = createEvolveIpcHandlers(resolveWorkTree);
 
 const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // 当前调用窗口的可信工作区；不接受 renderer 自报的目录。
   searchSettingsGet: () => getSearchSettings(resolveWorkspace()),
-  searchSettingsSave: (input) => saveSearchSettings(resolveWorkspace(), input as SearchSettingsInput),
+  searchSettingsSave: (input) => saveSearchSettings(resolveWorkTree(), input as SearchSettingsInput),
   searchSettingsTest: (input) => testSearchSettings(resolveWorkspace(), input as SearchSettingsInput | undefined),
   // §2.1 完成通知的挂点：run 收束后（会话模式）窗口失焦则发系统通知；不改变 run 的任何语义。
   run: async (req) => {
@@ -1374,14 +1376,14 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   revertTurn: async (id, round, workspace) =>
     handleSessionRevert(id as string, round as number, null, await explicitSessionsRoot(workspace)),
   // v4 变更审阅（diff 窗格逐 hunk）。
-  changeDiff: (req) => handleChangeDiff(req as never, resolveWorkspace()),
+  changeDiff: (req) => handleChangeDiff(req as never, resolveWorkTree()),
   // v5 file 窗格（只读浏览）。
-  workspaceListDir: (relPath) => handleWorkspaceListDir(relPath as string, resolveWorkspace()),
-  workspaceReadText: (relPath) => handleWorkspaceReadText(relPath as string, resolveWorkspace()),
+  workspaceListDir: (relPath) => handleWorkspaceListDir(relPath as string, resolveWorkTree()),
+  workspaceReadText: (relPath) => handleWorkspaceReadText(relPath as string, resolveWorkTree()),
   // v7 路径动作（§2.3 右键菜单）：解析段（存在性 + 越界拒绝）在 workspace-fs（纯 Node 判卷面），
   // shell 调用留在壳。openPath 空串 = 成功（Electron 口径）。
   workspacePathAction: async (relPath, action) => {
-    const ws = resolveWorkspace();
+    const ws = resolveWorkTree();
     const resolved = await resolveEntry(ws, String(relPath ?? ""));
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const act = String(action);
@@ -1417,7 +1419,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   },
   // v5 terminal 窗格（PTY 宿主见 terminal-host.ts）。
   // 与 diff/文件窗格/回滚同一条工作区解析：只使用当前调用窗口的上下文。
-  terminalStart: (owner) => terminalHost.start(resolveWorkspace(), process.env, owner as BrowserWindow),
+  terminalStart: (owner) => terminalHost.start(resolveWorkTree(), process.env, owner as BrowserWindow),
   terminalWrite: (id, data) => Promise.resolve(terminalHost.write(id as string, data as string)),
   terminalResize: (id, cols, rows) => Promise.resolve(terminalHost.resize(id as string, cols as number, rows as number)),
   terminalKill: (id) => { terminalHost.kill(id as string); return Promise.resolve(); },
@@ -1466,8 +1468,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   worktreeClean: (name, workspace) => host.worktreeClean(name as string, workspace as string | undefined),
   worktreeDiff: (ref, workspace) => host.worktreeDiff(ref as string, workspace as string | undefined),
   assignSessionProject: (sessionId, projectId) => handleSessionAssignProject(sessionId as string, projectId as string | null),
-  deleteMemory: (scope, topic) => handleMemoryDelete(scope as never, topic as string, scope === "project" ? resolveWorkspace() : workspaceContext()),
-  setMemoryStatus: (scope, topic, status) => handleMemorySetStatus(scope as never, topic as string, status as never, scope === "project" ? resolveWorkspace() : workspaceContext()),
+  deleteMemory: (scope, topic) => handleMemoryDelete(scope as never, topic as string, scope === "project" ? resolveWorkTree() : workspaceContext()),
+  setMemoryStatus: (scope, topic, status) => handleMemorySetStatus(scope as never, topic as string, status as never, scope === "project" ? resolveWorkTree() : workspaceContext()),
   pluginDecide: async (plugin, trusted, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) return { ok: false };
@@ -1772,7 +1774,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 为什么不是「先存钥匙」：钥匙面的判据是「已装上的 provider 才许存」（本仓既有判据，未知 id 拒收），
     // 所以首次添加一家时先存钥匙必然被拒 —— 用户看到的就是「点了保存没有回音」。
     // 判据是对的，错的是顺序。
-    const prepared = prepareCustomProvider(resolveWorkspace(), {
+    const prepared = prepareCustomProvider(resolveWorkTree(), {
       id: providerId,
       ...(r.label !== undefined ? { label: r.label } : {}),
       protocol: r.protocol,
@@ -1824,8 +1826,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   settingsPreviewMigration: (source) => settingsMigration.preview(source as SettingsMigrationSource),
   settingsApplyMigration: (id, items) => settingsMigration.apply(id as string, items as string[]),
   idleTaskList: () => handleIdleTaskList(resolveWorkspace()),
-  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkspace()),
-  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkspace()),
+  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkTree()),
+  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkTree()),
   backgroundTaskList: (id, workspace) => host.backgroundTaskList(id as string, workspace as string | undefined),
   backgroundTaskStop: (id, taskId, workspace) => host.backgroundTaskStop(id as string, taskId as string, workspace as string | undefined),
   mcpUserConfig: () => userIntegrations.mcpConfig(),
@@ -1921,7 +1923,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       const root = await explicitSessionsRoot(request.workspace) ??
         (request.sessionId ? await resolveSessionRoot(request.sessionId) : undefined);
       if (root === null) return { ok: false, error: `会话不存在：${request.sessionId}` };
-      return await handleSnapshotRestore(request, root === undefined ? resolveWorkspace() : null, root);
+      return await handleSnapshotRestore(request, root === undefined ? resolveWorkTree() : null, root);
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }

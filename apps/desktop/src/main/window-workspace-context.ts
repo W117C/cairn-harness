@@ -24,6 +24,12 @@ export class WindowWorkspaceContext<Owner extends object = object> {
     return call?.entry.alive ? call.workspace : null;
   }
 
+  /** 已为本窗口建过、但尚未写成显式选择的默认作品；只读，不新建。 */
+  peekTemp(): string | null {
+    const call = this.invocation.getStore();
+    return call?.entry.alive ? call.entry.tempWorkspace : null;
+  }
+
   /** Only a direct agent run grants a browser owner. Other IPC and timer jobs carry none. */
   currentRunOwner(): Owner | null {
     const call = this.invocation.getStore();

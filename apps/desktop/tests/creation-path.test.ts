@@ -33,6 +33,8 @@ describe("桌面创作路径", () => {
     expect(surface).toContain("runningKey.current !== key");
     expect(surface).toContain('outcome !== "ok"');
     expect(surface).toContain("activeWorkspaceRef.current !== viewing");
+    expect(surface).toContain("fileCountRef.current");
+    expect(readAppSurface()).toContain('key={props.workspace ?? "no-workspace"}');
   });
 
   it("未选目录时作品落到 CairnProjects，并把首条需求当作名字提示", () => {
@@ -40,7 +42,8 @@ describe("桌面创作路径", () => {
     expect(main).toContain("createDefaultWorkFolder");
     expect(main).toContain("workNameHint");
     expect(main).toContain("registeredDefaultWorks");
-    expect(main).toContain("workspaceContext() ?? workspace");
+    expect(main).toContain("workspaceContext() ?? windowWorkspaces.peekTemp() ?? workspace");
+    expect(main).toContain("workspaceContext() ?? resolveWorkspaceOrTemp()");
     expect(readAppSurface()).toContain("createSession(activeWorkspace ?? undefined, text)");
     const list = main.slice(main.indexOf("listSkills:"), main.indexOf("listSkills:") + 500);
     expect(list).toContain("resolveWorkspace()");

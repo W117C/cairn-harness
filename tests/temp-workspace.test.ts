@@ -80,9 +80,11 @@ describe("WindowWorkspaceContext.resolveOrTemp", () => {
 
     const wsA1 = ctx.run(winA, () => {
       expect(ctx.current()).toBeNull();
+      expect(ctx.peekTemp()).toBeNull();
       expect(() => ctx.require()).toThrow("工作区未知");
       return ctx.resolveOrTemp(alloc);
     });
+    expect(ctx.run(winA, () => ctx.peekTemp())).toBe(wsA1);
     const wsA2 = ctx.run(winA, () => ctx.resolveOrTemp(alloc));
     const wsB = ctx.run(winB, () => ctx.resolveOrTemp(alloc));
 
