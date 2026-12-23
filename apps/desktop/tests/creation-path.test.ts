@@ -13,16 +13,15 @@ describe("桌面创作路径", () => {
   });
 
   it("未写入偏好时默认普通模式，已写入的选择保持不变", () => {
-    const src = read("../src/renderer/state/desktop-navigation.ts");
-    expect(src).toContain('if (saved === "code" || saved === "cairn") return saved');
-    expect(src).toContain('return "cairn"');
+    const surface = readAppSurface();
+    expect(surface).toContain('if (saved === "code" || saved === "cairn") return saved');
+    expect(surface).toContain('return "cairn"');
   });
 
   it("普通模式把插件放进更多，Code 模式仍把插件留在主栏", () => {
     expect(moreDestinations("cairn")).toEqual(["plugins", "memory", "automation"]);
     expect(moreDestinations("code")).toEqual(["memory", "automation"]);
-    const rail = read("../src/renderer/components/AppRail.tsx");
-    expect(rail).toContain('if (mode === "code") primary.push("plugins")');
+    expect(readAppSurface()).toContain('if (mode === "code") primary.push("plugins")');
   });
 
   it("成功结束后按诊断决定是否自动预览，并给出拿走入口", () => {
@@ -31,22 +30,31 @@ describe("桌面创作路径", () => {
     expect(surface).toContain("WorkResultCard");
     expect(surface).toContain("projectDiagnose");
     expect(surface).toContain("STR.workResult.takeaway");
+    expect(surface).toContain("runningKey.current !== key");
+    expect(surface).toContain('outcome !== "ok"');
+    expect(surface).toContain("activeWorkspaceRef.current !== viewing");
   });
 
   it("未选目录时作品落到 CairnProjects，并把首条需求当作名字提示", () => {
     const main = read("../src/main/index.ts");
     expect(main).toContain("createDefaultWorkFolder");
     expect(main).toContain("workNameHint");
-    const queue = read("../src/renderer/state/run-queue.ts");
-    expect(queue).toContain("createSession(activeWorkspace ?? undefined, text)");
+    expect(main).toContain("registeredDefaultWorks");
+    expect(main).toContain("workspaceContext() ?? workspace");
+    expect(readAppSurface()).toContain("createSession(activeWorkspace ?? undefined, text)");
+    const list = main.slice(main.indexOf("listSkills:"), main.indexOf("listSkills:") + 500);
+    expect(list).toContain("resolveWorkspace()");
+    expect(list).not.toContain("resolveWorkspaceOrTemp");
   });
 
   it("导出先过已知工作区门，再保存 zip 或 DMG", () => {
     const main = read("../src/main/index.ts");
     const i = main.indexOf("projectExport:");
-    const fn = main.slice(i, i + 900);
+    const fn = main.slice(i, i + 1100);
     expect(fn).toContain("exportWorkArchive");
+    expect(fn).toContain("decideWorkExport");
     expect(fn).toContain("showSaveDialog");
+    expect(fn.indexOf("decideWorkExport")).toBeLessThan(fn.indexOf("showSaveDialog"));
   });
 
   it("普通模式隐藏 token 环、终端和 CLI 续跑", () => {

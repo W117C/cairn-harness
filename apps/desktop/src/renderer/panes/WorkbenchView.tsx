@@ -265,7 +265,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const activeProjectLabel = activeWorkspace === null ? null
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1));
   const workTodos = useMemo(() => todoProjection(events, runningActive ? "turn" : "session"), [events, runningActive]);
-  const finishedWork = useFinishedWork({ runningActive, activeId, activeWorkspace, outcomes, streamRows, fileCount, openPreview });
+  const finishedWork = useFinishedWork({ runningActive, activeId, activeWorkspace, activeIdRef, activeWorkspaceRef, outcomes, streamRows, fileCount, openPreview });
   const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, activity, togglePanel, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, runSteps, todos: workTodos, desktopMode: navigation.mode });
 
   return (

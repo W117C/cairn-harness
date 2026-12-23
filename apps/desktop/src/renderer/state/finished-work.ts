@@ -21,36 +21,52 @@ export function useFinishedWork(deps: {
   runningActive: boolean;
   activeId: string | null;
   activeWorkspace: string | null;
+  activeIdRef: MutableRefObject<string | null>;
+  activeWorkspaceRef: MutableRefObject<string | null>;
   outcomes: MutableRefObject<Map<string, "ok" | "failed">>;
   streamRows: readonly StreamRow[];
   fileCount: number;
   openPreview: (target: string) => Promise<void>;
 }): FinishedWorkView | null {
-  const { runningActive, activeId, activeWorkspace, outcomes, streamRows, fileCount, openPreview } = deps;
+  const { runningActive, activeId, activeWorkspace, activeIdRef, activeWorkspaceRef, outcomes, streamRows, fileCount, openPreview } = deps;
+  const outcome = activeId !== null && activeWorkspace !== null
+    ? outcomes.current.get(runKey(activeWorkspace, activeId))
+    : undefined;
   const [view, setView] = useState<FinishedWorkView | null>(null);
-  const wasRunning = useRef(false);
+  const runningKey = useRef<string | null>(null);
+  const handledKey = useRef<string | null>(null);
 
   useEffect(() => { setView(null); }, [activeId, activeWorkspace]);
 
   useEffect(() => {
-    if (runningActive) {
-      wasRunning.current = true;
+    const key = activeId !== null && activeWorkspace !== null ? runKey(activeWorkspace, activeId) : null;
+    if (runningActive && key !== null) {
+      runningKey.current = key;
+      handledKey.current = null;
       setView(null);
       return;
     }
-    if (!wasRunning.current || activeId === null || activeWorkspace === null) return;
-    wasRunning.current = false;
-    if (outcomes.current.get(runKey(activeWorkspace, activeId)) !== "ok") return;
+    if (key === null || runningKey.current !== key) return;
+    if (outcome === "failed") {
+      runningKey.current = null;
+      return;
+    }
+    if (outcome !== "ok" || handledKey.current === key) return;
+    handledKey.current = key;
+    runningKey.current = null;
     let cancelled = false;
     const workspace = activeWorkspace;
+    const sessionId = activeId;
     const tail = lastAssistantTail(streamRows);
     const files = fileCount;
+    const stillHere = (): boolean =>
+      !cancelled && activeIdRef.current === sessionId && activeWorkspaceRef.current === workspace;
     void (async () => {
       const diagnosis = await window.agent.projectDiagnose(workspace).catch(() => null);
-      if (cancelled) return;
+      if (!stillHere()) return;
       const canPreview = finishedPreviewDecision(diagnosis) === "preview";
       if (canPreview) await openPreview(workspace);
-      if (cancelled) return;
+      if (!stillHere()) return;
       setView({
         canPreview,
         summary: canPreview
@@ -59,7 +75,7 @@ export function useFinishedWork(deps: {
       });
     })();
     return () => { cancelled = true; };
-  }, [runningActive, activeId, activeWorkspace, outcomes, streamRows, fileCount, openPreview]);
+  }, [runningActive, activeId, activeWorkspace, activeIdRef, activeWorkspaceRef, outcome, streamRows, fileCount, openPreview]);
 
   return view;
 }

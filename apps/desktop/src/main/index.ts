@@ -166,7 +166,7 @@ import { discoverForProviderSetup, prepareCustomProvider, commitProviderSetup } 
 import { createProjectFolder } from "../../../../src/main/project-create";
 import { createProjectFromTemplate, diagnoseProjectDirectory, templateCatalog } from "../../../../src/main/project-templates";
 import { PreviewRuntime } from "../../../../src/main/project-preview";
-import { exportWorkArchive } from "../../../../src/main/work-export";
+import { decideWorkExport, exportWorkArchive } from "../../../../src/main/work-export";
 import { createDefaultWorkFolder } from "../../../../src/main/default-work";
 import { checkProviderConnection } from "../../../../src/main/provider-connection";
 import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../../../../src/main/search-settings";
@@ -346,10 +346,15 @@ const tempWorkspacesCreated = new Set<string>();
 const defaultWorksCreated = new Set<string>();
 const defaultWorkNames = new Map<string, string>();
 const workspaceContext = (): string | null => windowWorkspaces.current();
+const registeredDefaultWorks = new Set<string>();
 const persistDefaultWork = async (path: string): Promise<void> => {
+  if (registeredDefaultWorks.has(path)) return;
   const name = defaultWorkNames.get(path);
   if (name === undefined) return;
-  try { await projectRegistry.add({ name, path }); } catch { /* 侧栏暂时没有名字，本窗口仍可继续 */ }
+  try {
+    await projectRegistry.add({ name, path });
+    registeredDefaultWorks.add(path);
+  } catch { /* 侧栏暂时没有名字，本窗口仍可继续 */ }
 };
 const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspaces.resolveOrTemp(() => {
   const made = createDefaultWorkFolder(sessionHint);
@@ -359,7 +364,8 @@ const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspace
   void persistDefaultWork(made.path);
   return made.path;
 });
-const resolveWorkspace = (): string => resolveWorkspaceOrTemp();
+// 只读通道在未选项目时不新建作品目录；真正开做才走 resolveWorkspaceOrTemp。
+const resolveWorkspace = (): string => workspaceContext() ?? workspace;
 
 // 插件安装、registry 与运行时发现必须共享同一个数据根；renderer 永远不提供落点路径。
 const pluginDataRoot = pluginDataRootOf(process.env, homedir());
@@ -1024,10 +1030,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     const p = String(projectPath);
     const canonical = await resolveKnownProjectTarget(p);
     if (canonical === null) return { ok: false as const, error: `未注册的项目路径，已拒绝：${p}` };
+    const exportKind = decideWorkExport(canonical).kind;
     const picked = await dialog.showSaveDialog({
       title: "拿走作品",
-      defaultPath: `${canonical.split("/").pop() ?? "作品"}.dmg`,
-      filters: [{ name: "作品", extensions: ["dmg", "zip"] }],
+      defaultPath: `${canonical.split("/").pop() ?? "作品"}.${exportKind}`,
+      filters: [{ name: "作品", extensions: [exportKind, exportKind === "dmg" ? "zip" : "dmg"] }],
     });
     if (picked.canceled || picked.filePath === undefined || picked.filePath === "") {
       return { ok: false, error: "已取消导出", cancelled: true };
@@ -1043,7 +1050,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 批 133：workspace 是"去哪棵树里读技能"的根；只认已登记根。空参数回落到上下文。
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    return await handleListSkills(gate.workspace ?? resolveWorkspaceOrTemp());
+    return await handleListSkills(gate.workspace ?? resolveWorkspace());
   },
   // v56：Bot/Team 注册表与毕业技能控制（侧栏 BotTeamSection / 技能中心消费）。
   listBotsTeams: async () => ({
@@ -1185,7 +1192,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   skillBody: async (name, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) return { ok: false, error: gate.error };
-    return await handleSkillBody(String(name ?? ""), gate.workspace ?? resolveWorkspaceOrTemp());
+    return await handleSkillBody(String(name ?? ""), gate.workspace ?? resolveWorkspace());
   },
   // 导出对话为 .md（2026-10-18）：原生保存面板；取消是合法结果（canceled），不是错误。
   exportPreferences: async () => {
@@ -1885,7 +1892,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   workspaceSearch: async (ws, query) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
+    const targetWs = gate.workspace ?? resolveWorkspace();
     return await searchWorkspace(targetWs, String(query));
   },
   // v18：会话正文全文检索（只读）。**主进程扫会话 JSONL，渲染层不碰盘**——
@@ -1896,7 +1903,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   sessionSearch: async (ws, query, options) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
+    const targetWs = gate.workspace ?? resolveWorkspace();
     const o = options as { budgetBytes?: unknown; maxSessions?: unknown } | undefined;
     return await host.sessionSearch(targetWs, String(query), {
       ...(typeof o?.budgetBytes === "number" ? { budgetBytes: o.budgetBytes } : {}),

@@ -477,6 +477,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     return off;
   }, []);
   const openPreview = useCallback(async (target: string): Promise<void> => {
+    const viewing = activeWorkspaceRef.current;
     let snapshot: PreviewSnapshot;
     try {
       // 已有预览（preparing/starting/ready）就复用，重复点「预览」不重启服务；
@@ -486,11 +487,15 @@ export function useChrome(deps: ChromeDeps): ChromeState {
         ? existing
         : await window.agent.previewStart(target);
     } catch (err) {
-      setLastError(`预览启动失败：${err instanceof Error ? err.message : String(err)}`);
+      if (activeWorkspaceRef.current === viewing) {
+        setLastError(`预览启动失败：${err instanceof Error ? err.message : String(err)}`);
+      }
       return;
     }
-    setPreview(snapshot);
     previewByPath.current.set(snapshot.projectPath, snapshot);
+    // 用户已经切走：预览可以备好，但不能改当前会话的窗格和错误条。
+    if (activeWorkspaceRef.current !== viewing) return;
+    setPreview(snapshot);
     if (snapshot.status === "failed") {
       // 失败不开窗格（2026-10-18）：先开再失败会留下一个空白浏览器页，用户还得手动关；
       // 错误条已经说清原因与下一步，窗格只在真有东西可看时出现。
@@ -503,7 +508,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     setPaneTabs((tabs) => (tabs.includes("browser") ? tabs : [...tabs, "browser"]));
     notePaneOpened("browser");
     revealInspectorRef.current?.();
-  }, [setLastError, notePaneOpened]);
+  }, [activeWorkspaceRef, setLastError, notePaneOpened]);
 
   // v6 导出：用户取消不是错误（不弹失败条）。
   const exportActiveProject = useCallback(async (projectPath: string): Promise<void> => {
