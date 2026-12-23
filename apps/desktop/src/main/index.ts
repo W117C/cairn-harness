@@ -168,6 +168,7 @@ import { createProjectFromTemplate, diagnoseProjectDirectory, templateCatalog } 
 import { PreviewRuntime } from "../../../../src/main/project-preview";
 import { decideWorkExport, exportWorkArchive } from "../../../../src/main/work-export";
 import { createDefaultWorkFolder, defaultWorkIsEmpty, renameDefaultWorkFolder } from "../../../../src/main/default-work";
+import { readPendingDefaultWork, writePendingDefaultWork } from "./pending-default-work";
 import { checkProviderConnection } from "../../../../src/main/provider-connection";
 import { getSearchSettings, saveSearchSettings, testSearchSettings } from "../../../../src/main/search-settings";
 import { resolveEntry } from "../../../../src/main/workspace-fs";
@@ -345,6 +346,8 @@ const windowWorkspaces = new WindowWorkspaceContext<WebContents>(canonicalKnownP
 const tempWorkspacesCreated = new Set<string>();
 const defaultWorksCreated = new Set<string>();
 const defaultWorkNames = new Map<string, string>();
+const defaultWorksClaimed = new Set<string>();
+const pendingDefaultWorkFile = join(userData, "pending-default-work.json");
 const workspaceContext = (): string | null => windowWorkspaces.current();
 const registeredDefaultWorks = new Set<string>();
 const persistDefaultWork = async (path: string): Promise<void> => {
@@ -356,13 +359,27 @@ const persistDefaultWork = async (path: string): Promise<void> => {
     registeredDefaultWorks.add(path);
   } catch { /* 侧栏暂时没有名字，本窗口仍可继续 */ }
 };
+const rememberPendingDefaultWork = (path: string, name: string): void => {
+  writePendingDefaultWork(pendingDefaultWorkFile, { path, name });
+};
+const adoptDefaultWork = (path: string, name: string): string => {
+  defaultWorksCreated.add(path);
+  defaultWorkNames.set(path, name);
+  defaultWorksClaimed.add(path);
+  host.addWorkspace(path);
+  rememberPendingDefaultWork(path, name);
+  void persistDefaultWork(path);
+  return path;
+};
 const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspaces.resolveOrTemp(() => {
+  const pending = readPendingDefaultWork(pendingDefaultWorkFile);
+  if (pending !== null && !defaultWorksClaimed.has(pending.path)) {
+    const loaded = loadCustomProviders(pending.path);
+    if (loaded.kind === "ok") installCustomProviders(loaded.derived);
+    return adoptDefaultWork(pending.path, pending.name);
+  }
   const made = createDefaultWorkFolder(sessionHint);
-  defaultWorksCreated.add(made.path);
-  defaultWorkNames.set(made.path, made.name);
-  host.addWorkspace(made.path);
-  void persistDefaultWork(made.path);
-  return made.path;
+  return adoptDefaultWork(made.path, made.name);
 });
 // 只读通道在未选项目时不新建作品目录；已为本窗口建过的默认作品仍可读。
 const resolveWorkspace = (): string => workspaceContext() ?? windowWorkspaces.peekTemp() ?? workspace;
@@ -395,6 +412,9 @@ const renameEmptyDefaultWork = async (path: string, hint: string): Promise<strin
   defaultWorksCreated.add(renamed.path);
   defaultWorkNames.delete(path);
   defaultWorkNames.set(renamed.path, renamed.name);
+  defaultWorksClaimed.delete(path);
+  defaultWorksClaimed.add(renamed.path);
+  rememberPendingDefaultWork(renamed.path, renamed.name);
   registeredDefaultWorks.delete(path);
   host.removeWorkspace(path);
   host.addWorkspace(renamed.path);
@@ -983,7 +1003,13 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       target = await renameEmptyDefaultWork(createdDefault, hint);
     }
     await persistDefaultWork(target);
-    return host.createSession(target);
+    const created = await host.createSession(target);
+    const pending = readPendingDefaultWork(pendingDefaultWorkFile);
+    const sessionDefault = createdDefaultPath(target);
+    if (pending !== null && sessionDefault !== undefined && (pending.path === sessionDefault || pending.path === target)) {
+      writePendingDefaultWork(pendingDefaultWorkFile, null);
+    }
+    return created;
   },
   openSession: (id, workspace) => host.openSession(id as string, workspace as string | undefined),
   queueGet: (sessionId, workspace) => host.queueGet(sessionId as string, workspace as string | undefined),

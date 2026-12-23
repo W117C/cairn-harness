@@ -59,6 +59,8 @@ describe("桌面创作路径", () => {
     expect(main).toContain("createdDefaultPath(target)");
     expect(main).toContain("item.path === canonical || item.path === path");
     expect(main).toContain("if (!moved.ok) throw new Error(moved.error);");
+    expect(main).toContain("readPendingDefaultWork(pendingDefaultWorkFile)");
+    expect(main).toContain("writePendingDefaultWork(pendingDefaultWorkFile, null)");
   });
 
   it("导出先过已知工作区门，再保存 zip 或 DMG", () => {
