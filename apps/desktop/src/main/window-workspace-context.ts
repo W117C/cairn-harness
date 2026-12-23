@@ -36,6 +36,11 @@ export class WindowWorkspaceContext<Owner extends object = object> {
     return call?.entry.alive ? call.entry.tempWorkspace : null;
   }
 
+  /** 窗口销毁时读回它缓存的默认作品；不依赖还在进行中的 IPC。 */
+  cachedTemp(owner: Owner): string | null {
+    return this.windows.get(owner)?.tempWorkspace ?? null;
+  }
+
   /** 空的默认作品改名后，窗口缓存跟着新路径走。 */
   replaceTemp(path: string): void {
     const call = this.invocation.getStore();

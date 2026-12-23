@@ -346,7 +346,16 @@ const windowWorkspaces = new WindowWorkspaceContext<WebContents>(canonicalKnownP
 const tempWorkspacesCreated = new Set<string>();
 const defaultWorksCreated = new Set<string>();
 const defaultWorkNames = new Map<string, string>();
-const defaultWorksClaimed = new Set<string>();
+const defaultWorksClaimed = new Map<string, number>();
+const claimDefaultWork = (path: string): void => {
+  defaultWorksClaimed.set(path, (defaultWorksClaimed.get(path) ?? 0) + 1);
+};
+const releaseDefaultWork = (path: string): void => {
+  const held = defaultWorksClaimed.get(path);
+  if (held === undefined) return;
+  if (held <= 1) defaultWorksClaimed.delete(path);
+  else defaultWorksClaimed.set(path, held - 1);
+};
 const pendingDefaultWorkFile = join(userData, "pending-default-work.json");
 const workspaceContext = (): string | null => windowWorkspaces.current();
 const registeredDefaultWorks = new Set<string>();
@@ -365,7 +374,7 @@ const rememberPendingDefaultWork = (path: string, name: string): void => {
 const adoptDefaultWork = (path: string, name: string): string => {
   defaultWorksCreated.add(path);
   defaultWorkNames.set(path, name);
-  defaultWorksClaimed.add(path);
+  claimDefaultWork(path);
   host.addWorkspace(path);
   rememberPendingDefaultWork(path, name);
   void persistDefaultWork(path);
@@ -411,8 +420,9 @@ const renameEmptyDefaultWork = async (path: string, hint: string): Promise<strin
   defaultWorksCreated.add(renamed.path);
   defaultWorkNames.delete(path);
   defaultWorkNames.set(renamed.path, renamed.name);
+  const heldClaims = defaultWorksClaimed.get(path) ?? 0;
   defaultWorksClaimed.delete(path);
-  defaultWorksClaimed.add(renamed.path);
+  if (heldClaims > 0) defaultWorksClaimed.set(renamed.path, heldClaims);
   rememberPendingDefaultWork(renamed.path, renamed.name);
   registeredDefaultWorks.delete(path);
   host.removeWorkspace(path);
@@ -1507,6 +1517,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     });
     win.on("closed", () => { viewingByWindow.delete(win.id); });
     windowWorkspaces.inherit(win.webContents);
+    const inheritedDefault = windowWorkspaces.peekTemp();
+    if (inheritedDefault !== null) claimDefaultWork(inheritedDefault);
     hardenAppWindow(win);
     const ws = workspaceContext();
     const hash = `pane=${encodeURIComponent(kind as string)}${typeof sessionId === "string" && sessionId !== "" ? `&session=${encodeURIComponent(sessionId)}` : ""}${ws !== null && ws !== "" ? `&workspace=${encodeURIComponent(ws)}` : ""}`;
@@ -2077,7 +2089,11 @@ function openExternalSafe(raw: string): void {
 }
 function hardenAppWindow(win: BrowserWindow): void {
   const wc = win.webContents;
-  wc.once("destroyed", () => windowWorkspaces.forget(wc));
+  wc.once("destroyed", () => {
+    const claimed = windowWorkspaces.cachedTemp(wc);
+    windowWorkspaces.forget(wc);
+    if (claimed !== null) releaseDefaultWork(claimed);
+  });
   wc.setWindowOpenHandler(({ url }) => {
     openExternalSafe(url);
     return { action: "deny" };

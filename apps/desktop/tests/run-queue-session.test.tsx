@@ -105,6 +105,21 @@ describe("send keeps the active conversation", () => {
     ]);
   });
 
+  it("does not take over the window after the user switches away during first send", async () => {
+    const { agent, deps, render } = harness(null);
+    deps.activeWorkspace = null;
+    agent.createSession.mockImplementationOnce(async () => {
+      deps.activeId = deps.activeIdRef.current = "other";
+      deps.activeWorkspace = "/other";
+      render();
+      return { id: "created", workspace: "/workspace" };
+    });
+    await render().send("first");
+    expect(deps.activate).not.toHaveBeenCalled();
+    expect(deps.setActiveWorkspace).not.toHaveBeenCalled();
+    expect(agent.run).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "created", workspace: "/workspace", message: "first" }));
+  });
+
   it("starts the first run under the workspace returned by createSession", async () => {
     const { agent, deps, render } = harness(null);
     deps.activeWorkspace = null;
