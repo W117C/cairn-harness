@@ -864,7 +864,8 @@ const evolveHandlers = createEvolveIpcHandlers(resolveWorkTree);
 const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // 当前调用窗口的可信工作区；不接受 renderer 自报的目录。
   searchSettingsGet: () => getSearchSettings(resolveWorkspace()),
-  searchSettingsSave: (input) => saveSearchSettings(resolveWorkTree(), input as SearchSettingsInput),
+  // 读写必须同一棵树：保存若新建作品目录，重开设置或重启后会读到另一处，密钥也按路径哈希。
+  searchSettingsSave: (input) => saveSearchSettings(resolveWorkspace(), input as SearchSettingsInput),
   searchSettingsTest: (input) => testSearchSettings(resolveWorkspace(), input as SearchSettingsInput | undefined),
   // §2.1 完成通知的挂点：run 收束后（会话模式）窗口失焦则发系统通知；不改变 run 的任何语义。
   run: async (req) => {
@@ -1774,7 +1775,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 为什么不是「先存钥匙」：钥匙面的判据是「已装上的 provider 才许存」（本仓既有判据，未知 id 拒收），
     // 所以首次添加一家时先存钥匙必然被拒 —— 用户看到的就是「点了保存没有回音」。
     // 判据是对的，错的是顺序。
-    const prepared = prepareCustomProvider(resolveWorkTree(), {
+    const prepared = prepareCustomProvider(resolveWorkspace(), {
       id: providerId,
       ...(r.label !== undefined ? { label: r.label } : {}),
       protocol: r.protocol,
@@ -1826,8 +1827,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   settingsPreviewMigration: (source) => settingsMigration.preview(source as SettingsMigrationSource),
   settingsApplyMigration: (id, items) => settingsMigration.apply(id as string, items as string[]),
   idleTaskList: () => handleIdleTaskList(resolveWorkspace()),
-  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkTree()),
-  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkTree()),
+  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkspace()),
+  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkspace()),
   backgroundTaskList: (id, workspace) => host.backgroundTaskList(id as string, workspace as string | undefined),
   backgroundTaskStop: (id, taskId, workspace) => host.backgroundTaskStop(id as string, taskId as string, workspace as string | undefined),
   mcpUserConfig: () => userIntegrations.mcpConfig(),

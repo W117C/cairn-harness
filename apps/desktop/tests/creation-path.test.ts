@@ -48,6 +48,13 @@ describe("桌面创作路径", () => {
     const list = main.slice(main.indexOf("listSkills:"), main.indexOf("listSkills:") + 500);
     expect(list).toContain("resolveWorkspace()");
     expect(list).not.toContain("resolveWorkspaceOrTemp");
+    expect(main).toContain("saveSearchSettings(resolveWorkspace(),");
+    expect(main).toContain("getSearchSettings(resolveWorkspace())");
+    expect(main).toContain("prepareCustomProvider(resolveWorkspace(),");
+    expect(main).toContain("loadCustomProviders(resolveWorkspace())");
+    expect(main).toContain("handleIdleTaskList(resolveWorkspace())");
+    expect(main).toContain("handleIdleTaskEnqueue(raw, resolveWorkspace())");
+    expect(main).toContain("handleIdleTaskUpdate(id, action, resolveWorkspace())");
   });
 
   it("导出先过已知工作区门，再保存 zip 或 DMG", () => {
