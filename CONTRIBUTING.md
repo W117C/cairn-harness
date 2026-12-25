@@ -9,7 +9,7 @@
 |---|---|---|
 | Node | `>=20.11.0 <25` | `package.json` 的 `engines` |
 | 包管理器 | pnpm（版本由 `packageManager` 单点声明） | `package.json` |
-| 凭据 | CLI 走环境变量；桌面端存入系统钥匙串、不落明文 | 见 README 的 provider 表 |
+| 凭据 | CLI 走环境变量；桌面端写入本机 0600 文件，不弹钥匙串 | 见 README 的 provider 表 |
 
 开发和运行测试建议使用 Node 24。仓库锁定的 pnpm 11.21.0 需要 Node 22.13 或更高版本。
 

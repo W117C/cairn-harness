@@ -15,8 +15,8 @@ Cairn 是一个面向本地项目的 AI 编码助手：CLI 和 macOS 桌面应�
 ## 隐私与数据
 
 - 桌面应用不需要账号，也不做遥测：Cairn 不收集、不上传使用数据。
-- 代码、会话记录与设置都保存在这台 Mac 上；对话内容只会发送给你自己配置的模型服务。
-- 桌面端的 API Key 保存在系统的加密安全存储（钥匙串）里，不写入明文文件；CLI 走环境变量。
+- 代码、会话记录与设置都保存在这台 Mac 上；对话内容与读取的代码只会发送给你自己配置的模型服务。
+- 桌面端的 API Key 保存在本机仅当前用户可读写的文件里，不弹钥匙串。旧版钥匙串里的密钥不会自动迁过来，需要重新粘贴。CLI 走环境变量。
 - 你的代码与密钥属于你；本仓库不附带任何发行方密钥。
 
 ## 快速开始
@@ -41,11 +41,13 @@ export DEEPSEEK_API_KEY=<你的 key>
 
 - **事件溯源**：每轮一份 JSONL，事件 id 就是 1-based 行号；`replay()` 原样返回事件，控制记录由投影解释。
 - **可分叉**：会话分叉是 `{parent, boundary}` 指针，不复制父会话事件。
-- **fail-closed**：审批没人应答时当场拒绝，不伪装成工具失败；默认档写操作逐次审批。
-- **本地优先**：状态、会话、记忆与插件都在本机；桌面端的 API Key 存在系统安全存储里，CLI 用环境变量。
+- **fail-closed**：审批没人应答时当场拒绝，不伪装成工具失败；默认档下改工作区内的文件自动放行（快照可撤回），跑命令、联网、改工作区外的文件逐次审批。
+- **本地优先**：状态、会话、记忆与插件都在本机。桌面端的 API Key 保存在仅当前用户可读写的本机文件中，CLI 用环境变量。
 - **可审计**：工具调用、权限判定、验证结果都留痕；`--replay` 能回放一条会话的决策链。
 
 ## 桌面应用（macOS）
+
+没有打开项目时，每个新对话的文件单独保存在 `~/CairnWorks/temp-workspaces/` 下。点击输入框下方的「作品文件夹」或作品卡上的「在 Finder 中显示」即可找到文件。要继续修改，请打开原对话。打开已有项目时，改动直接保存在原目录。
 
 **普通用户（直接使用）**：从 [GitHub Releases](https://github.com/W117C/cairn-harness/releases) 下载 `Cairn.dmg`（Apple Silicon，macOS 13 或更高），打开后把 `Cairn.app` 拖进「应用程序」。运行应用不需要安装 Node、pnpm 或任何开发环境——便携运行时与终端助手已随包附带。首次打开向导会让你粘贴 DeepSeek API Key 并测试连接，然后选择默认权限档。
 
@@ -111,7 +113,7 @@ OpenAI 兼容网关可直接用 `OPENAI_BASE_URL` + `OPENAI_API_KEY`；表外模
 | 档 | 含义 |
 |---|---|
 | `read-only` | 只读面，写工具一律拒 |
-| `default` | **默认档**：写操作逐次审批 |
+| `default` | **默认档**：改工作区内的文件自动放行（快照可撤回）；跑命令、联网、改工作区外逐次审批 |
 | `guided` | 按风险分级放行 |
 | `auto` | 自动放行——必须显式 `--mode auto` |
 | `full-access` | 全部放行（仅限受信任环境） |
@@ -183,7 +185,7 @@ const events = await replay("<path>.jsonl");
 - `apps/desktop/` — 桌面壳（Electron + React + Vite）
 - `scripts/` — 构建、安装、评测与维护脚本
 
-桌面 IPC 现读 **174 个 invoke 通道**（事实源 [`apps/desktop/src/main/channels.ts`](apps/desktop/src/main/channels.ts)，表长判据 [`apps/desktop/tests/channels.test.ts`](apps/desktop/tests/channels.test.ts)）。
+桌面 IPC 现读 **177 个 invoke 通道**（事实源 [`apps/desktop/src/main/channels.ts`](apps/desktop/src/main/channels.ts)，表长判据 [`apps/desktop/tests/channels.test.ts`](apps/desktop/tests/channels.test.ts)）。
 
 ## 开发与验证
 

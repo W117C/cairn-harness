@@ -1,9 +1,10 @@
 # Cairn 项目介绍与设计文档
 
-> 适用版本：`1.0.0`（`package.json`；桌面 IPC 协议 v59）
-> 文档日期：2026-12-22
+> 适用版本：`1.0.0`（`package.json`；桌面 IPC 协议 v62）
+> 文档日期：2026-12-25（原 2026-12-22）
 > 依据范围：本仓库当前检出的源码、`README.md`、`AGENTS.md`、`CLAUDE.md`、`docs/` 与 `apps/desktop/PRODUCT.md`。
 > 说明：本文是**架构与设计说明**，不是新的规范来源。字段、常量、门禁名单与行为以代码和对应 ADR 为准；出现冲突时以源码与测试为准。
+> 本轮修订：协议 v59→v62；invoke 通道 174→177。
 
 ---
 
@@ -38,7 +39,7 @@
 - **可审计**：工具调用、权限判定（`gate`）、验证结果（`verify_result`）、目标（`goal_*`）、运行时面（`runtimeFace`）都留痕。
 - **可分叉**：会话分叉是一条指针（`{parent, boundary}`），不复制父会话事件，也不继承父会话的在飞状态。
 - **fail-closed**：审批无人应答、未知工具、未知权限档、缺失验证面等情况默认拒绝或报错，不静默放行。
-- **本地优先**：代码、会话、记忆、插件与设置都保存在本机；桌面端 API Key 默认保存在系统安全存储（钥匙串 / `safeStorage`）；无账号、无遥测实现。
+- **本地优先**：代码、会话、记忆、插件与设置都保存在本机；桌面端 API Key 保存在本机 0600 文件，不走系统钥匙串；无账号、无遥测实现。
 - **可解释的运行时面**：每次 run 在第一次模型请求前记录“这一轮按哪张面跑”，包括工具面、插件面、模型/档位、内核参数与失败状态。
 
 ### 1.3 产品形态与交付面
@@ -78,7 +79,7 @@
 | 自进化 / Evolve | 收束信号 → 策略补丁 → 下一轮系统提示；实验臂、经验 playbook、技能毕业、模块包门禁 |
 | 自动化 | 定时任务定义、单 tick 调度、补跑/并发/重叠闸、新会话执行、`--serve` 常驻 |
 | 互操作 | AgentClient SDK、ACP JSON-RPC 适配器、A2A 任务桥 |
-| 桌面端 | Electron + React + Vite；174 个 invoke 通道 + 10 个 push 通道；渲染层严格分层 |
+| 桌面端 | Electron + React + Vite；177 个 invoke 通道 + 10 个 push 通道；渲染层严格分层 |
 | 设计系统 | 暖奶油底色 + 陶土强调色；CDS 官方 token 表逐字节 vendored，经 adapter 映射而非复制 |
 | 质量门禁 | 33 项 L1 公开门禁（`pnpm verify`）、核心/桌面行为测试、变异测试、HEAD 认证 |
 
@@ -186,7 +187,7 @@ node apps/desktop/scripts/package.mjs --out apps/desktop/release-$(date +%Y%m%d)
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ apps/desktop  (Electron 壳：main / preload / renderer)      │
-│  main：kernel-host + 174 invoke / 10 push IPC 通道           │
+│  main：kernel-host + 175 invoke / 10 push IPC 通道           │
 │  preload：contextBridge → window.agent                       │
 │  renderer：state → derived → components/panes → App.tsx     │
 └──────────────────────────────┬──────────────────────────────┘
@@ -476,7 +477,7 @@ L4         风险层：L4-critical（强制审批，allow 规则也批不掉）
 #### 4.3.4 其他安全设计
 
 - **秘密不落盘/不出站**：`src/events/redact.ts` 是唯一密钥尺；事件写盘前脱敏；hook prompt 档出站前命中 critical（私钥块等）整条不出站并记 `notes`。
-- **桌面 API Key**：默认 `keychain`（Electron `safeStorage` 加密密文落 `<userData>/provider-keys.json`，明文零落盘）；`safeStorage` 不可用时拒存（fail-closed），CLI 走环境变量；可选 `local-file` 模式以 0600 权限存储。
+- **桌面 API Key**：固定 `local-file`（0600 写入 `<userData>/provider-keys.local.json`，不弹钥匙串）。桌面启动忽略已存的 `keychain` 选择，也不读取旧的 `<userData>/provider-keys.json` 密文；旧钥匙需要重新粘贴。CLI 走环境变量。`safeStorage` 实现仍留给 headless 测试。
 - **路径守卫**：`project-path-gate.ts`、`temp-file.ts`、`workspace-fs.ts` 等限制 IPC 路径到已注册项目/临时工作区；`pathOf` 不信任渲染层传任意路径；会话归属由 kernel-host 解析。
 - **插件信任**：未信任项目级插件只列出，不跑 hook、不连 MCP/LSP；信任绑定内容指纹，不在可移动名称上。
 - **窗口硬化**：`contextIsolation: true`、`nodeIntegration: false`；外部链接交给系统浏览器；带 `window.agent` 的应用壳窗口不加载外部页面；浏览器窗格无 preload。
@@ -586,8 +587,8 @@ renderer (apps/desktop/src/renderer/)
 ### 5.3 IPC 协议与桥面
 
 - **通道名唯一事实源**：`apps/desktop/src/main/channels.ts` 的 `INVOKE_CHANNELS` / `PUSH_CHANNELS`；映射类型是完整性红线（`AgentApi` 增方法而这里不加行 ⇒ typecheck 红）。
-- **当前规模**：**174 个 invoke 通道 + 10 个 push 通道**（`channels.test.ts` 钉住表长）。
-- **协议版本**：`src/main/ipc-protocol.ts` 的 `IPC_PROTOCOL_VERSION = 59`；渲染层期望版本经 vite define 构建期注入，挂载即比对，失配 fail-closed 亮 fatal 面。
+- **当前规模**：**177 个 invoke 通道 + 10 个 push 通道**（`channels.test.ts` 钉住表长）。
+- **协议版本**：`src/main/ipc-protocol.ts` 的 `IPC_PROTOCOL_VERSION = 62`（v60 `browserCapture` / v61 作品导出与 Bot 创建 / v62 作品直存本机）；渲染层期望版本经 vite define 构建期注入，挂载即比对，失配 fail-closed 亮 fatal 面。
 - **preload 不手抄第二份**：invoke 由通道表 `Object.fromEntries` 程序化生成；push 通道显式包装以提供退订函数。
 - **类型面**：`AgentApi` 与 `src/main/ipc-protocol.ts` 是共享类型；跨层 `import type` 编译期擦除，渲染层产物零运行时 import `src`。
 - **错误文本**：`src/error-text.ts` 统一把异常折成可读一句话，IPC 拒绝路径不吞错。
@@ -679,8 +680,8 @@ App.tsx  （组合根：只接线）
 | 插件数据与信任表 | `~/.config/cairn/plugin-data/`（`M2E_PLUGIN_DATA` 可覆盖） | `plugin-trust.json` 与插件 userConfig |
 | LSP 运行态 | `CAIRN_LSP_HOME ?? ~/.config/cairn/lsp-runtime` | 按工作区路径哈希分文件；**指进工作区即拒写** |
 | 桌面设置 | `<userData>/settings.json` | `AppSettings`；原子写 |
-| Provider 密钥 | `<userData>/provider-keys.json` | `safeStorage` 加密密文；明文零落盘 |
-| 插件密钥 | `<userData>/plugin-secrets.json` | 同 `safeStorage` |
+| Provider 密钥 | `<userData>/provider-keys.local.json` | 0600 本机文件；桌面不再读写钥匙串密文 `provider-keys.json` |
+| 插件密钥 | `<userData>/plugin-secrets.local.json` | 0600 本机文件；桌面不再读写钥匙串密文 `plugin-secrets.json` |
 | 项目注册表 | `<userData>/projects.json` | 已登记工作区 |
 | 窗口状态 / 日志 / 诊断 | `<userData>/window-state.json`、`<userData>/logs/`、诊断包 | |
 | 用量账本 | 各会话日志 + 读侧缓存 | 跨工作区只读扫描 |
@@ -930,6 +931,32 @@ L1 名单的唯一事实源是 `scripts/gate-manifest.ts` 的 `PUBLIC_GATES`；C
 
 **非目标（当前版本）**：账号体系、团队协作、云端托管、支付；数据库/后端托管；跨软件桌面操作；对未验证模型的「能力排名」或营销式评分。
 
+### 9.4 产品评审：体验、信任与定位（2026-12-23；第 1、5 条已做 v1）
+
+> 本节记录 2026-12-23 的一次产品评审结论，面向非开发者的主用户。各条「现状」按当日工作区核对（含未提交改动）并标注已做/未做——**只有行内写明「已改 / 已做」的条目才有对应实现，其余仍是建议，未排期**。实现以代码为准。
+
+**和谁比、卖什么。** 面向非开发者的同类选择有 Lovable、Codex 桌面应用、Claude Cowork（评审时的外部认知，未在本仓库核实）。不建议用「最强 agent」做卖点；更窄的候选定位是：**中文、用自己的 DeepSeek Key、文件留在自己电脑上、改坏了能退回去的小网页制作工具**——是否成立要找目标用户试用验证。
+
+#### 产品体验
+
+| # | 待改进项 | 现状（2026-12-23 核对） |
+|---|---|---|
+| 1 | **把「点哪里改哪里」做成主流程**：预览常驻对话旁；点一个按钮，说「大一点」，改完能对比前后。这比继续加内核能力更容易让人感到好用 | **2026-12-23 已做**：选元素时自动截「改前」，浏览器工具栏「对比改前」截当前页作「改后」并排对比（新 IPC `browserCapture`，协议 v60）；会话跑完（按工作区运行态判）且浏览器正看预览页时自动刷新预览；⌘⇧S 在没有就绪预览且当前工作区可预览（`projectDiagnose` 判 supported）时先起预览，等页面加载完再进入选择（不可预览的工作区不报预览错，退回旧行为）。**预览常驻**：预览就绪即记住该工作区上次的预览目标（`localStorage` 键 `cairn.preview.targets.v1`），进入工作区时自动重开并保证浏览器窗格在对话旁（每个工作区激活只接一次：切会话不重复抢，专注模式与用户手动关掉的窗格不抢）；从没预览过的受控静态目录（diagnose supported + static）也自动开（Vite 首次不自动，要跑 `pnpm install`；预览过一次后常驻）；首页（无会话）不自动起 |
+| 2 | **需求模糊时先给选项**：只说「做个网站」时，先问用途和内容，再给两三种可视化风格让他挑；动手前用大白话列出要做什么 | `clarify` 工具与 `ClarifyCard` 已有（1–4 问，每问 2–4 个选项或自由文本，分步表单）；系统提示只有一条泛化规则「歧义会改变结果时才问 1–4 个问题」。没有「做个网站」的提问模板或风格选项预设；`propose_plan` 面向多文件/结构性改动（goal/files/approach/verify），没有「先用大白话列计划」的约束 |
+| 3 | **让成果能发给别人**：做完网页后，提供打包导出与静态托管的图文指引，不必自己做云服务 | 账户菜单「分享…」是脱敏分享包（`share-bundle`：工作流 / Bot / 团队 / 产物 / 授权会话，不含网页文件或 zip）。另有项目导出（`src/main/project-export.ts`：把整个项目目录拷到所选位置，排除 `node_modules/dist/.git/.agent/.DS_Store`，静态模板双击 `index.html` 可看）；状态层已有 `exportActiveProject`（`apps/desktop/src/renderer/state/chrome.ts`）接 `projectExport`，但没有任何组件/按钮引用它。没有静态托管指引 |
+| 4 | **对新手先藏起插件市场和 MCP**：非开发者很难判断一个信任提示意味着什么，先只提供审核过的几个 | **没有新手模式**：`AppRail` 对所有用户无条件显示「插件」，插件窗格随时可开，设置里「MCP 服务器」是「模型与能力」组的固定分区，插件页的三段筛选是「全部 / 连接器 / 技能」（连接器即 MCP）——与 ADR 0004 后果里「首屏不出现插件/技能/记忆/多代理等高级概念」尚未对齐。官方市场目录未配置时，发现页只显示内置精选目录（可浏览） |
+
+#### 信任与发布
+
+| # | 待改进项 | 现状（2026-12-23 核对） |
+|---|---|---|
+| 5 | **隐私说明补一句**：引导页写只保存在本机、「不会上传」，但没提对话和读取的代码会发给模型服务（默认 DeepSeek）；应直接写明 | **2026-12-23 已改**：第 1 步 `STR.onboarding.pointLocal` 去掉「不会上传」，改为「你的文件、对话记录和密钥都只保存在这台电脑上。」，并新增 `pointModel`「对话内容和你让 Cairn 读取的代码会发送给你配置的模型服务（默认 DeepSeek）。」；`README.md`「隐私与数据」同步改为「对话内容与读取的代码只会发送给你自己配置的模型服务」。第 2 步在工作区改动里已扩成 provider 选择（DeepSeek / Anthropic / OpenAI / Gemini / GLM，默认仍为 DeepSeek + `deepseek-flash`） |
+| 6 | **发布前配好默认更新源**：`updateManifestUrl` 默认为空，已安装用户收不到新版本与安全修复提示 | `DEFAULT_SETTINGS.updateManifestUrl` 默认 `""`（「未配置更新源」显式态）：为空时启动检查提前返回，手动「检查更新」也只得 `unconfigured`；全仓没有 electron-updater 或 GitHub release 等其它通知路径；只有用户在「设置 → 关于与更新」手填地址才会检查 |
+| 7 | **先叫 Beta**：公证与真实用户试用完成之前，Beta 比 1.0.0 更能管理预期 | 版本号 `1.0.0`（根包与桌面包 `package.json`；`CHANGELOG.md` 记 `[1.0.0] - 2026-12-21`）；安装包默认 ad-hoc 签名、未公证（`apps/desktop/scripts/package.mjs` 默认 `signing: "ad-hoc"`、`notarize: false`）；README、文档与应用里没有 Beta 标识；真人试用尚无记录（ADR 0004 把首轮真人试用列为待校准事项） |
+| 8 | **确认目标用户用什么电脑**：目前只支持 Apple Silicon Mac；要做 Windows 版，得先解决那边的沙箱方案，不能直接裸跑 | `docs/macos-trial.md` 与 README：macOS 13+、Apple Silicon（arm64）；打包入口只允许 macOS（`apps/desktop/scripts/package.mjs` 非 darwin 即报错，架构取 `process.arch`）。沙箱是 macOS Seatbelt（`src/main/sandbox.ts` 调 `sandbox-exec`）；非 macOS 或自检失败时没有 Seatbelt，只能落回逐次审批（见 4.3.3、9.2） |
+
+**若只做两件：先做第 1 条和第 5 条**——一条决定别人愿不愿意用，一条决定别人能不能放心用。
+
 ---
 
 ## 10. 附录
@@ -938,8 +965,8 @@ L1 名单的唯一事实源是 `scripts/gate-manifest.ts` 的 `PUBLIC_GATES`；C
 
 | 常量 | 值 | 位置 | 说明 |
 |---|---|---|---|
-| `IPC_PROTOCOL_VERSION` | 59 | `src/main/ipc-protocol.ts` | 协议形状变更即 bump；渲染层失配 fail-closed |
-| invoke / push 通道 | 174 / 10 | `apps/desktop/src/main/channels.ts` | `channels.test.ts` 钉表长 |
+| `IPC_PROTOCOL_VERSION` | 60 | `src/main/ipc-protocol.ts` | 协议形状变更即 bump；渲染层失配 fail-closed |
+| invoke / push 通道 | 175 / 10 | `apps/desktop/src/main/channels.ts` | `channels.test.ts` 钉表长 |
 | 静态工具数 | 19 | `src/tools/index.ts` | `tools-check` 钉数量 |
 | 已登记事件类型 | 39 | `src/events/types.ts` `KNOWN_TYPES` | `Record<AgentEvent["type"], true>` 漏登记即编译错 |
 | `DEFAULT_COMPACTION_RATIO` | 0.8 | `src/agent/compaction-defaults.ts` | 压缩线唯一事实源（kernel-profile 引用同一常量） |
