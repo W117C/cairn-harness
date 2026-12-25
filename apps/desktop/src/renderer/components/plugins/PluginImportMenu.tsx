@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, FolderOpen, GitBranch, X } from "lucide-react";
+import { ChevronDown, FolderOpen, GitBranch } from "lucide-react";
 import type { PluginImportRequest, PluginInstallScope } from "../../../../../../src/main/ipc-protocol";
 
 export interface PluginImportMenuProps {
@@ -194,23 +194,23 @@ export function PluginImportMenu(props: PluginImportMenuProps): React.JSX.Elemen
         aria-expanded={open}
         aria-haspopup="menu"
         disabled={disabled}
+        title="导入插件"
         onClick={() => {
           setError(null);
           setMode(null);
           if (props.open === undefined) setInternalOpen((value) => !value);
         }}
       >
-        <Download size={15} aria-hidden="true" />
-        <span>导入</span>
+        <span>添加</span>
+        <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div className="plugin-import-popover" role="dialog" aria-label="导入插件">
-          <div className="plugin-import-head">
-            <span>导入插件</span>
-            <button type="button" className="plugin-icon-btn" aria-label="关闭导入" title="关闭" onClick={close}>
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
+        <div
+          className="plugin-import-popover"
+          role="dialog"
+          aria-label="导入插件"
+          onKeyDown={(event) => { if (event.key === "Escape") close(); }}
+        >
           {mode === null ? (
             <div role="menu" className="plugin-import-choices">
               <button type="button" role="menuitem" onClick={() => { setError(null); setMode("git"); }}>

@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 
 const read = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const composer = read("../src/renderer/components/Composer.tsx");
+const envMenu = read("../src/renderer/components/LocalEnvMenu.tsx");
 const meter = read("../src/renderer/components/UsageMeter.tsx");
 const popover = readAppSurface();
 
@@ -27,10 +28,10 @@ describe("Composer 的浮层：三个自绘菜单都认外点 + Esc", () => {
     expect(meter).toContain('<div className="usage-slot" ref={wrapRef}>');
   });
 
-  it("反向锚：三个自绘菜单各有自己的一支 usePopoverDismiss（少一支就有一个关不掉）", () => {
-    const calls = composer.match(/usePopoverDismiss\(menu === "(attach|perm)"/g) ?? [];
-    expect(calls).toHaveLength(2);
-    expect(new Set(calls).size).toBe(2);
+  it("反向锚：三个自绘菜单（attach / env / meter）各有自己的一支 usePopoverDismiss", () => {
+    expect(composer).toContain('usePopoverDismiss(menu === "attach", closeMenu, attachWrapRef);');
+    expect(envMenu).toContain("usePopoverDismiss(props.open, close, wrapRef);");
+    expect(envMenu).toContain('<div className="env-slot" ref={wrapRef}>');
     expect(meter).toContain("usePopoverDismiss(props.open, close, wrapRef);");
   });
 });

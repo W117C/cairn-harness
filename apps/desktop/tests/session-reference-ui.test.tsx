@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentEvent, EventRef, SessionView } from "../../../src/events";
 import { eventRefKey } from "../../../src/events/session-ref";
 import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../src/renderer/derived/event-reference";
-import { isInheritedRef, isStaleForActive, sessionKeyOf } from "../src/renderer/state/session-identity";
+import { isInheritedRef, isStaleForActive, sessionKeyOf, workspaceForNewChat } from "../src/renderer/state/session-identity";
 import { projectStream } from "../src/renderer/projections";
 import { Stream } from "../src/renderer/components/Stream";
 
@@ -71,6 +71,15 @@ function view(): SessionView {
     localEvents: [{ type: "session_meta" }, user("CHILD_USER")],
   };
 }
+
+it("新对话脱离自动目录，保留用户打开的项目", () => {
+  const work = "/home/user/CairnWorks/temp-workspaces/ws-abc123";
+  expect(workspaceForNewChat(work, [])).toBeNull();
+  expect(workspaceForNewChat("/legacy/temp-workspaces/ws-old", [])).toBeNull();
+  expect(workspaceForNewChat(work, [{ path: work }])).toBe(work);
+  expect(workspaceForNewChat("/home/user/project", [])).toBe("/home/user/project");
+  expect(workspaceForNewChat(null, [])).toBeNull();
+});
 
 describe("视图 + 实时增量", () => {
   it("父/子同号事件各留各的来源，实时行的物理行号从本地水位推", () => {

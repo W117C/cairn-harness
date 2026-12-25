@@ -28,7 +28,7 @@ describe("检查器宽度持久化", () => {
     expect(app).not.toContain("INSPECTOR_AUTO_OPEN_MIN");
     expect(app).toContain('localStorage.getItem("cairn.inspector.view")');
     expect(app).toContain('localStorage.setItem("cairn.inspector.view", activity ? "activity" : "tools")');
-    expect(app).toContain('data-panes-open={!activity ? "true" : undefined}');
+    expect(app).toContain('data-panes-open={showPanes ? "true" : undefined}');
   });
 
   it("默认宽度跟随窗口，覆盖模式也考虑实际可用宽度", () => {

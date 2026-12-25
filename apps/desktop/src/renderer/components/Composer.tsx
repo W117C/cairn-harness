@@ -20,10 +20,10 @@ import { relInWorkspace } from "../workspace-rel";
 import type { PermissionMode, ProviderInfo, RunAttachmentReference, SuggestNextResult } from "../../../../../src/main/ipc-protocol";
 import type { AgentEvent } from "../../../../../src/events";
 import type { RunPhase } from "../projections";
-import { ArrowUp, GitBranch, Monitor, ListPlus, CornerDownLeft, CircleStop, FileText, Folder, Image as ImageIcon, Plus, Shield, Square, X } from "lucide-react";
+import { ArrowUp, ListPlus, CornerDownLeft, CircleStop, FileText, Folder, Image as ImageIcon, Plus, Shield, Square, X, ChevronRight, GitBranch } from "lucide-react";
 import { ModelPicker, THINKING_LEVELS } from "./ModelPicker";
 import { UsageMeter } from "./UsageMeter";
-import { MODE_LABEL, MODE_ICON, ModeDot, PermissionMenu } from "./PermissionMenu";
+import { LocalEnvMenu } from "./LocalEnvMenu";
 import { Popover, usePopoverDismiss, useMenuKeyboard } from "./Popover";
 import { parseMentionQuery, replaceMentionToken } from "../mention";
 import { isCompositionEnter } from "../ime";
@@ -49,6 +49,10 @@ import { DRAFTS_KEY, HOME_DRAFT_KEY, draftKeyFor, sessionIdOfDraftKey } from "..
 import { pickedElementContext, type PickedElement, type PickedElementSignal } from "../picked-element";
 import { ElementPill } from "./ElementPill";
 import "./composer-plan.css";
+import "./composer-run-strip.css";
+import { useNow } from "../useNow";
+import { middleTruncate } from "../derived/format-label";
+import { formatRunElapsed } from "../derived/run-status";
 import type { ComposerLockReason, SendAction } from "../send-queue";
 
 /** @ 模糊搜索的 debounce（P2-4：输入停顿 120ms 才发通道查询）。 */
@@ -81,7 +85,11 @@ export function Composer(props: {
   desktopMode?: "cairn" | "code";
   project?: ReactNode;
   projectLabel?: string | null;
+  onRevealWorkspace?: (() => void) | undefined;
   branch?: string | null;
+  isGitRepo?: boolean;
+  isolated?: boolean;
+  onToggleWorktree?: () => void;
   mode: PermissionMode;
   running: boolean;
   stopped: boolean;
@@ -129,17 +137,26 @@ export function Composer(props: {
   onThinkingChange?: (level: string) => void;
   /** 模型菜单「管理模型」/ key 提示行的去处。 */
   onOpenSettings?: () => void;
+  /** ＋菜单「管理插件」入口去处。 */
+  onOpenPlugins?: () => void;
   /** 本会话是否已显式选过模型（触发条上的小圆点）。 */
   modelSessionOverride?: boolean;
   /** 已配 key 的 provider 集合（ModelPicker 据此只显示有 key 可调的模型；不给 = 不过滤）。 */
   configuredProviders?: ReadonlySet<string>;
-  /** 当前工作区的 loose skills（斜杠菜单；App 经 agent:list-skills 取，切项目刷新）。 */
+  /** 当前工作区的 loose skills（插件列表的技能预览用；App 经 agent:list-skills 取，切项目刷新）。 */
   skills?: readonly SlashSkill[];
+  /** 插件 prompt 命令（斜杠菜单用；技能只从插件列表的预览里进，不在斜杠菜单里混列）。 */
+  commands?: readonly SlashSkill[];
   /** 系统目录选择（附件「添加文件夹…」用；缺省不给 = 不显示该入口）。 */
   onPickDirectory?: () => Promise<string | null>;
   /** v8 系统文件选择（附件「上传文件…」用；多选，取消 ⇒ null）；缺省不给 = 不显示该入口。 */
   onPickFiles?: () => Promise<string[] | null>;
   onCompact: () => void;
+  /** 本轮开始时刻（ms，derived/run-status.turnStartedAtOf 出品）：运行状态行报已运行时长用；
+   *  缺省 = 不报时长（旧调用面零变化）。 */
+  turnStartedAt?: number | null;
+  /** 运行状态行右侧箭头的去处（展开活动面板）；缺省 = 不摆那枚箭头（不摆按了没反应的装饰）。 */
+  onOpenActivity?: () => void;
   /** 快捷键开菜单信号（蓝本 §3.6 ⌘⇧I/M/E）：seq 递增开一次；
    *  perm = 权限档菜单；model / effort 都开单芯片菜单（合并形态：思考档就在模型菜单里）。 */
   menuSignal?: { kind: "perm" | "model" | "effort"; seq: number } | null;
@@ -308,25 +325,15 @@ export function Composer(props: {
   // 两个浮层同屏叠放（真机复现：几何真的重叠，用量浮层盖住模型菜单右半，命中测试落在
   // 用量浮层上）。现在模型菜单也写这个槽（受控件），同带互斥。
   // 逻辑在 composer-overlays.ts（Composer 已近行数帽，浮层槽有自己的家 + 自己的判卷面）。
-  const { layer: overlayLayer, menu, setMenu, setModelOpen, setAttachOpen, setPermOpen, setMeterOpen } = useComposerOverlaySlot();
+  const { layer: overlayLayer, menu, setMenu, setModelOpen, setAttachOpen, setMeterOpen, setEnvOpen } = useComposerOverlaySlot();
+  const [plusInitialSub, setPlusInitialSub] = useState<"commands" | "plugins" | "perm" | null>(null);
   // v7 附件注入（路径右键「附为上下文」）：seq 变化 append 一次（同一路径已在列表则不加）。
   const lastInjectedAttachment = useRef(0);
-  // 附件/权限两个菜单的外点与 Esc 关闭（2026-10-17 真机实证：菜单开着按 Esc 不关，点外面也不关——
-  // Composer 只 import 了 Popover 基座，漏了 usePopoverDismiss；模型菜单有、这两个没有）。
   const attachWrapRef = useRef<HTMLDivElement | null>(null);
-  const permWrapRef = useRef<HTMLDivElement | null>(null);
-  // 用量环的明细浮层（2026-10-19 独立评审追出）：此前只有 attach/perm 两个菜单接了
-  // usePopoverDismiss，用量浮层两个手势都不认 ⇒ 点开后按 Esc 不关、点外面也不关，
-  // 它一直钉在输入框上方盖着内容，用户只能再点一次环、或点里面的「压缩历史…」、或切会话。
-  // 每一个别的浮层（附件/权限/模型/芯片/mention/slash）都两个手势都关，这一支独自关不掉
-  // 读起来就是坏控件。
-  const closeMenu = useCallback(() => { setMenu("none"); }, []);
+  const closeMenu = useCallback(() => { setMenu("none"); setPlusInitialSub(null); }, [setMenu]);
   usePopoverDismiss(menu === "attach", closeMenu, attachWrapRef);
-  usePopoverDismiss(menu === "perm", closeMenu, permWrapRef);
-  // 键盘导航（2026-10-18）：两个自绘菜单支持 ↓/↑ / Home / End，焦点在触发钮上时 ↓ 也能开菜单；
-  // 此前只有 Tab 能进菜单，与模型菜单/命令面板的手感不一致。
+  // 键盘导航（2026-10-18）：自绘菜单支持 ↓/↑ / Home / End，焦点在触发钮上时 ↓ 也能开菜单。
   const attachKeys = useMenuKeyboard(menu === "attach", setAttachOpen, attachWrapRef);
-  const permKeys = useMenuKeyboard(menu === "perm", setPermOpen, permWrapRef);
   useEffect(() => {
     const a = props.injectedAttachment;
     if (a === undefined || a.seq === lastInjectedAttachment.current) return;
@@ -363,7 +370,7 @@ export function Composer(props: {
   const SLASH_ITEMS = slashItems([
     { invoke: "/compact", desc: STR.composer.slashCompact },
     { invoke: "/goal", desc: STR.composer.slashGoal },
-  ], props.skills ?? []);
+  ], props.commands ?? []);
   const slashHits = slashQuery === null || menuDismissed === "slash" ? [] : SLASH_ITEMS.filter((s) => slashMatches(s.invoke, slashQuery));
   useEffect(() => { setSlashActive(0); }, [slashQuery]);
   // 键盘换行必须把高亮项带进视口（2026-10-24）：菜单加内滚后，↑↓ 走到第 8 项之后
@@ -519,6 +526,13 @@ export function Composer(props: {
   const canSend = !disabled && text.trim() !== "";
   // 想下一条（第二十四遍）：建议不再常驻——空框空闲时只摆 Tab 键帽（发现性）；按 Tab 才出手。
   const suggestArmed = props.onSuggestNext !== undefined && !disabled && !props.running && text === "";
+  // 运行状态行的活时钟（1s 一档）：只在运行且有本轮起点时用到，其余时候读到的值不参与渲染。
+  const nowMs = useNow(1000);
+  // 空框 + 运行中：输入框里摆一行「⌘↵ 排队」（参照图 `⌘↵ to queue`），占位文案从此不出声。
+  const showQueueHint = props.running && !props.stopped && !disabled && text === "";
+  const runElapsed = props.running && props.turnStartedAt !== undefined && props.turnStartedAt !== null
+    ? formatRunElapsed(nowMs - props.turnStartedAt)
+    : null;
   // 斜杠命令异色（2026-11-05 业主裁）：输入以 /cmd 开头时命令 token 上品牌色、正文保持常规色，
   // 镜像层 + textarea 文字透明只留光标（同格同字距，选区/组字照常）。
   const slashMatch = text.match(/^\/([a-zA-Z][\w:-]*)/);
@@ -540,7 +554,7 @@ export function Composer(props: {
     if (sig === undefined || sig === null || sig.seq === lastMenuSignal.current) return;
     lastMenuSignal.current = sig.seq;
     if (disabled) return;
-    if (sig.kind === "perm") { setMenu("perm"); setPickerOpenSeq(0); }
+    if (sig.kind === "perm") { setPlusInitialSub("perm"); setMenu("attach"); setPickerOpenSeq(0); }
     else {
       setPickerFocus(sig.kind === "effort" ? "effort" : "model");
       setMenu("none");
@@ -595,8 +609,14 @@ export function Composer(props: {
     if (token === "@") refreshMention(next, next.length);
     requestAnimationFrame(() => { taRef.current?.focus(); });
   };
-  const modeInfo = MODE_LABEL[props.mode];
-  const ModeIcon = MODE_ICON[props.mode];
+  const insertSkill = (name: string) => {
+    setMenu("none");
+    setPlusInitialSub(null);
+    const next = text + (text && !/\s$/.test(text) ? " " : "") + `/${name} `;
+    setText(next);
+    setMenuDismissed(null);
+    requestAnimationFrame(() => { taRef.current?.focus(); });
+  };
   const thinkingSupported = (() => {
     const spec = props.providerInfo?.models.find((m) => m.id === props.pickerValue);
     return spec?.capability.thinking.supported === true;
@@ -604,6 +624,28 @@ export function Composer(props: {
   const recentRefs = props.recentRefs ?? [];
   return (
     <>
+      {/* 运行状态行（2026-12-22 参考版式）：搬出输入卡、落在卡外一行——呼吸点 + 阶段人话 + 本轮
+          步数 + 已运行时长 + 展开活动面板的箭头。只在跑或已停时占位；live region 只包相位文案，
+          步数与时长变化不打断读屏（2026-12-18 业主：不摆每秒跳字的等待秒数——这里报的是整轮已跑时长）。 */}
+      {(props.running || props.stopped) && (
+        <div className="cc-phase">
+          <span className="cc-phase-dot" data-running={props.running ? "true" : "false"} aria-hidden="true" />
+          <span role="status" aria-live="polite">{props.phaseLabel}</span>
+          {(props.runSteps ?? 0) > 0 && <span className="cc-phase-dim" aria-hidden="true">{String(props.runSteps)} 步</span>}
+          {runElapsed !== null && <span className="cc-phase-time num">{runElapsed}</span>}
+          {props.onOpenActivity !== undefined && (
+            <button
+              type="button"
+              className="cc-phase-more"
+              aria-label={STR.composer.openActivityAria}
+              title={STR.composer.openActivityAria}
+              onClick={props.onOpenActivity}
+            >
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       <div
         ref={cardRef}
         className="composer-card"
@@ -611,6 +653,7 @@ export function Composer(props: {
         data-phase={props.activeId === null ? "hero" : "conversation"}
         data-disabled={disabled ? "true" : "false"}
         data-dragging={dragging ? "true" : "false"}
+        data-queue-hint={showQueueHint ? "true" : undefined}
         onDragOver={(e) => {
           if (Array.from(e.dataTransfer.types).includes("Files")) {
             e.preventDefault();
@@ -627,16 +670,6 @@ export function Composer(props: {
           attachFromDropEvent(e, { wsPath, inWorkspace, addAttachment });
         }}
       >
-        {/* 运行状态条（2026-10-18）：phaseLabel + 本轮步数；仅在跑或已停时占位。
-            2026-12-18 业主：输入框不摆等待秒数（每秒跳字又吵又费重渲染），只留阶段与人话步数；
-            live region 只包相位文案，步数变化不打断读屏。 */}
-        {(props.running || props.stopped) && (
-          <div className="cc-phase">
-            <span className="cc-phase-dot" data-running={props.running ? "true" : "false"} aria-hidden="true" />
-            <span role="status" aria-live="polite">{props.phaseLabel}</span>
-            {(props.runSteps ?? 0) > 0 && <span className="cc-phase-dim" aria-hidden="true">{String(props.runSteps)} 步</span>}
-          </div>
-        )}
         {/* C-37 斜杠菜单（内置两条 + 工作区 loose skills；2026-10-18 接通 §8 #14） */}
         {slashHits.length > 0 && (
           <div
@@ -868,6 +901,14 @@ export function Composer(props: {
               submit(e.metaKey || e.ctrlKey ? "queue" : undefined);
             }}
           />
+          {/* 排队提示（2026-12-22 参考版式）：空框 + 运行中时与占位文案同格的一行「⌘↵ 排队」。
+              占位文案（queuePlaceholder）仍是 textarea 的真 placeholder，只是同格被这行盖住。 */}
+          {showQueueHint && (
+            <div className="cc-queue-hint" aria-hidden="true">
+              <span className="cc-queue-keys">{STR.composer.queueInlineKeys}</span>
+              <span className="cc-queue-text">{STR.composer.queueInlineHint}</span>
+            </div>
+          )}
           </div>
           {suggestArmed && (
             <span className="suggest-kbd" title={STR.composer.suggestionKbdTip} aria-hidden="true">Tab</span>
@@ -885,21 +926,23 @@ export function Composer(props: {
               aria-haspopup="menu"
               aria-expanded={menu === "attach"}
               disabled={disabled}
-              onClick={() => setAttachOpen(menu !== "attach")}
+              onClick={() => { setPlusInitialSub(null); setAttachOpen(menu !== "attach"); }}
             ><Plus size={21} /></button>
             <ComposerAttachMenu
               open={menu === "attach"}
-              showSkillsEntry={text === ""}
-              recentRefs={recentRefs}
-              recentOpen={recentOpen}
-              onToggleRecent={() => setRecentOpen((v) => !v)}
+              mode={props.mode}
+              onModeChange={props.onModeChange}
+              skills={props.skills ?? []}
+              commands={props.commands ?? []}
+              initialSub={plusInitialSub}
+              {...(props.onOpenPlugins !== undefined ? { onOpenPlugins: props.onOpenPlugins } : {})}
+              onInsertSkill={insertSkill}
               onClose={closeMenu}
               onAddToken={addToken}
               {...(props.onPickFiles !== undefined ? { onPickFiles: props.onPickFiles } : {})}
-              {...(props.onPickDirectory !== undefined ? { onPickDirectory: props.onPickDirectory } : {})}
-              onPasteClipboard={pasteFromClipboard}
               inWorkspace={inWorkspace}
               addAttachment={addAttachment}
+              anchorRef={attachWrapRef}
             />
           </div>
           <div className="send-actions">
@@ -930,26 +973,33 @@ export function Composer(props: {
         </div>
       </div>
       <div className="row3">
-        {props.project ?? (props.projectLabel && <span className="workspace-info" title={props.workspacePath ?? undefined}><Folder size={16} /><span>{props.projectLabel}</span></span>)}
-        {props.desktopMode === "code" && <>
-          <span className="workspace-info local"><Monitor size={16} />{STR.empty.local}</span>
-          {props.branch && <span className="workspace-info" title={props.branch}><GitBranch size={16} /><span>{props.branch}</span></span>}
-        </>}
-        <span className="spacer" />
-        <div className="permission-slot" ref={permWrapRef} onKeyDown={permKeys}>
-          <button className="ctl" aria-haspopup="menu" aria-expanded={menu === "perm"}
-            title={modeInfo.label} aria-label={modeInfo.label} data-mode={props.mode} data-warn={modeInfo.warn}
-            onClick={() => setPermOpen(menu !== "perm")} disabled={disabled || props.running}>
-            <ModeIcon size={16} />
-            <ModeDot mode={props.mode} />
-            <span>{modeInfo.label}</span>
+        {props.project ?? (props.projectLabel && (
+          <button type="button" className="workspace-info" title={props.workspacePath ?? undefined}
+            aria-label={STR.workProduct.reveal} onClick={props.onRevealWorkspace} disabled={!props.onRevealWorkspace}>
+            <Folder size={15} /><span>{middleTruncate(props.projectLabel, 18)}</span>
           </button>
-          <Popover open={menu === "perm"} up role="menu" style={{ minWidth: 280, left: "auto", right: 0 }}>
-            {menu === "perm" && (
-              <PermissionMenu mode={props.mode} onModeChange={props.onModeChange} onClose={closeMenu} />
-            )}
-          </Popover>
-        </div>
+        ))}
+        {props.desktopMode === "code" && (
+          <LocalEnvMenu
+            branch={props.branch ?? null}
+            isGitRepo={props.isGitRepo === true}
+            isolated={props.isolated === true}
+            canToggleWorktree={props.activeId !== null && props.workspacePath !== null && props.onToggleWorktree !== undefined}
+            worktreeTip={props.onToggleWorktree !== undefined ? STR.empty.isolatedTree : STR.empty.isolatedNeedSession}
+            {...(props.onToggleWorktree !== undefined ? { onToggleWorktree: props.onToggleWorktree } : {})}
+            open={overlayLayer === "env"}
+            onOpenChange={setEnvOpen}
+          />
+        )}
+        {/* 分支条（2026-12-22 参考版式）：与项目名同排，中段省略（`worktre...kernel-opt`）；
+            真实分支名只进 title——两条长名同排会先把输入区挤变形。 */}
+        {props.desktopMode === "code" && props.branch !== undefined && props.branch !== null && props.branch !== "" && (
+          <span className="workspace-info strip-branch" title={props.branch}>
+            <GitBranch size={15} aria-hidden="true" />
+            <span>{middleTruncate(props.branch, 22)}</span>
+          </span>
+        )}
+        <span className="spacer" />
         <ModelPicker
             // 切会话重挂（2026-10-18）：模型菜单是 Composer 之外的局部开合状态，不重挂的话
             // 会悬在新会话上（真机：@/附件/权限菜单已收，模型搜索框还开着）。
@@ -976,8 +1026,9 @@ export function Composer(props: {
             // 不许同屏叠放。
             open={overlayLayer === "model"}
             onOpenChange={setModelOpen}
+            {...(props.desktopMode === "cairn" ? { plainMissing: true } : {})}
         />
-        {!props.home && <UsageMeter
+        {!props.home && props.desktopMode !== "cairn" && <UsageMeter
             usage={props.usage}
             steps={props.steps}
             {...(props.ctxWindow !== undefined ? { ctxWindow: props.ctxWindow } : {})}

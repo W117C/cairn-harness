@@ -209,8 +209,34 @@ describe("接线：createProject / 模板建项 / 技能三通道都走闸", () 
       expect(fn).toContain("resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext())");
       expect(fn.indexOf("resolveProvidedWorkspace(")).toBeLessThan(fn.indexOf(end));
     }
+    const listSkills = main.slice(main.indexOf("listSkills: async (workspace)"), main.indexOf("listSkills: async (workspace)") + 700);
+    expect(listSkills).toContain("windowWorkspaces.peek()");
+    expect(listSkills).not.toContain("resolveWorkspaceOrTemp()");
     // 旧形状（任意 workspace 直通）必须绝迹
     expect(main).not.toContain('String(workspace ?? "") || workspaceContext');
     expect(main).not.toContain('typeof r.parentDir === "string"');
+  });
+
+  it("浏览文件、技能正文和搜索在还没打开作品时不新建临时作品", () => {
+    const listDir = main.slice(main.indexOf("workspaceListDir:"), main.indexOf("workspaceListDir:") + 360);
+    const readText = main.slice(main.indexOf("workspaceReadText:"), main.indexOf("workspaceReadText:") + 360);
+    expect(listDir).toContain("windowWorkspaces.peek()");
+    expect(listDir).not.toContain("resolveWorkspace()");
+    expect(readText).toContain("windowWorkspaces.peek()");
+    expect(readText).not.toContain("resolveWorkspace()");
+
+    const skillBody = main.slice(main.indexOf("skillBody: async (name, workspace)"), main.indexOf("skillBody: async (name, workspace)") + 700);
+    expect(skillBody).toContain("windowWorkspaces.peek()");
+    expect(skillBody).not.toContain("resolveWorkspaceOrTemp()");
+
+    for (const start of ["workspaceSearch: async (ws, query)", "sessionSearch: async (ws, query, options)"] as const) {
+      const fn = main.slice(main.indexOf(start), main.indexOf(start) + 700);
+      expect(fn, start).toContain("windowWorkspaces.peek()");
+      expect(fn, start).not.toContain("resolveWorkspaceOrTemp()");
+    }
+
+    const searchGet = main.slice(main.indexOf("searchSettingsGet:"), main.indexOf("searchSettingsGet:") + 420);
+    expect(searchGet).toContain("windowWorkspaces.peek()");
+    expect(searchGet).not.toContain("resolveWorkspace()");
   });
 });

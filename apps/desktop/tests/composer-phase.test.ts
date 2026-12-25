@@ -8,14 +8,16 @@ import { readAppSurface } from "./helpers/app-surface";
 const src = readFileSync(fileURLToPath(new URL("../src/renderer/components/Composer.tsx", import.meta.url)), "utf8");
 
 describe("运行状态条", () => {
-  it("正文开始后不再叫「思考中」：生成中 → 收尾中（run 未完但正文已停）", () => {
+  it("正文开始后不再叫「思考中」：生成中（由 runStateOf 的 RunState 推出）", () => {
     const app = readAppSurface();
     expect(app).toContain("hasAssistantTextThisRun(events)");
     expect(app).toContain("lastDeltaAt.current.set");
-    expect(app).toContain("answerQuiet");
-    // 2026-10-20：文案口径搬进 projections.runPhaseLabel（纯函数）——
-    // 这里钉的是**接线**（App 用的是那一个函数），文案本身的行为判据在 tests/phase-label.test.ts。
-    expect(app).toContain("runPhaseLabel({ phase, stopped, running: runningActive, hasAnswerText, answerQuiet })");
+    // §7 收编：状态条只认 runStateOf 的 RunState（文案在 runStateLabel，判据在 tests/phase-label.test.ts）。
+    expect(app).toContain("runStateOf(events, { ask: stateAsk }, hostLive)");
+    expect(app).toContain("runStateLabel({ state: runState, stopped, running: hostLive, hasAnswerText })");
+    // 旧 5 布尔 + Date.now 安静窗的拼装已删。
+    expect(app, "状态条不该再读 Date.now 的安静窗").not.toContain("answerQuiet");
+    expect(app, "runPhaseLabel 的 5 布尔拼装已删").not.toContain("runPhaseLabel({ phase, stopped");
     expect(app, "App 里不该再留一份自己的文案三元链").not.toContain('finishing ? "收尾中"');
   });
 

@@ -59,6 +59,7 @@ export function PluginReview(props: PluginReviewProps): React.JSX.Element {
             {review.source.kind === "git" ? (
               <>
                 <dt>仓库</dt><dd className="plugin-break">{review.source.repositoryUrl}</dd>
+                {review.source.subdir && <><dt>子目录</dt><dd className="plugin-break">{review.source.subdir}</dd></>}
                 <dt>Ref</dt><dd>{review.source.ref}</dd>
                 <dt>Commit</dt><dd className="plugin-mono plugin-break">{review.source.commit}</dd>
               </>

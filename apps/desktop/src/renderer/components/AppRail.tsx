@@ -11,16 +11,17 @@ export interface AppRailProps {
   mode: DesktopMode;
   badges?: Partial<Record<AppDestination, number>> | undefined;
   onArchive?: () => void;
+  onOpenEvolve?: () => void;
 }
 
 const icons = { chat: MessageCircle, bots: Bot, plugins: Puzzle, memory: Brain, automation: Clock3 };
 
-/** v1.0.0：Bots 入口下架（功能保留在页面路由里，只是不在全局栏露出）。 */
-export function moreDestinations(mode: DesktopMode): AppDestination[] {
-  return mode === "code" ? ["memory", "automation"] : ["memory"];
+/** 产品主路径：Bot 是一级入口；插件、记忆、定时任务放进「更多」。 */
+export function moreDestinations(_mode: DesktopMode): AppDestination[] {
+  return ["plugins", "memory", "automation"];
 }
 
-export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRailProps) {
+export function AppRail({ destination, onOpen, mode, badges, onArchive, onOpenEvolve }: AppRailProps) {
   useEffect(() => {
     if (destination === "chat") return;
     const frame = requestAnimationFrame(() => {
@@ -29,10 +30,7 @@ export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRai
     });
     return () => cancelAnimationFrame(frame);
   }, [destination]);
-  const primary: AppDestination[] = [];
-  if (destination !== "chat") primary.push("chat");
-  if (mode === "cairn") primary.push("automation");
-  primary.push("plugins");
+  const primary: AppDestination[] = ["bots"];
   const more = moreDestinations(mode);
   function item(page: AppDestination, menu = false) {
     const Icon = icons[page];
@@ -42,7 +40,7 @@ export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRai
       <button key={page} type="button" className="app-rail-item" data-destination={page}
         title={label} aria-label={count > 0 ? label + "，" + String(count) + " 项" : label}
         aria-current={destination === page ? (menu ? "true" : "page") : undefined}
-        onClick={() => onOpen(page)}>
+        onClick={() => onOpen(destination === page ? "chat" : page)}>
         <Icon size={19} aria-hidden="true" />{label}
         {count > 0 && <span className="app-rail-badge" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
       </button>
@@ -50,6 +48,7 @@ export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRai
     return menu ? <DropdownMenu.Item key={page} asChild>{button}</DropdownMenu.Item> : button;
   }
   const inMore = more.includes(destination);
+  const pluginBadge = badges?.plugins ?? 0;
   return (
     <nav className="app-rail-main" aria-label="全局功能">
       {primary.map(page => item(page))}
@@ -58,11 +57,13 @@ export function AppRail({ destination, onOpen, mode, badges, onArchive }: AppRai
           <button className="app-rail-item" title="更多" aria-label={inMore ? "更多 · " + APP_DESTINATION_LABEL[destination] : "更多"} data-more=""
             data-current-page={inMore ? destination : undefined} aria-current={inMore ? "page" : undefined}>
             <Ellipsis size={19} />更多
+            {pluginBadge > 0 && <span className="app-rail-badge" aria-hidden="true">{pluginBadge > 99 ? "99+" : pluginBadge}</span>}
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className="pop-rd desktop-more" align="start" sideOffset={4} collisionPadding={8}>
             {more.map(page => item(page, true))}
+            {onOpenEvolve && <DropdownMenu.Item className="menu-item" onSelect={onOpenEvolve}>进化</DropdownMenu.Item>}
             {onArchive && <DropdownMenu.Item className="menu-item" onSelect={onArchive}><Archive size={16} />已归档</DropdownMenu.Item>}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

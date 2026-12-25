@@ -88,17 +88,18 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
     const apiKey = keyInput.current?.value.trim() ?? "";
     return { ...draft, ...(apiKey !== "" ? { apiKey } : {}), ...(clearKey ? { clearApiKey: true } : {}) };
   };
-  const save = async () => {
-    const input = request();
+  const save = async (input = request()) => {
     if (input === null) return;
-    setBusy("save"); setError(null); setNotice(null);
+    setBusy("save"); setError(null); setNotice(null); setTest(null);
     try {
       const result = await window.agent.searchSettingsSave(input);
       if (!alive.current) return;
       if (!result.ok) { setError(result.error); return; }
       setSaved(result.settings); setDraft(draftOf(result.settings)); setClearKey(false);
       if (keyInput.current) keyInput.current.value = "";
-      setNotice(STR.network.savedNotice);
+      if (result.settings.enabled && PROVIDERS[result.settings.provider].key && !result.settings.hasKey) {
+        setError(STR.network.missingKey);
+      } else setNotice(STR.network.savedNotice);
       props.onSaved?.();
     } catch (err) {
       if (alive.current) setError(STR.network.saveFailedPrefix + (err instanceof Error ? err.message : String(err)));
@@ -140,7 +141,7 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
         : STR.network.tier1Unbound.replace("{endpoint}", currentEndpointKey);
   const endpointField = (
     <SettingsRow label={STR.network.serviceAddress}>
-      <Field width="full"><input type="url" aria-label={STR.network.serviceAddressAria} value={draft.endpoint} placeholder={draft.provider === "searxng" ? "https://search.example.com" : "https://search.example.com/search"} onChange={(e) => { change({ endpoint: e.target.value }); setClearKey(false); }} /></Field>
+      <Field width="full"><input type="url" aria-label={STR.network.serviceAddressAria} value={draft.endpoint} placeholder={draft.provider === "searxng" ? "https://search.example.com" : "https://search.example.com/search"} onChange={(e) => { change({ endpoint: e.target.value }); setClearKey(false); setShowKey(false); if (keyInput.current) keyInput.current.value = ""; }} /></Field>
     </SettingsRow>
   );
 
@@ -148,33 +149,48 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
     <SettingsPage title={STR.network.title}>
       <form className="network-settings" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <fieldset disabled={busy !== null}>
-          <SettingsSection title={saved.workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? STR.network.currentProject}>
+          <SettingsSection title={saved.workspace.includes("/temp-workspaces/") ? STR.network.chatWorkspace : `${STR.network.currentWorkspacePrefix}${saved.workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? STR.network.currentProject}`}>
             <SettingsRow label={STR.network.enableLabel}>
-              <label className="ns-switch"><input type="checkbox" aria-label={STR.network.enableLabel} checked={draft.enabled} onChange={(e) => change({ enabled: e.target.checked })} /><span>{draft.enabled ? STR.network.on : STR.network.off}</span></label>
+              <Switch label={STR.network.enableLabel} checked={draft.enabled} onChange={(enabled) => {
+                if (!enabled) { setShowKey(false); setClearKey(false); }
+                if (!enabled && saved.enabled) {
+                  void save({ ...draftOf(saved), enabled: false });
+                } else if (enabled && !saved.error && draft.provider === "searxng" && !draft.endpoint && !saved.endpoint) {
+                  change({ enabled, provider: "tavily", endpoint: PROVIDERS.tavily.endpoint });
+                } else change({ enabled });
+              }} />
             </SettingsRow>
-            <SettingsRow label={STR.network.providerLabel}>
-              <Field width="full" select><select aria-label={STR.network.providerLabel} value={draft.provider} onChange={(e) => {
-                const provider = e.target.value as SearchProvider;
-                change({ provider, endpoint: provider === saved.provider ? saved.endpoint : PROVIDERS[provider].endpoint, allowLocalEndpoint: provider === saved.provider && saved.allowLocalEndpoint });
-                setClearKey(false); if (keyInput.current) keyInput.current.value = "";
-              }}>{Object.entries(PROVIDERS).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}</select></Field>
-            </SettingsRow>
-            {customEndpoint && endpointField}
-            <SettingsRow label={preset.key ? STR.network.apiKey : STR.network.apiKeyOptional} >
-              <div className="ns-secret">
-                <Field width="full"><input ref={keyInput} type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} aria-label={STR.network.apiKeyAria} placeholder={hasSavedKey ? STR.network.keySavedKeepEmpty : STR.network.keyPastePlaceholder} onChange={() => { setTest(null); setNotice(null); setError(null); setClearKey(false); }} /></Field>
-                <button type="button" className="mini-btn ns-eye" aria-label={showKey ? STR.network.hideKeyAria : STR.network.showKeyAria} onClick={() => setShowKey((value) => !value)}>{showKey ? <EyeOff size={15} /> : <Eye size={15} />}</button>
-              </div>
-              {hasSavedKey && <button type="button" className="mini-btn ghost" onClick={() => { setClearKey(true); setTest(null); setNotice(STR.network.removeKeyNotice); }}>{STR.network.removeSavedKey}</button>}
-              {sameService && saved.keySource === "environment" && <p className="ss-hint">{STR.network.envKeyHint}</p>}
-              {!saved.secureStorageAvailable && <p className="sp-note warn">{STR.network.secureStorageUnavailable}</p>}
-            </SettingsRow>
+            {draft.enabled && <>
+              <SettingsRow label={STR.network.providerLabel}>
+                <Field width="full" select><select aria-label={STR.network.providerLabel} value={draft.provider} onChange={(e) => {
+                  const provider = e.target.value as SearchProvider;
+                  change({ provider, endpoint: provider === saved.provider ? saved.endpoint : PROVIDERS[provider].endpoint, allowLocalEndpoint: provider === saved.provider && saved.allowLocalEndpoint });
+                  setClearKey(false); setShowKey(false); if (keyInput.current) keyInput.current.value = "";
+                }}>{Object.entries(PROVIDERS).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}</select></Field>
+              </SettingsRow>
+              {customEndpoint && endpointField}
+              <SettingsRow label={preset.key ? STR.network.apiKey : STR.network.apiKeyOptional} >
+                <div className="ns-secret">
+                  <Field width="full"><input ref={keyInput} type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} aria-label={STR.network.apiKeyAria} placeholder={hasSavedKey ? STR.network.keySavedKeepEmpty : STR.network.keyPastePlaceholder} onChange={() => { setTest(null); setNotice(null); setError(null); setClearKey(false); }} /></Field>
+                  <button type="button" className="mini-btn ns-eye" aria-label={showKey ? STR.network.hideKeyAria : STR.network.showKeyAria} onClick={() => setShowKey((value) => !value)}>{showKey ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+                </div>
+                {hasSavedKey && <button type="button" className="mini-btn ghost" onClick={() => { setClearKey(true); setTest(null); setNotice(STR.network.removeKeyNotice); }}>{STR.network.removeSavedKey}</button>}
+                {sameService && saved.keySource === "environment" && <p className="ss-hint">{STR.network.envKeyHint}</p>}
+                {!saved.secureStorageAvailable && <p className="sp-note warn">{STR.network.secureStorageUnavailable}</p>}
+              </SettingsRow>
+            </>}
           </SettingsSection>
-          <SettingsSection title={STR.network.outboundPolicyTitle}>
+          {draft.enabled && <div className="ns-actions">
+            <button type="button" className="mini-btn" onClick={() => void testConnection()}>{busy === "test" ? <Loader2 size={14} className="ns-spinner" /> : <Globe size={14} />} {busy === "test" ? STR.network.testing : STR.network.test}</button>
+            <button type="submit" className="mini-btn primary">{busy === "save" ? STR.network.saving : STR.network.save}</button>
+          </div>}
+          <details className="ns-advanced">
+            <summary>{STR.network.outboundPolicyTitle}</summary>
             <SettingsRow label={STR.network.tier1Label} desc={tier1Status}>
               <div className="ns-actions ns-tier1">
                 <StatusDot tone={netPerms.trustedSearchAutoApprove && endpointBound ? "ok" : endpointChanged ? "warn" : "off"} />
                 <Switch
+                  disabled={!netPerms.trustedSearchAutoApprove && (!saved.enabled || currentEndpointKey === null)}
                   checked={netPerms.trustedSearchAutoApprove}
                   label={STR.network.tier1Label}
                   onChange={(next) => {
@@ -184,7 +200,7 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
                     });
                   }}
                 />
-                {currentEndpointKey !== null && !endpointBound && (
+                {saved.enabled && currentEndpointKey !== null && !endpointBound && (
                   <button
                     type="button"
                     className="mini-btn"
@@ -212,18 +228,14 @@ export function NetworkSection(props: { onSaved?: () => void }): React.JSX.Eleme
             <SettingsRow label={STR.network.tier4Label} desc={STR.network.tier4Desc}>
               <Badge tone="neutral">{STR.network.tier4Badge}</Badge>
             </SettingsRow>
-          </SettingsSection>
-          <details className="ns-advanced">
+          </details>
+          {draft.enabled && <details className="ns-advanced">
             <summary>{STR.network.advancedOptions}</summary>
             {!customEndpoint && endpointField}
             <SettingsRow label={STR.network.allowLocalLabel}>
-              <label className="ns-switch"><input type="checkbox" aria-label={STR.network.allowLocalAria} checked={draft.allowLocalEndpoint} onChange={(e) => change({ allowLocalEndpoint: e.target.checked })} /><span>{draft.allowLocalEndpoint ? STR.network.allow : STR.network.off}</span></label>
+              <Switch label={STR.network.allowLocalAria} checked={draft.allowLocalEndpoint} onChange={(allowLocalEndpoint) => change({ allowLocalEndpoint })} />
             </SettingsRow>
-          </details>
-          <div className="ns-actions">
-            <button type="button" className="mini-btn" onClick={() => void testConnection()}>{busy === "test" ? <Loader2 size={14} className="ns-spinner" /> : <Globe size={14} />} {busy === "test" ? STR.network.testing : STR.network.test}</button>
-            <button type="submit" className="mini-btn primary">{busy === "save" ? STR.network.saving : STR.network.save}</button>
-          </div>
+          </details>}
         </fieldset>
         <div className="ns-feedback" aria-live="polite">
           {error !== null && <p className="ns-result error" role="alert">{error}</p>}

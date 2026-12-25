@@ -11,6 +11,7 @@ import type {
 } from "../../../src/main/ipc-protocol";
 import {
   CURATED_FALLBACK_INSTALL_BLOCKED_REASON,
+  isNewInstall,
   mergePluginRows,
   pluginUpdateRows,
 } from "../src/renderer/derived/plugins";
@@ -255,6 +256,17 @@ describe("PluginsWorkspace", () => {
     expect(html).toContain('data-plugin-row="installed"');
   });
 
+  it("offers reviewed Git imports separately from offline signed catalog entries", () => {
+    const catalog = { ...offlineCuratedCatalog("unconfigured"), anthropic: [{ name: "code-review", description: "Review a PR" }] };
+    const html = renderToStaticMarkup(<PluginsWorkspace state={state({ catalog, installed: [], query: "code-review" })} />);
+    expect(html).toContain('data-catalog-state="anthropic"');
+    expect(html).not.toContain("远程市场未配置");
+    expect(buttonOpeningTag(html, "审查安装 code-review")).toMatch(/^<button(?!.*disabled)/);
+    const filtered = renderToStaticMarkup(<PluginsWorkspace state={state({ catalog })} activeFilter="agents" />);
+    expect(filtered).not.toContain("Office XLSX");
+    expect(filtered).not.toContain("审查安装 code-review");
+  });
+
   it("keeps offline curated entries browsable but blocks direct install with an explanation", () => {
     for (const remoteStatus of ["unconfigured", "unavailable"] as const) {
       const html = renderToStaticMarkup(
@@ -335,6 +347,51 @@ describe("PluginsWorkspace", () => {
     expect(install).not.toBe("");
     expect(install).not.toContain("disabled");
     expect(buttonOpeningTag(html, "暂不可安装 mcp-plugin")).toBe("");
+  });
+
+  it("shows installed plugins and the organization empty state above the shelves", () => {
+    const html = renderToStaticMarkup(<PluginsWorkspace state={state()} />);
+
+    expect(html).toContain("你的插件");
+    expect(html).toContain("你的组织");
+    expect(html).toContain("你的组织尚未提供插件。");
+    expect(html).toContain("查看全部");
+    expect(html).toContain('aria-label="更多操作 git-plugin"');
+    expect(html).toContain("plugin-count");
+    const install = buttonOpeningTag(html, "安装 mcp-plugin");
+    expect(install).toContain("plugin-plus-btn");
+    expect(install).not.toContain("disabled");
+    expect(html).not.toContain('aria-label="更多操作 mcp-plugin"');
+  });
+
+  it("marks installations from the last 30 days as new", () => {
+    const now = Date.parse("2026-12-22T00:00:00.000Z");
+    expect(isNewInstall("2026-12-01T00:00:00.000Z", now)).toBe(true);
+    expect(isNewInstall("2026-10-28T00:00:00.000Z", now)).toBe(false);
+    expect(isNewInstall("2026-12-23T00:00:00.000Z", now)).toBe(false);
+    expect(isNewInstall(null, now)).toBe(false);
+
+    const fresh = { ...record(), installedAt: new Date(Date.now() - 60_000).toISOString() };
+    expect(renderToStaticMarkup(<PluginsWorkspace state={state({ installed: [fresh] })} />))
+      .toContain("plugin-badge-new");
+    const old = { ...record(), installedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString() };
+    expect(renderToStaticMarkup(<PluginsWorkspace state={state({ installed: [old] })} />))
+      .not.toContain("plugin-badge-new");
+  });
+
+  it("previews long shelves and offers a show-all toggle", () => {
+    const many = Array.from(
+      { length: 8 },
+      (_, index) => entry(`plugin-${String(index)}`, `能力 ${String(index)}`),
+    );
+    const html = renderToStaticMarkup(
+      <PluginsWorkspace state={state({ catalog: liveCatalog(many), installed: [] })} />,
+    );
+
+    expect(html).toContain("查看全部");
+    expect(html).toContain('data-plugin-id="plugin-6"');
+    expect(html).not.toContain('data-plugin-id="plugin-7"');
+    expect(html).not.toContain("收起");
   });
 
   it("passes the real workspace and update count into the plugin destination", () => {

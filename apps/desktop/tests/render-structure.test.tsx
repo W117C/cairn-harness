@@ -470,21 +470,20 @@ describe("插件信任开关：pluginDecide 双向（源码哨兵）", () => {
 });
 
 describe("设置页左侧导航：一处事实源，不许重复", () => {
-  it("设置分区各出现一次、顺序固定（导航只从 SECTIONS 渲染）", () => {
+  it("默认展开的三组分区各出现一次，开发者组默认折叠（点击或搜索可展开）", () => {
     const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
-    const nav = html.slice(html.indexOf('aria-label="设置分区"'), html.indexOf('class="sp-nav-foot"'));
-    const labels = SECTIONS.map((section) => section.label);
-    for (const label of labels) {
-      const n = (nav.match(new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length;
-      expect(n, `${label} 出现了 ${String(n)} 次`).toBe(1);
+    const nav = html.slice(html.indexOf('aria-label="设置分区"'), html.indexOf('class="sp-body"'));
+    const expandedHtml = renderToStaticMarkup(<SettingsPanel initialSection="kernel" onClose={() => undefined} />);
+    const expandedNav = expandedHtml.slice(expandedHtml.indexOf('aria-label="设置分区"'), expandedHtml.indexOf('class="sp-body"'));
+    for (const section of SECTIONS) {
+      const n = (expandedNav.match(new RegExp(section.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length;
+      expect(n, `${section.label} 展开态出现了 ${String(n)} 次`).toBe(1);
     }
-    // 顺序也钉住（顺序错乱同样是导航不可用的形态）
-    const idx = labels.map((l) => nav.indexOf(`>${l}<`));
-    expect(idx).toEqual([...idx].sort((a, b) => a - b));
-    // 「工作台」分组行恰一次，且夹在「快捷键」与「技能中心」之间（纯标记，不可点）
-    expect((nav.match(/>工作台</g) ?? []).length).toBe(1);
-    expect(nav.indexOf(">工作台<")).toBeGreaterThan(nav.indexOf(">快捷键<"));
-    expect(nav.indexOf(">工作台<")).toBeLessThan(nav.indexOf(">技能中心<"));
+    expect(nav).toContain('data-settings-dev-toggle=""');
+    expect(nav).toContain('aria-expanded="false"');
+    expect(nav).not.toContain(">运行内核<");
+    expect(expandedNav).toContain('aria-expanded="true"');
+    expect(expandedNav).toContain(">运行内核<");
   });
 
   it("不再出现第二个硬编码的导航渲染（回归哨兵）", () => {
@@ -494,18 +493,20 @@ describe("设置页左侧导航：一处事实源，不许重复", () => {
 });
 
 describe("设置页信息架构：导航分组与面板标题", () => {
-  it("导航按设置 / 工作台 / 系统三段分组，搜索仍保留；不重复工具栏的「设置」标题", () => {
+  it("导航按偏好 / 模型与能力 / 安全与数据 / 开发者四段分组，搜索仍保留；不重复工具栏的「设置」标题", () => {
     const html = renderToStaticMarkup(<SettingsPanel onClose={() => undefined} />);
     expect(html).toContain('class="sp-nav-head"');
     expect(html).not.toContain('class="sp-nav-title"');
     expect(html).toContain('aria-label="搜索设置分区"');
-    expect(html).toContain('class="sp-nav-group" data-group="settings"');
-    expect(html).toContain('class="sp-nav-group" data-group="workspace"');
-    expect(html).toContain('class="sp-nav-group" data-group="system"');
-    expect((html.match(/class="sp-nav-group"/g) ?? []).length).toBe(3);
-    expect(html.indexOf('data-group="settings"')).toBeLessThan(html.indexOf('data-group="workspace"'));
-    expect(html.indexOf('data-group="workspace"')).toBeLessThan(html.indexOf('data-group="system"'));
-    expect(html.indexOf(">关于与更新<")).toBeGreaterThan(html.indexOf('data-group="system"'));
+    expect(html).toContain('class="sp-nav-group" data-group="preferences"');
+    expect(html).toContain('class="sp-nav-group" data-group="models"');
+    expect(html).toContain('class="sp-nav-group" data-group="safety"');
+    expect(html).toContain('class="sp-nav-group" data-group="developer"');
+    expect((html.match(/class="sp-nav-group"/g) ?? []).length).toBe(4);
+    expect(html.indexOf('data-group="preferences"')).toBeLessThan(html.indexOf('data-group="models"'));
+    expect(html.indexOf('data-group="models"')).toBeLessThan(html.indexOf('data-group="safety"'));
+    expect(html.indexOf('data-group="safety"')).toBeLessThan(html.indexOf('data-group="developer"'));
+    expect(html.indexOf(">关于与更新<")).toBeGreaterThan(html.indexOf('data-group="safety"'));
   });
 });
 

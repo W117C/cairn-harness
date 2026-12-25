@@ -51,8 +51,11 @@ describe("技能信任接线", () => {
     expect(read("../src/renderer/styles.css")).toMatch(/\.plugin-skill \.skill-body/);
   });
 
-  it("插件命令与技能同进斜杠补全", () => {
-    expect(readAppSurface()).toContain("setSkills([...r.skills, ...r.commands])");
+  it("插件命令进斜杠补全；技能留在插件列表（两类不混列）", () => {
+    const app = readAppSurface();
+    expect(app).toContain("setSkills(r.skills)");
+    expect(app).toContain("setCommands(r.commands)");
+    expect(app).not.toContain("setSkills([...r.skills, ...r.commands])");
     expect(read("../../../src/main/state-handlers.ts")).toContain("commands: snap.plugins.flatMap((p) => p.commands");
   });
 

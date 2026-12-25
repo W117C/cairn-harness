@@ -2,7 +2,7 @@
 // 位置从「问候语下方」挪到「输入卡下方」——对照 Claude 桌面端：Project or folder 在输入框下，
 // 不和 hero 争视觉重心。弹层逻辑、命名一致性、键盘导航原样保留。
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import { Check, ChevronDown, Folder } from "lucide-react";
+import { Check, ChevronDown, Folder, SquarePen } from "lucide-react";
 import type { ProjectRecord } from "../../../../../src/main/ipc-protocol";
 import { AddProjectMenu } from "../components/AddProjectMenu";
 import { Popover } from "../components/Popover";
@@ -89,6 +89,25 @@ export function WorkbenchEmptyChip(props: WorkbenchEmptyChipProps): React.JSX.El
             onChange={(e) => { setChipQuery(e.target.value); }}
           />
           <div className="chip-list">
+            {chipQuery.trim() === "" && (
+              <>
+                <div className="pop-label">{STR.empty.recent}</div>
+                <button
+                  type="button"
+                  className={"menu-item" + (activeWorkspace === null ? " on" : "")}
+                  onClick={() => {
+                    closeChip();
+                    setActiveWorkspace(null);
+                    activeWorkspaceRef.current = null;
+                    touchWorkspace(null);
+                  }}
+                >
+                  <span className="mi-ico" aria-hidden="true"><SquarePen size={14} /></span>
+                  <span>{STR.empty.startFromScratch}</span>
+                  {activeWorkspace === null && <Check size={14} className="mi-check" aria-hidden="true" />}
+                </button>
+              </>
+            )}
             {chipRecent === null && <div className="menu-note">{STR.common.loading}</div>}
             {chipRecent !== null && chipList.length === 0 && (
               <div className="menu-note">{projects.length === 0 ? STR.empty.pickProject : STR.empty.noProjectMatch}</div>
@@ -97,6 +116,7 @@ export function WorkbenchEmptyChip(props: WorkbenchEmptyChipProps): React.JSX.El
               const registered = projects.some((x) => x.path === p.path);
               return (
                 <button
+                  type="button"
                   key={p.id}
                   className={"menu-item" + (p.path === activeWorkspace ? " on" : "")}
                   title={p.path}
@@ -115,10 +135,9 @@ export function WorkbenchEmptyChip(props: WorkbenchEmptyChipProps): React.JSX.El
                     }
                   }}
                 >
-                  <span className="mi-ico" aria-hidden="true"><Folder size={12} /></span>
+                  <span className="mi-ico" aria-hidden="true"><Folder size={14} /></span>
                   <span>{p.name || p.path.slice(p.path.lastIndexOf("/") + 1)}</span>
-                  <span className="sub">{p.path}</span>
-                  {p.path === activeWorkspace && <Check size={12} className="mi-check" aria-hidden="true" />}
+                  {p.path === activeWorkspace && <Check size={14} className="mi-check" aria-hidden="true" />}
                 </button>
               );
             })}

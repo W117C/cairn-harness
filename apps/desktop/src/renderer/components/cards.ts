@@ -25,6 +25,9 @@ export function clarifyFormValues(
         if (typeof raw !== "string" || raw === "") throw new Error(`「${q.question}」必答`);
         out[q.question] = raw;
       }
+    } else if (q.required === true) {
+      if (typeof raw !== "string" || raw.trim() === "") throw new Error(`「${q.question}」必答`);
+      out[q.question] = raw;
     } else if (typeof raw === "string" && raw.trim() !== "") {
       out[q.question] = raw;
     }

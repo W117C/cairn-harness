@@ -5,7 +5,8 @@
 // 「总是允许」二次确认（2.5s 无响应回退）。键盘面（P3-1 Step 3）：⏎ = 允许一次——只在卡**本体**
 // 聚焦时触发（按钮的原生 ⏎ 不抢、不双发）；**Esc 不做决议**保留（卡面明示口径 + 全局 Esc = 浮层
 // 优先/停止——拒绝不挂 Esc，防误触与语义打架；计划「按钮集合一致」前提核证不成立，偏差登记 §9）。
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { AskPayload } from "../../../../../src/main/ipc-protocol";
 import { AlertTriangle, BookOpen, ChevronDown, FileText, Globe, SquareTerminal, Timer } from "lucide-react";
 import { describeAsk } from "./cards";
@@ -40,13 +41,6 @@ export function ApprovalCard(props: {
   onDowngrade?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [alwaysArmed, setAlwaysArmed] = useState(false);
-  // 二次确认 2.5s 回退（持久提权值得一次确认）。
-  useEffect(() => {
-    if (!alwaysArmed) return;
-    const t = setTimeout(() => setAlwaysArmed(false), 2500);
-    return () => clearTimeout(t);
-  }, [alwaysArmed]);
   const a = props.ask;
   const digest = describeAsk(a);
   // 项目外附件与沙箱降级直跑（verify_exec）都是**本轮一次性**授权：不提供「本会话此类 / 总是允许」——
@@ -116,17 +110,27 @@ export function ApprovalCard(props: {
         {/* 动作次序（2026-10-31，R1）：拒绝 / 总是允许 / 允许一次（主钮最右）。
             与 open-claude-ui McpToolDecisionCard 的三阶决议同序；危险动作不摆在主位。 */}
         <button className="btn secondary" data-gate-reject onClick={() => props.onDecide(false)}>{STR.gate.reject}</button>
-        {!oneShot && (!alwaysArmed ? (
-          <button className="btn ghost" onClick={() => setAlwaysArmed(true)}>{STR.gate.alwaysAllow} <ChevronDown size={11} /></button>
-        ) : (
-          <>
-            <button className="btn ghost" onClick={() => props.onDecide(true, "session_kind")}>{STR.gate.confirmSessionKind}</button>
-            <button className="btn danger-text" onClick={() => props.onDecide(true, "always")}>{STR.gate.confirmAlways}</button>
-            <button className="btn ghost" onClick={() => setAlwaysArmed(false)}>{STR.gate.cancel}</button>
-          </>
-        ))}
-        {/* 2026-11-02：提示贴在次要动作后面，不再夹在 spacer 与主按钮之间把两枚动作挤开。 */}
-        <span className="consequence">{STR.gate.escHint}</span>
+        {!oneShot && (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button type="button" className="btn secondary" aria-haspopup="menu">
+                {STR.gate.alwaysAllow} <ChevronDown size={12} aria-hidden="true" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className="pop-rd" side="top" align="start" sideOffset={6}>
+                <DropdownMenu.Item className="menu-item" onSelect={() => props.onDecide(true, "session_kind")}>
+                  <span className="mi-label">{STR.gate.confirmSessionKind}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className="menu-item danger-text" onSelect={() => props.onDecide(true, "always")}>
+                  <span className="mi-label">{STR.gate.confirmAlways}</span>
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        )}
+        {/* 提示贴在次要动作后面，不再夹在 spacer 与主按钮之间把两枚动作挤开。 */}
+        <span className="consequence gate-esc-hint">{STR.gate.escHint}</span>
         <span className="spacer" />
         <button className="btn primary" data-gate-accept onClick={() => props.onDecide(true)}>{STR.gate.approve}</button>
       </div>

@@ -53,7 +53,7 @@ function contrast(a: Rgb, b: Rgb): number {
 describe("阶段 P 桌面色板", () => {
   const roles = ["bg-100", "bg-200", "bg-000", "bg-300", "bg-elevated", "text-000", "text-200", "text-400", "text-500"];
   const palettes = {
-    light: ["ffffff", "f7f7f6", "ffffff", "f2f1ef", "ffffff", "232320", "666660", "65635b", "65635b"],
+    light: ["ffffff", "f7f7f6", "ffffff", "f2f1ef", "ffffff", "232320", "52524c", "6e6c66", "6e6c66"],
     dark: ["191919", "1f1f1f", "242424", "262626", "292929", "eeeeee", "c0bfbd", "aaa9a6", "aaa9a6"],
   };
   for (const theme of ["light", "dark"] as const) {

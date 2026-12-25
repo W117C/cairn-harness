@@ -49,7 +49,7 @@ export function PageFrame(props: PageFrameProps): React.JSX.Element {
               />
             </label>
           )}
-          {filters.length > 0 && props.onFilter !== undefined && props.inlineFilter !== true && (
+          {filters.length > 0 && props.onFilter !== undefined && (
             <div className="page-frame-filter-chips" role="group" aria-label="筛选">
               {filters.map((filter) => (
                 <button
@@ -61,18 +61,6 @@ export function PageFrame(props: PageFrameProps): React.JSX.Element {
                 >{filter.label}</button>
               ))}
             </div>
-          )}
-          {filters.length > 0 && props.onFilter !== undefined && (
-            <select
-              className={"page-frame-filter" + (props.inlineFilter === true ? " page-frame-filter-inline" : "")}
-              aria-label="筛选"
-              value={selectedFilter}
-              onChange={(event) => { props.onFilter?.(event.target.value); }}
-            >
-              {filters.map((filter) => (
-                <option key={filter.id} value={filter.id}>{filter.label}</option>
-              ))}
-            </select>
           )}
           {props.actions}
           {props.onRefresh !== undefined && (

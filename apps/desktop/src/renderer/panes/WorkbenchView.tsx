@@ -1,5 +1,5 @@
 import { useInspectorLayout } from "../state/inspector-layout";
-import { runKey } from "../state/session-identity";
+import { runKey, workspaceForNewChat, workspaceHasRunning } from "../state/session-identity";
 import { composerThinking, thinkingChangeTarget } from "../state/thinking-selection";
 import { applySessionModelPick, saveSessionPrefs } from "../state/session-prefs";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,21 +14,27 @@ import { WaitingForModel } from "../components/CairnLoader";
 import { ChangeSummaryCard } from "../components/ChangeSummaryCard";
 import type { ChangesFocus } from "../components/ChangesPane";
 import { Composer } from "../components/Composer";
+import { TurnDiffChips } from "../components/DiffFileChip";
 import { ErrorStrip } from "../components/ErrorStrip";
 import { FindBar } from "../components/FindBar";
 import { ImportDiagnosisCard } from "../components/ImportDiagnosisCard";
 import { NoticeStrip } from "../components/NoticeStrip";
 import { OutlinePanel } from "../components/Outline";
 import { MODE_LABEL } from "../components/PermissionMenu";
-import { PluginSidebar } from "../components/PluginSidebar";
 import { QuickStarts } from "../components/QuickStarts";
 import { ShareDialog } from "../components/ShareDialog";
 import { SessionLoadNotice } from "../components/SessionLoadNotice";
 import { TitleBar } from "../components/TitleBar";
 import { type PaneKind } from "../components/panes";
 import { TurnProgress } from "../components/WorkStatusPanel";
+import { WorkProductBar, WorkProgressStrip } from "../components/WorkProductBar";
+import { BotGroupChat } from "../components/bots/BotGroupChat";
+import { lastTeamDispatchOf, productKind, progressVisible, showAcceptanceBar, showWorkProductBar, teamActivityOf } from "../derived/work-surface";
+import { useWorkDiagnosis } from "../state/work-diagnosis";
 import { todoProjection } from "../derived/todo";
-import { APP_DESTINATION_LABEL, PAGE_CONTEXT_ITEMS, pageForDestination } from "../navigation";
+import { turnStartedAtOf } from "../derived/run-status";
+import { roundOfEvent } from "../derived/session";
+import { APP_DESTINATION_LABEL, PAGE_CONTEXT_ITEMS, pageForDestination, type PageFilterItem } from "../navigation";
 import { STR } from "../strings";
 import { toast } from "../toast";
 import { DestinationWorkspace } from "./DestinationWorkspace";
@@ -47,6 +53,7 @@ const Stream = lazy(() => import("../components/Stream").then((m) => ({ default:
 
 export function WorkbenchView(deps: WorkbenchViewDeps) {
   const [pluginUpdateCount, setPluginUpdateCount] = useState(0);
+  const [contextItemsByPage, setContextItemsByPage] = useState<Partial<Record<string, readonly PageFilterItem[] | null>>>({});
   const [shareOpen, setShareOpen] = useState(false);
   const [fileTarget, setFileTarget] = useState<{ path: string; seq: number } | null>(null);
   const [sessionPreview, setSessionPreview] = useState<{ id: string; workspace?: string; title: string; seq: number } | null>(null);
@@ -75,7 +82,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     outlineCurrent, jumpToRound, unfoldAllTurns, foldAllTurns, askForActive, setMode, setLastNotice,
     pendingClarify, pendingPlan, composerZoneRef, editCtx, events, sendQueue, setEditCtx, setDraftRemap,
     draftRemapSeq, refreshSessions, setQueueFor, cancelRunHeal, resumeQueueFor, sendTo, queueLoading,
-    pendingSend, skills, composerLock, mode, stopped, usage, phaseLabel, phase, steps,
+    pendingSend, skills, commands, composerLock, mode, stopped, usage, phaseLabel, phase, steps,
     runSteps, chosenCtx, recentRefsBySession, noteRecentRef, promptHistory, noteDraft, injectedText,
     injectedTextSeq, draftRemap, draftRestore, sendWithGoal, configuredProviders, thinkingBySession,
     pendingThinking, setPendingThinking, force, selections, refreshProviderInfo, compactNow,
@@ -83,6 +90,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     setInspectorCollapsed, inspectorColRef, inspectorTriggerRef,
     closeInspectorAndRestoreFocus, jumpToEvent,
     handleRestoreSnapshot, toggleInspector, attachFromPane, pickSignal, handlePickResult, preview,
+    openPreview, exportActiveProject, requestPickElement,
     closePane, send, setPaneTabs, pluginSidebarWidth, setPluginSidebarWidthPersist, closePluginSidebar,
     fillPluginCommand, viewToast, cheatOpen, closeCheat, revertConfirm, setRevertConfirm, doRevertTurn,
     permissionGuard, projectRemoveConfirm, setProjectRemoveConfirm, doRemoveProject, archiveConfirm,
@@ -93,6 +101,18 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   } = deps;
 
   useUpdateNotice(setLastNotice);
+  const workDiagnosis = useWorkDiagnosis(runningActive || activeId === null ? null : activeWorkspace);
+  const workKind = productKind(
+    workDiagnosis === null ? null : { verdict: workDiagnosis.verdict, runKind: workDiagnosis.runKind },
+    workDiagnosis?.verdict === "supported",
+  );
+  const acceptVisible = showAcceptanceBar({ running: runningActive, hasSession: activeId !== null, events });
+  const teamChat = lastTeamDispatchOf(events);
+  const teamActivity = teamActivityOf(events);
+  useEffect(() => {
+    if (runningActive || workKind !== "webpage" || activeWorkspace === null) return;
+    void openPreview(activeWorkspace);
+  }, [runningActive, workKind, activeWorkspace, openPreview]);
   const navigation = useDesktopNavigation(destination, activeId, activeWorkspace, sessions, target => {
     if (target.page !== "chat") { openDestination(target.page); return; }
     if (target.id !== null) { openSession(target.id, target.workspace ?? undefined); return; }
@@ -127,7 +147,10 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   };
   const pendingSession = pendingSend && activeId === null;
   const page = pageForDestination(destination);
-  const pageItems = page === null ? [] : PAGE_CONTEXT_ITEMS[page];
+  const pageItems = page === null ? [] : (contextItemsByPage[page] ?? PAGE_CONTEXT_ITEMS[page]);
+  const handlePageContextItems = useCallback((targetPage: string, items: readonly PageFilterItem[] | null): void => {
+    setContextItemsByPage((prev) => (prev[targetPage] === items ? prev : { ...prev, [targetPage]: items }));
+  }, []);
   const openToolbarPane = (kind: PaneKind): void => {
     openPane(kind);
     setPaneTarget(prev => ({ kind, seq: (prev?.seq ?? 0) + 1 }));
@@ -150,7 +173,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
       const r = row.getBoundingClientRect();
       const above = r.top - 58;
       const below = window.innerHeight - r.bottom - 10;
-      const down = below > above;
+      const down = below >= 260 || below > above;
       pop.classList.toggle("down", down);
       pop.style.maxHeight = `${String(Math.max(160, Math.min(480, down ? below : above)))}px`;
     };
@@ -200,7 +223,17 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   const sidebarLoading = !sessionsLoaded && !sessionsLoadError;
   const providerDemo = providerInfo?.kind === "demo";
   const runningSetVal = runningSet.current;
+  // 预览自动刷新按「工作区里有没有会话在跑」判（不是只看当前会话）：切走会话不算收束，后台会话跑完也要刷。
+  const workspaceRunning = workspaceHasRunning(runningSetVal, activeWorkspace);
   const outcomesVal = outcomes.current;
+  const handleOpenSessionFromSidebar = useCallback((id: string, workspace?: string) => {
+    openSession(id, workspace);
+    if (destination !== "chat") openDestination("chat");
+  }, [openSession, destination, openDestination]);
+  const handleNewSessionFromSidebar = useCallback(() => {
+    newSession();
+    if (destination !== "chat") openDestination("chat");
+  }, [newSession, destination, openDestination]);
   const chatSidebar = useMemo(() => ({
     projects,
     sessions,
@@ -219,9 +252,9 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
     onRetryLoad: retrySessions,
     providerOk,
     providerDemo,
-    onOpen: openSession,
+    onOpen: handleOpenSessionFromSidebar,
     onPreviewSession,
-    onNewTask: newSession,
+    onNewTask: handleNewSessionFromSidebar,
     onOpenPalette: handleOpenPalette,
     onSwitchWorkspace,
     onAddProject: handleAddProject,
@@ -243,8 +276,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   }), [
     projects, sessions, activeId, activeWorkspace, runningSetVal, waitingIdSet, draftIds, outcomesVal,
     registryNotice, retryProjects, sidebarLoading, deps.sessionsRefreshing, sessionsLoadError,
-    sessionsLoadErrorDetail, retrySessions, providerOk, providerDemo, openSession, onPreviewSession,
-    newSession, handleOpenPalette, onSwitchWorkspace, handleAddProject, handleCloneProject,
+    sessionsLoadErrorDetail, retrySessions, providerOk, providerDemo, handleOpenSessionFromSidebar, onPreviewSession,
+    handleNewSessionFromSidebar, handleOpenPalette, onSwitchWorkspace, handleAddProject, handleCloneProject,
     onOpenNewProjectDialog, handleUpdateProject, handleRelocateProject, handleRemoveProject,
     handleRevealProject, renameSessionById, pinSessionById, forkSessionFromMenu, requestArchiveSession,
     openSessionInCli, onAssignSessionProject, onSessionWorktree, requestDeleteSession, onPickDirectory,
@@ -260,9 +293,23 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
   }), [onOpenSettingsDefault, onOpenAbout, onOpenUsage, onOpenShare, themePref, changeTheme]);
 
   const activeProjectLabel = activeWorkspace === null ? null
+    : workspaceForNewChat(activeWorkspace, projects) === null ? STR.workProduct.folder
     : (projects.find((p) => p.path === activeWorkspace)?.name ?? activeWorkspace.slice(activeWorkspace.lastIndexOf("/") + 1));
+  const revealWorkspace = activeWorkspace === null ? undefined : () => handleRevealProject({ path: activeWorkspace });
   const workTodos = useMemo(() => todoProjection(events, runningActive ? "turn" : "session"), [events, runningActive]);
-  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, activity, togglePanel, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, running: runningActive, phaseLabel, runSteps, todos: workTodos });
+  // 本轮起点（运行状态行的已运行时长读数）：事件流里最后一条主会话 user_message 的 ts。
+  const turnStartedAt = useMemo(() => turnStartedAtOf(events), [events]);
+  // 发送和收到本轮首条事件之间，上一轮交付仍是已完成状态。
+  const currentTurn = runningActive && turnStartedAt !== null && turnStartedAt >= (deps.runStartedAt ?? 0);
+  const runningRound = useMemo(() => currentTurn && deliveryTrailItems.length > 0
+    ? roundOfEvent(events, events.length) : null, [currentTurn, deliveryTrailItems, events]);
+  // 当前会话记录（同工作区优先，退化为按 id 找）：输入区与环境视图都读它的「独立工作区」标记。
+  const curSession = useMemo(() => activeId === null
+    ? null
+    : sessions.find((s) => s.id === activeId && (s.workspace ?? null) === (activeWorkspace ?? null))
+      ?? sessions.find((s) => s.id === activeId)
+      ?? null, [sessions, activeId, activeWorkspace]);
+  const { toolbarContext, toolbarCenter, toolbarAside, toolbarRight } = renderAppToolbar({ settingsOpen: settingsOpen || destination !== "chat", activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane: openToolbarPane, inspectorOpen: !inspectorCollapsed, activity, togglePanel, onToggleInspector: toggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, desktopMode: navigation.mode, running: runningActive, phaseLabel, runSteps, todos: workTodos });
 
   return (
     <div className="app" data-desktop-mode={navigation.mode}
@@ -291,6 +338,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
           onFilter={setPageFilter}
           onOpenDestination={openDestination}
           onSettings={onOpenSettingsDefault}
+          onOpenEvolve={() => { setSettingsSection("evolve"); setSettingsOpen(true); }}
           account={sidebarAccount}
           onStartResize={startSidebarDrag}
           onPersistWidth={persistSidebarWidth}
@@ -307,6 +355,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                     injectText(`@${handle} `);
                     openDestination("chat");
                   }}
+                  onOpenSchedules={() => { openDestination("automation"); }}
                 />
               ) : (
                 <AppPageBody
@@ -315,6 +364,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                   mutationBlocked={runningActive}
                   onPluginUpdateCount={(count) => { setPluginUpdateCount(count); }}
                   onOpenSection={(id) => { setSettingsSection(id); setSettingsOpen(true); }}
+                  onContextItems={(items) => { handlePageContextItems(next, items); }}
                   {...(next === destination ? { filter: pageFilter, onFilter: setPageFilter } : {})}
                 />
               )}
@@ -339,7 +389,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               />
               {showEmpty ? (
                 <WorkbenchEmptySurface
-                  greeting={navigation.mode === "code" ? STR.empty.greetingCode : STR.empty.greetingAsk}
+                  greeting={STR.empty.greetingAsk}
                   lastError={lastError}
                   clearLastError={clearLastError}
                   activeId={activeId}
@@ -380,6 +430,17 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                           actions={streamActions}
                         />
                       </Suspense>
+                      {progressVisible(runningActive) && (
+                        <WorkProgressStrip running={runningActive} phaseLabel={phaseLabel} />
+                      )}
+                      {teamChat !== null && (
+                        <BotGroupChat
+                          teamName={teamChat.handle}
+                          activity={teamActivity}
+                          onApprove={() => { void send(`@${teamChat.handle} 同意，按刚才的分工继续`); }}
+                          onStop={() => { if (activeId !== null) cancelRunHeal(activeId, activeWorkspace); }}
+                        />
+                      )}
                       {runningActive && workTodos !== null && workTodos.total > 0 && (
                         <TurnProgress key={activeId} todos={workTodos} />
                       )}
@@ -388,18 +449,17 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                         const tailItems = lastIdx >= 0 ? deliveryTrailItems.slice(lastIdx) : [];
                         const olderItems = lastIdx >= 0 ? deliveryTrailItems.slice(0, lastIdx) : [];
                         const showEarlier = activeId !== null && deliveryExpandedFor === activeId;
-                        const renderItem = (item: (typeof deliveryTrailItems)[number]): React.ReactNode => (
-                          <ChangeSummaryCard
-                            key={`d${String(item.delivery.round)}`}
-                            delivery={item.delivery}
-                            onOpenChanges={(path) => {
-                              changesFocusSeq.current += 1;
-                              const file = item.delivery.files.find((f) => f.path === path);
-                              setChangesFocus({ round: item.delivery.round, path, snapshotId: file?.snapshotId, seq: changesFocusSeq.current });
-                              openToolbarPane("changes");
-                            }}
-                          />
-                        );
+                        const renderItem = ({ delivery }: (typeof deliveryTrailItems)[number]): React.ReactNode => {
+                          const openFile = (path: string) => {
+                            changesFocusSeq.current += 1;
+                            const file = delivery.files.find((f) => f.path === path);
+                            setChangesFocus({ round: delivery.round, path, snapshotId: file?.snapshotId, seq: changesFocusSeq.current });
+                            openToolbarPane("changes");
+                          };
+                          return delivery.round === runningRound
+                            ? <TurnDiffChips key={delivery.round} files={delivery.files} onOpenFile={openFile} onOpenAll={() => openToolbarPane("changes")} />
+                            : <ChangeSummaryCard key={delivery.round} delivery={delivery} onOpenChanges={openFile} />;
+                        };
                         return (
                           <>
                             {olderItems.length > 0 && (
@@ -419,6 +479,20 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                           </>
                         );
                       })()}
+                      {activeId !== null && !runningActive && showWorkProductBar(workKind, acceptVisible) && (
+                        <WorkProductBar
+                          kind={workKind}
+                          summary={workDiagnosis?.summary ?? ""}
+                          {...(workDiagnosis?.hint !== undefined ? { hint: workDiagnosis.hint } : {})}
+                          showAccept={acceptVisible}
+                          onPreview={() => { if (activeWorkspace !== null) void openPreview(activeWorkspace); }}
+                          onPick={() => { requestPickElement(); }}
+                          onTryRun={() => { if (activeWorkspace !== null) void openPreview(activeWorkspace); }}
+                          onReveal={revealWorkspace}
+                          onAccept={() => { setLastNotice(STR.workProduct.accepted); }}
+                          onRevise={() => { focusComposer(); }}
+                        />
+                      )}
                     </div>
                   </div>
                   <div className="stream-fade-bottom" data-on={!stick.stuck} aria-hidden="true" />
@@ -508,8 +582,21 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                     />
                   ) : undefined}
                   projectLabel={activeProjectLabel}
+                  onRevealWorkspace={revealWorkspace}
                   branch={emptyData?.branch ?? null}
+                  isGitRepo={emptyData?.isGitRepo === true}
+                  {...(() => {
+                    if (curSession === null || activeWorkspace === null) return {};
+                    return {
+                      isolated: curSession.isolated === true,
+                      onToggleWorktree: () => {
+                        if (curSession.isolated === true) setWtDiscard(curSession);
+                        else void sessionWorktreeOp("create", curSession);
+                      },
+                    };
+                  })()}
                   skills={skills}
+                  commands={commands}
                   disabled={composerLock !== null}
                   {...(composerLock !== null ? { disabledReason: composerLock } : {})}
                   mode={mode}
@@ -524,6 +611,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                   phase={phase}
                   steps={steps}
                   runSteps={runSteps}
+                  turnStartedAt={turnStartedAt}
+                  onOpenActivity={() => { if (inspectorCollapsed) toggleInspector(); setActivity(true); }}
                   {...(chosenCtx !== undefined ? { ctxWindow: chosenCtx } : {})}
                   workspacePath={activeWorkspace}
                   recentRefs={activeId !== null ? recentRefsBySession.current.get(activeId) ?? [] : []}
@@ -545,8 +634,8 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                       const info = MODE_LABEL[m];
                       setLastNotice(
                         runningActive
-                          ? `权限档已切到「${info.label}」（${info.desc}）——本轮仍在原档下跑，下一条消息起生效`
-                          : `权限档已切到「${info.label}」——${info.desc}`,
+                          ? `权限档已切到「${info.label}」（已立即生效）`
+                          : `权限档已切到「${info.label}」`,
                       );
                     }).catch((err: unknown) => {
                       setLastError(`权限档保存失败：${err instanceof Error ? err.message : String(err)}`);
@@ -567,6 +656,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
                     activeId, activeWorkspace, registryId, selections, force, providerInfo, refreshProviderInfo, setLastError,
                   })}
                   onOpenSettings={() => setSettingsOpen(true)}
+                  onOpenPlugins={() => openDestination("plugins")}
                   modelSessionOverride={activeId !== null && selections.current.has(runKey(activeWorkspace, activeId))}
                   onCompact={() => { compactNow(); }}
                   menuSignal={composerMenuSignal}
@@ -578,7 +668,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               {showEmpty && (
                 <>
                   <QuickStarts
-                    items={navigation.mode === "code" ? emptyData?.quickStarts ?? [] : STR.quickStarts.everyday}
+                    items={STR.quickStarts.everyday}
                     firstRunSub={null}
                     onPick={(t) => { injectText(t); }}
                   />
@@ -587,7 +677,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
               )}
             </main>
           </Panel>
-          {activeId !== null && <WorkbenchInspector
+          <WorkbenchInspector
             activity={activity}
             inspectorRef={inspectorRef}
             inspectorDefault={inspectorDefault}
@@ -624,15 +714,32 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
             pickSignal={pickSignal}
             handlePickResult={handlePickResult}
             preview={preview}
+            workspaceRunning={workspaceRunning}
             browserLinkTarget={browserLinkTarget}
             destination={destination}
             settingsOpen={settingsOpen}
             send={send}
             setPaneTabs={setPaneTabs}
-          />}
+            setActivity={setActivity}
+            onInvokePlugin={fillPluginCommand}
+            isGitRepo={emptyData?.isGitRepo === true}
+            isolated={curSession?.isolated === true}
+            onOpenDestination={openDestination}
+            onOpenSettingsSection={(section) => { setSettingsSection(section); setSettingsOpen(true); }}
+            onOpenChangesFile={(path, snapshotId) => {
+              changesFocusSeq.current += 1;
+              const round = deliveryTrailItems.find((it) => it.delivery.files.some((f) => f.path === path))?.delivery.round
+                ?? deliveryTrailItems[deliveryTrailItems.length - 1]?.delivery.round ?? 1;
+              setChangesFocus({
+                round, path,
+                ...(snapshotId !== undefined ? { snapshotId } : {}),
+                seq: changesFocusSeq.current,
+              });
+              openToolbarPane("changes");
+            }}
+          />
         </Group>
         </DestinationWorkspace>
-        {destination === "chat" && pluginSidebarOpen && <PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} />}
       </div>
       <WorkbenchModals
         viewToast={viewToast}
@@ -672,6 +779,7 @@ export function WorkbenchView(deps: WorkbenchViewDeps) {
         setFileTarget={setFileTarget}
         handlePaletteAction={handlePaletteAction}
         skills={skills}
+        commands={commands}
         injectText={injectText}
         activeId={activeId}
         startBarRename={startBarRename}

@@ -44,6 +44,16 @@ describe("窗口工作区归属", () => {
     expect(context.run(a, () => context.require())).toBe("A2");
   });
 
+  it("选择成功后当前调用读取已校验的规范目录，清空后不会再加载原目录的配置", async () => {
+    const context = new WindowWorkspaceContext(async () => "/canonical");
+    await context.run({}, async () => {
+      await context.select("/alias");
+      expect(context.current()).toBe("/canonical");
+      await context.select("");
+      expect(context.current()).toBeNull();
+    });
+  });
+
   it("较早的慢校验不能覆盖较新的选择", async () => {
     const slow = deferred<string | null>();
     const context = new WindowWorkspaceContext(async (path) => path === "slow" ? slow.promise : path);
@@ -72,6 +82,40 @@ describe("窗口工作区归属", () => {
     await context.run(owner, () => context.select("A"));
     expect((await context.run(owner, () => context.select("/"))).ok).toBe(false);
     expect(context.run(owner, () => context.require())).toBe("A");
+  });
+
+  it("peek 只看已有工作区，不分配临时目录", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    let created = 0;
+    context.run(owner, () => {
+      expect(context.peek()).toBeNull();
+    });
+    expect(created).toBe(0);
+    const temp = context.run(owner, () => context.resolveOrTemp(() => {
+      created += 1;
+      return "/tmp/work";
+    }));
+    expect(temp).toBe("/tmp/work");
+    expect(context.run(owner, () => context.peek())).toBe("/tmp/work");
+    await context.run(owner, () => context.select("A"));
+    expect(context.run(owner, () => context.peek())).toBe("A");
+  });
+
+  it("同一对话复用预先分配的目录，回首页后新建，打开历史仍回原目录", async () => {
+    const context = new WindowWorkspaceContext(async (path) => path);
+    const owner = {};
+    let count = 0;
+    const resolve = () => context.run(owner, () => context.resolveOrTemp(() => "/work/" + ++count));
+    expect(resolve()).toBe("/work/1");
+    expect(resolve()).toBe("/work/1");
+    await context.run(owner, () => context.select("/work/1"));
+    await context.run(owner, () => context.select(""));
+    expect(context.run(owner, () => context.peek())).toBeNull();
+    expect(resolve()).toBe("/work/2");
+    await context.run(owner, () => context.select("/work/1"));
+    expect(resolve()).toBe("/work/1");
+    expect(count).toBe(2);
   });
 
   it("关窗使未完成的校验失效，不把旧工作区复活", async () => {

@@ -7,37 +7,33 @@ import { readAppSurface } from "./helpers/app-surface";
 const read = (...parts: string[]): string => readFileSync(join(__dirname, "..", "src", "renderer", ...parts), "utf8");
 
 describe("mod 侧栏", () => {
-  it("App 接线：状态持久化 + ⌘⌥M + 条件渲染", () => {
+  it("App 接线：状态持久化 + ⌘⌥B + 统一右栏 plugins 标签页", () => {
     const app = readAppSurface();
-    expect(app).toContain('localStorage.getItem("cairn.pluginSidebar")');
+    expect(app).toContain('localStorage.setItem("cairn.pluginSidebar", paneTabs.includes("plugins") ? "1" : "0")');
     expect(app).toContain("h.togglePluginSidebar()");
-    expect(app).toContain("{destination === \"chat\" && pluginSidebarOpen && <PluginSidebar width={pluginSidebarWidth} onWidth={setPluginSidebarWidthPersist} onClose={closePluginSidebar} onInvoke={fillPluginCommand} />}");
+    expect(app).toContain('kind === "plugins"');
+    expect(app).toContain("onInvokePlugin={fillPluginCommand}");
     expect(app).toContain('aria-label="插件侧栏"');
-    expect(app).toContain('aria-controls="mod-sidebar"');
+    expect(app).toContain('aria-controls="pane-plugins"');
     expect(app).toContain('checked={props.pluginSidebarOpen}');
     expect(app).toContain('onCheckedChange={props.onTogglePluginSidebar}');
     expect(app).toContain('onTogglePluginSidebar={togglePluginSidebar}');
   });
 
-  it("侧栏组件复用 PluginSurface，并有关闭按钮", () => {
-    const sidebar = read("components", "PluginSidebar.tsx");
-    expect(sidebar).toContain("<PluginSurface");
-    expect(sidebar).toContain("STR.pluginSidebar.close");
-    expect(sidebar).toContain("aria-label={STR.pluginSidebar.aria}");
-    expect(sidebar).toContain("closeRef.current?.focus()");
+  it("统一右栏 plugins 标签页复用 PluginSurface，并有关闭按钮", () => {
+    const dock = read("components", "PaneDock.tsx");
+    expect(dock).toContain('id="pane-plugins"');
+    expect(dock).toContain("<PluginSurface");
+    expect(dock).toContain("onInvoke: props.onInvokePlugin");
+    expect(dock).toContain("props.onClose(kind)");
+    expect(dock).toContain("关闭${PANE_META[kind].label}窗格");
   });
 
   it("Esc 优先关闭侧栏，且关闭时写回 localStorage", () => {
     const app = readAppSurface();
     expect(app).toContain("if (h.pluginSidebarOpen) { e.preventDefault(); h.closePluginSidebar(); return; }");
-    // 2026-11-02 形状适配：关闭动作不再自己写盘，改由 `useChrome` 里一条 effect 统一按
-    // pluginSidebarOpen 写 "1"/"0"（state/chrome.ts:132，closePluginSidebar 只把状态置 false）。
-    // 本条钉的是「关掉要落盘、重启后不复活」，落盘位置从 close 处理器搬到真源那一条，
-    // 断言跟着搬；`localStorage.setItem("cairn.pluginSidebar", "0")` 那种内联写法已经不在了。
-    expect(app).toContain('localStorage.setItem("cairn.pluginSidebar", pluginSidebarOpen ? "1" : "0")');
-    expect(app).toContain("setPluginSidebarOpen(false)");
-    expect(app).toContain('active.closest(".mod-sidebar")');
-    expect(app).toContain("document.querySelector<HTMLElement>('[aria-label=\"工作台工具\"]')?.focus()");
+    expect(app).toContain('localStorage.setItem("cairn.pluginSidebar", paneTabs.includes("plugins") ? "1" : "0")');
+    expect(app).toContain('closePane("plugins")');
   });
 
   it("命令行可「填入」到 Composer，不直接发送", () => {
@@ -48,31 +44,28 @@ describe("mod 侧栏", () => {
     expect(page).toContain("STR.pluginSurface.fill");
   });
 
-  it("宽度可拖/可键盘调，280–420 持久化", () => {
+  it("统一右栏宽度可调（320–650）并持久化", () => {
     const app = readAppSurface();
-    const sidebar = read("components", "PluginSidebar.tsx");
-    expect(app).toContain('localStorage.getItem("cairn.pluginSidebarWidth")');
-    expect(app).toContain('localStorage.setItem("cairn.pluginSidebarWidth"');
-    expect(sidebar).toContain('role="separator"');
-    expect(sidebar).toContain('aria-valuemin={280}');
-    expect(sidebar).toContain('aria-valuemax={420}');
-    expect(sidebar).toContain('e.key === "ArrowLeft" ? 10 : -10');
-    expect(sidebar).toContain("onDoubleClick={() => { props.onWidth(340); }}");
+    const inspector = read("panes", "workbench-inspector.tsx");
+    expect(app).toContain('localStorage.getItem("cairn.inspector.width")');
+    expect(app).toContain('localStorage.setItem("cairn.inspector.width"');
+    expect(inspector).toContain("<Separator className=\"pane-handle\" aria-label=\"调整检查器宽度\" />");
+    expect(inspector).toContain("minSize={320}");
+    expect(inspector).toContain("maxSize={650}");
   });
 
-  it("窄窗覆盖层点外部收起，宽窗不抢点击", () => {
-    const sidebar = read("components", "PluginSidebar.tsx");
-    expect(sidebar).toContain('document.addEventListener("pointerdown", onDown, true)');
-    expect(sidebar).toContain("if (window.innerWidth > 1120) return;");
-    expect(sidebar).toContain("props.onClose();");
-  });
-
-  it("CSS 是挤窄主栏的布局列，最小 280px", () => {
+  it("窄窗覆盖层点遮罩收起，宽窗不抢点击", () => {
+    const inspector = read("panes", "workbench-inspector.tsx");
     const css = read("styles.css");
-    const block = css.slice(css.indexOf(".mod-sidebar {"), css.indexOf("}", css.indexOf(".mod-sidebar {")));
-    expect(block).toContain("position: relative");
-    expect(block).toContain("height: 100%");
-    expect(block).toContain("min-width: 280px");
+    expect(inspector).toContain('className="panel-shade"');
+    expect(inspector).toContain("onClick={closeInspectorAndRestoreFocus}");
+    expect(css).toContain(".panel-shade");
+    expect(css).toContain("@media (max-width: 1120px)");
+  });
+
+  it("统一右栏 plugins 面板位于主布局内且保留窄窗断点", () => {
+    const css = read("styles.css");
+    expect(css).toContain(".mod-plugin-surface .page-frame");
     expect(css).toContain(".shell { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;");
     expect(css).toContain("@media (max-width: 1120px)");
     expect(css).toContain("position: fixed; top: var(--titlebar-height); right: 0; bottom: 0; z-index: 70;");

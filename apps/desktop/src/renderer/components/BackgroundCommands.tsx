@@ -10,7 +10,16 @@ function label(task: BackgroundTaskStatus): string {
   return `已退出 (${String(task.exitCode)})`;
 }
 
-export function BackgroundCommands({ sessionId, workspace }: { sessionId: string; workspace: string | undefined }): React.JSX.Element | null {
+export function BackgroundCommands(props: {
+  sessionId: string;
+  workspace: string | undefined;
+  /** 窗格启动器的「后台任务」页：没有任务也给一句诚实的空态（默认不摆——老调用面保持静默）。 */
+  showEmpty?: boolean;
+  /** 空态主句 + 一句怎么才会有的说明（只在 showEmpty 时用）。 */
+  emptyNote?: string;
+  emptyHint?: string;
+}): React.JSX.Element | null {
+  const { sessionId, workspace } = props;
   const [tasks, setTasks] = useState<BackgroundTaskStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<string | null>(null);
@@ -35,7 +44,15 @@ export function BackgroundCommands({ sessionId, workspace }: { sessionId: string
     return () => { alive = false; window.clearInterval(timer); };
   }, [sessionId, workspace, tasks.length]);
 
-  if (tasks.length === 0) return null;
+  if (tasks.length === 0) {
+    if (props.showEmpty !== true) return null;
+    return (
+      <div className="bg-empty" role="status">
+        <p>{props.emptyNote ?? "当前没有后台命令。"}</p>
+        {props.emptyHint !== undefined && <p className="bg-empty-hint">{props.emptyHint}</p>}
+      </div>
+    );
+  }
   const running = tasks.filter((task) => !task.done).length;
   const stop = async (id: string) => {
     setStopping(id);

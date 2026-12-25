@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { ArrowRight, CircleCheck, CircleDashed, CircleDot } from "lucide-react";
 import { STR } from "../strings";
 import { currentTodoText, type TodoProjection } from "../derived/todo";
+import "./turn-progress-card.css";
 
 export interface WorkStatusProps {
   running: boolean;
@@ -39,9 +40,10 @@ function TaskItems({ todos, itemsRef }: { todos: TodoProjection; itemsRef?: Reac
 }
 
 export function TurnProgress({ todos }: { todos: TodoProjection }) {
+  // 2026-12-22 参考版式：无标题卡——summary 只留读屏可达（视觉上收起），卡片本身只呈现清单。
   return (
     <details className="turn-progress" open>
-      <summary>任务进度 <span className="ws-count">{todos.done}/{todos.total}</span></summary>
+      <summary className="tp-head"><span>任务进度</span><span className="ws-count">{todos.done}/{todos.total}</span></summary>
       <TaskItems todos={todos} />
     </details>
   );

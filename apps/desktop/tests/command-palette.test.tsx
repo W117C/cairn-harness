@@ -68,7 +68,7 @@ describe("① PaletteContent SSR（命令面板内容面）", () => {
     expect(html).toContain("改登录页");
     expect(html).toContain("cairn");
     // 设置页目的地链路在（分区入口样例）
-    expect(html).toContain("模型与 Provider");
+    expect(html).toContain("模型与服务商");
     // 一级页面目的地独立成组，不再冒充设置分区。
     expect(html).toContain("页面");
     expect(html).toContain("对话");
@@ -358,7 +358,7 @@ describe("⑦ 搜索行的焦点不再是「面板里嵌一个小框」（2026-1
   it("焦点改由搜索行自己的下缘亮起来（结构性提示，不是把焦点提示删掉）", () => {
     // 反向自证：不是「看不见焦点也没关系」——焦点换成了这一行的下边框。
     expect(ruleOf(".cp-search:focus-within")).toContain("border-bottom-color");
-    expect(ruleOf(".cp-search:focus-within")).toContain("var(--accent-control)");
+    expect(ruleOf(".cp-search:focus-within")).toContain("hsl(var(--text-400))");
     // 搜索行本身仍带下边框（改的是颜色那一格，不是把边框去掉）。
     expect(ruleOf(".cp-search {")).toContain("border-bottom: 1px solid var(--hairline)");
   });

@@ -1,13 +1,15 @@
 // Composer 弹层与附件落盘手柄（从 Composer.tsx 抽出：Composer 曾贴 1200 行帽，I4）。
 // 零反向依赖 Composer.tsx；全部可见文案走 STR，零裸中文。
-import type { DragEvent } from "react";
-import { ChevronRight, FileText, Folder, Image as ImageIcon } from "lucide-react";
-import type { RunAttachmentReference } from "../../../../../src/main/ipc-protocol";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { ArrowUpRight, ChevronRight, FileText, Folder, Image as ImageIcon, Paperclip, Plug, Shield, SquareTerminal } from "lucide-react";
+import type { InstalledPluginRecord, PermissionMode, RunAttachmentReference } from "../../../../../src/main/ipc-protocol";
 import { toast } from "../toast";
 import { classifyDrop } from "../sessions-view";
 import { mentionBreadcrumb } from "../mention";
 import { DRAFTS_KEY } from "../drafts";
 import { STR } from "../strings";
+import type { SlashSkill } from "../slash";
+import { MODE_LABEL, PermissionMenu } from "./PermissionMenu";
 import { Popover } from "./Popover";
 import { baseNameOf, fileIconKind, filePathOf } from "./composer-helpers";
 
@@ -201,28 +203,166 @@ export function ComposerMentionMenu(props: {
   );
 }
 
-/** ＋附件菜单内容（四入口零路径手输——上传文件…/添加文件夹…/粘贴截图（⌘V）/引用最近文件）。 */
+/** `/plugin:skill` → 插件名分组；散装技能（无命名空间）不进来。 */
+export function groupSkillsByPlugin(skills: readonly SlashSkill[]): Map<string, SlashSkill[]> {
+  const byPlugin = new Map<string, SlashSkill[]>();
+  for (const s of skills) {
+    const raw = s.invoke.trim().replace(/^\/+/, "");
+    const colon = raw.indexOf(":");
+    if (colon <= 0) continue;
+    const prefix = raw.slice(0, colon);
+    const list = byPlugin.get(prefix);
+    if (list === undefined) byPlugin.set(prefix, [s]);
+    else list.push(s);
+  }
+  return byPlugin;
+}
+
+function pluginRowKey(p: InstalledPluginRecord): string {
+  return `plugin:${p.scope}:${p.workspace ?? ""}:${p.entryId}`;
+}
+
+/** ＋菜单（四行主菜单：添加文件或图片 / 斜杠命令 › / 插件 › / 权限模式 ›）。 */
 export function ComposerAttachMenu(props: {
   open: boolean;
-  showSkillsEntry: boolean;
-  recentRefs: readonly string[];
-  recentOpen: boolean;
-  onToggleRecent: () => void;
+  mode: PermissionMode;
+  onModeChange: (mode: PermissionMode) => void;
+  skills: readonly SlashSkill[];
+  commands: readonly SlashSkill[];
+  initialSub?: "commands" | "plugins" | "perm" | null;
+  onOpenPlugins?: () => void;
+  onInsertSkill?: (name: string) => void;
   onClose: () => void;
   onAddToken: (token: "/" | "@") => void;
   onPickFiles?: () => Promise<string[] | null>;
-  onPickDirectory?: () => Promise<string | null>;
-  onPasteClipboard: () => void;
   inWorkspace: (p: string) => boolean;
   addAttachment: (item: AttachmentItem) => void;
+  anchorRef?: React.RefObject<HTMLDivElement | null>;
 }): React.JSX.Element {
+  const [sub, setSub] = useState<"commands" | "plugins" | "perm" | null>(props.initialSub ?? null);
+  const [subQuery, setSubQuery] = useState("");
+  const [installed, setInstalled] = useState<InstalledPluginRecord[] | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [openDown, setOpenDown] = useState(false);
+  const [popStyle, setPopStyle] = useState<CSSProperties>({ minWidth: 224, left: 0, top: "auto", bottom: "calc(100% + 6px)" });
+  const [subStyle, setSubStyle] = useState<CSSProperties>({ top: 0, bottom: "auto" });
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!props.open) {
+      setSub(null);
+      setSubQuery("");
+      setPreviewKey(null);
+      return;
+    }
+    if (props.initialSub !== undefined) setSub(props.initialSub);
+  }, [props.open, props.initialSub]);
+
+  useEffect(() => {
+    // 命令与插件两个子菜单共用一份搜索词：换面就清空，别把插件过滤词带进命令列表。
+    setPreviewKey(null);
+    setSubQuery("");
+  }, [sub]);
+
+  useLayoutEffect(() => {
+    if (!props.open || typeof window === "undefined") return;
+    const anchor = props.anchorRef?.current;
+    if (anchor === null || anchor === undefined) return;
+    const slotRect = anchor.getBoundingClientRect();
+    const cardEl = anchor.closest<HTMLElement>("[data-composer-card]");
+    const below = Math.max(0, Math.floor(window.innerHeight - slotRect.bottom - 8));
+    const above = Math.max(0, Math.floor(slotRect.top - 44));
+    const isHero = cardEl?.dataset.phase === "hero";
+    const down = isHero ? below >= 190 || below >= above : below > above;
+    setOpenDown(down);
+    setPopStyle(down
+      ? { minWidth: 224, left: 0, top: "calc(100% + 10px)", bottom: "auto" }
+      : { minWidth: 224, left: 0, top: "auto", bottom: "calc(100% + 10px)" });
+  }, [props.open, props.anchorRef]);
+
+  useLayoutEffect(() => {
+    if (!props.open || sub === null || typeof window === "undefined") return;
+    const menuEl = popRef.current;
+    if (menuEl === null) return;
+    const r = menuEl.getBoundingClientRect();
+    const belowFromTop = Math.max(0, Math.floor(window.innerHeight - r.top - 12));
+    const aboveFromBottom = Math.max(0, Math.floor(r.bottom - 44));
+    const desired = sub === "plugins" ? 440 : sub === "commands" ? 320 : 176;
+    if (belowFromTop >= desired) {
+      setSubStyle({ top: 0, bottom: "auto", maxHeight: Math.min(desired, belowFromTop) });
+    } else if (aboveFromBottom >= belowFromTop) {
+      setSubStyle({ top: "auto", bottom: 0, maxHeight: Math.min(desired, aboveFromBottom) });
+    } else {
+      // 上下都不够 desired 时把子菜单上移到窗口内留 12px 边距，列表内部滚动。
+      const maxH = Math.max(160, Math.min(desired, window.innerHeight - 56));
+      const shiftUp = Math.min(Math.max(0, r.top - 44), Math.max(0, r.top + maxH - (window.innerHeight - 12)));
+      setSubStyle({ top: -Math.round(shiftUp), bottom: "auto", maxHeight: maxH });
+    }
+  }, [props.open, sub, openDown]);
+
+  useEffect(() => {
+    if (!props.open || sub !== "plugins") return;
+    const frame = requestAnimationFrame(() => { searchRef.current?.focus({ preventScroll: true }); });
+    if (installed !== null) return () => cancelAnimationFrame(frame);
+    if (typeof window === "undefined" || typeof window.agent?.pluginsInstalled !== "function") {
+      setInstalled([]);
+      return () => cancelAnimationFrame(frame);
+    }
+    let alive = true;
+    void window.agent.pluginsInstalled().then(
+      (list) => { if (alive) setInstalled(list); },
+      () => { if (alive) setInstalled([]); },
+    );
+    return () => { alive = false; cancelAnimationFrame(frame); };
+  }, [props.open, sub, installed]);
+
+  const q = subQuery.trim().toLowerCase();
+  const byPlugin = useMemo(() => groupSkillsByPlugin(props.skills), [props.skills]);
+  const matchedPlugins = useMemo(
+    () => (installed ?? []).filter((p) => {
+      if (q === "") return true;
+      if (p.manifestName.toLowerCase().includes(q) || p.entryId.toLowerCase().includes(q)) return true;
+      const skills = byPlugin.get(p.manifestName) ?? byPlugin.get(p.entryId) ?? [];
+      return skills.some((s) => s.invoke.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
+    }),
+    [installed, q, byPlugin],
+  );
+  const pluginRows = useMemo(
+    () => matchedPlugins.map((plugin) => ({
+      plugin,
+      skills: byPlugin.get(plugin.manifestName) ?? byPlugin.get(plugin.entryId) ?? [],
+    })),
+    [matchedPlugins, byPlugin],
+  );
+  const commandRows = useMemo(
+    () => props.commands.filter((c) => q === "" || c.invoke.toLowerCase().includes(q) || c.description.toLowerCase().includes(q)),
+    [props.commands, q],
+  );
+  const activePreview = useMemo(() => {
+    if (previewKey === null) return null;
+    for (const row of pluginRows) {
+      if (pluginRowKey(row.plugin) === previewKey && row.skills.length > 0) {
+        return { kind: "plugin" as const, plugin: row.plugin, skills: row.skills };
+      }
+    }
+    return null;
+  }, [previewKey, pluginRows]);
+  const pickSkill = (skill: SlashSkill, name: string): void => {
+    if (props.onInsertSkill !== undefined) props.onInsertSkill(name);
+    else props.onAddToken("/");
+    props.onClose();
+  };
+
   return (
-    <Popover open={props.open} up role="menu" style={{ minWidth: 270 }}>
-      <div className="pop-label">{STR.composer.attachLabel}</div>
+    <Popover open={props.open} up={!openDown} role="menu" className="plus-menu" style={popStyle}>
+      <div className="plus-menu-inner" ref={popRef}>
       {props.onPickFiles !== undefined && (
         <button
-          className="menu-item"
+          type="button"
+          className="menu-item plus-item"
           role="menuitem"
+          onPointerEnter={() => setSub(null)}
           onClick={() => {
             props.onClose();
             void props.onPickFiles?.().then((files) => {
@@ -231,58 +371,177 @@ export function ComposerAttachMenu(props: {
             }, () => undefined);
           }}
         >
-          <span>{STR.composer.attachUpload}</span><span className="sub">{STR.composer.attachUploadSub}</span>
-        </button>
-      )}
-      <button className="menu-item" role="menuitem" onClick={() => props.onAddToken("@")}>{STR.composer.reference}<span className="sub">@</span></button>
-      {props.showSkillsEntry && <button className="menu-item" role="menuitem" onClick={() => props.onAddToken("/")}>{STR.composer.skills}<span className="sub">/</span></button>}
-      {props.onPickDirectory !== undefined && (
-        <button
-          className="menu-item"
-          role="menuitem"
-          onClick={() => {
-            props.onClose();
-            void props.onPickDirectory?.().then((dir) => {
-              if (dir !== null && dir !== "") {
-                props.addAttachment({ path: dir, kind: "directory", explicit: true });
-              }
-            }, () => undefined);
-          }}
-        >
-          <span>{STR.composer.attachFolder}</span><span className="sub">{STR.composer.attachFolderSub}</span>
+          <span className="mi-ico" aria-hidden="true"><Paperclip size={15} /></span>
+          <span className="plus-label">{STR.composer.attachFilesOrPhotos}</span>
         </button>
       )}
       <button
-        className="menu-item"
+        type="button"
+        className={"menu-item plus-item" + (sub === "commands" ? " active" : "")}
         role="menuitem"
-        onClick={() => { props.onClose(); props.onPasteClipboard(); }}
+        aria-haspopup="menu"
+        aria-expanded={sub === "commands"}
+        onPointerEnter={() => setSub("commands")}
+        onClick={() => setSub((cur) => (cur === "commands" ? null : "commands"))}
       >
-        <span>{STR.composer.attachPaste}</span><span className="sub">{STR.composer.attachPasteSub}</span>
+        <span className="mi-ico" aria-hidden="true"><SquareTerminal size={15} /></span>
+        <span className="plus-label">{STR.composer.slashCommands}</span>
+        <span className="ac-chev" aria-hidden="true"><ChevronRight size={13} /></span>
       </button>
-      {/* 引用最近文件：本会话已引用历史（空 = disabled + tooltip 说明，不摆空壳）。 */}
       <button
-        className="menu-item"
+        type="button"
+        className={"menu-item plus-item" + (sub === "plugins" ? " active" : "")}
         role="menuitem"
-        disabled={props.recentRefs.length === 0}
-        title={props.recentRefs.length === 0 ? STR.composer.attachRecentEmpty : undefined}
-        onClick={props.onToggleRecent}
+        aria-haspopup="menu"
+        aria-expanded={sub === "plugins"}
+        onPointerEnter={() => setSub("plugins")}
+        onClick={() => setSub((cur) => (cur === "plugins" ? null : "plugins"))}
       >
-        <span>{STR.composer.attachRecent}</span>
-        <span className="sub">{String(props.recentRefs.length)}</span>
-        <span className="ac-chev" aria-hidden="true"><ChevronRight size={11} /></span>
+        <span className="mi-ico" aria-hidden="true"><Plug size={15} /></span>
+        <span className="plus-label">{STR.composer.plugins}</span>
+        <span className="ac-chev" aria-hidden="true"><ChevronRight size={13} /></span>
       </button>
-      {props.recentOpen && props.recentRefs.map((p) => (
-        <button
-          key={p}
-          className="menu-item ac-recent"
-          role="menuitem"
-          title={p}
-          onClick={() => { props.addAttachment({ path: p, kind: "file", explicit: true, outside: !props.inWorkspace(p) }); }}
-        >
-          <span className="mi-ico" aria-hidden="true">{fileIconKind(p) === "image" ? <ImageIcon size={12} /> : <FileText size={12} />}</span>
-          <span>{baseNameOf(p)}</span>
-        </button>
-      ))}
+      <button
+        type="button"
+        className={"menu-item plus-item" + (sub === "perm" ? " active" : "")}
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={sub === "perm"}
+        onPointerEnter={() => setSub("perm")}
+        onClick={() => setSub((cur) => (cur === "perm" ? null : "perm"))}
+      >
+        <span className="mi-ico" aria-hidden="true"><Shield size={15} /></span>
+        <span className="plus-label">{STR.composer.permissionMode}</span>
+        <span className="sub">{MODE_LABEL[props.mode].label}</span>
+        <span className="ac-chev" aria-hidden="true"><ChevronRight size={13} /></span>
+      </button>
+
+      {props.open && sub === "plugins" && (
+        <div className="plus-sub plus-plugins-pop" role="menu" aria-label={STR.composer.plugins} style={subStyle} onPointerLeave={() => setPreviewKey(null)}>
+          <input
+            ref={searchRef}
+            className="plus-sub-search"
+            aria-label={STR.composer.searchPlugins}
+            placeholder={STR.composer.searchPlugins}
+            value={subQuery}
+            onChange={(e) => setSubQuery(e.target.value)}
+          />
+          <div className="plus-plugin-list">
+            {pluginRows.map(({ plugin: p, skills }) => {
+              const metaParts = [
+                p.scope === "project" ? STR.composer.pluginScopeWorkspace : STR.composer.pluginScopeUser,
+                p.version,
+                !p.enabled ? STR.composer.pluginDisabled : null,
+              ].filter((x): x is string => x !== null && x !== "");
+              const key = pluginRowKey(p);
+              const subtitle = skills.length > 0
+                ? STR.composer.pluginSkillsCount.replace("{n}", String(skills.length))
+                : metaParts.join(" · ");
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={"menu-item plus-plugin-row" + (subtitle !== "" ? " has-desc" : "") + (!p.enabled ? " dim" : "") + (previewKey === key ? " on" : "")}
+                  role="menuitem"
+                  aria-haspopup={skills.length > 0 ? "menu" : undefined}
+                  aria-expanded={skills.length > 0 ? previewKey === key : undefined}
+                  onPointerEnter={() => { if (skills.length > 0) setPreviewKey(key); }}
+                  onFocus={() => { if (skills.length > 0) setPreviewKey(key); }}
+                  onClick={() => {
+                    if (skills.length > 0) setPreviewKey(key);
+                    else { props.onOpenPlugins?.(); props.onClose(); }
+                  }}
+                >
+                  <span className="mi-ico" aria-hidden="true"><Plug size={15} /></span>
+                  <span className="plus-plugin-text">
+                    <span className="plus-plugin-name">{p.manifestName}</span>
+                    {subtitle !== "" && <span className="plus-plugin-desc">{subtitle}</span>}
+                  </span>
+                  {skills.length > 0 && <span className="ac-chev" aria-hidden="true"><ChevronRight size={13} /></span>}
+                </button>
+              );
+            })}
+            {installed === null && (
+              <div className="menu-note">{STR.common.loading}</div>
+            )}
+            {installed !== null && pluginRows.length === 0 && (
+              <div className="menu-note">{STR.composer.noPluginsFound}</div>
+            )}
+          </div>
+          {activePreview !== null && (
+            <div className="plus-plugin-preview" role="group" aria-label={activePreview.plugin.manifestName}>
+              {activePreview.skills.map((s) => {
+                const skillName = s.invoke.trim().replace(/^\/+/, "");
+                if (skillName === "") return null;
+                return (
+                  <button
+                    key={skillName}
+                    type="button"
+                    className="plus-plugin-preview-item"
+                    role="menuitem"
+                    onClick={() => pickSkill(s, skillName)}
+                  >
+                    <span className="plus-plugin-preview-name">{skillName}</span>
+                    {s.description.trim() !== "" && <span className="plus-plugin-preview-desc">{s.description}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {props.onOpenPlugins !== undefined && (
+            <>
+              <div className="menu-sep" role="separator" />
+              <button
+                type="button"
+                className="menu-item plus-item"
+                role="menuitem"
+                onClick={() => { props.onOpenPlugins?.(); props.onClose(); }}
+              >
+                <span className="mi-ico" aria-hidden="true"><Plug size={15} /></span>
+                <span className="plus-label">{STR.composer.managePlugins}</span>
+                <span className="ac-chev" aria-hidden="true"><ArrowUpRight size={13} /></span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {props.open && sub === "commands" && (
+        <div className="plus-sub plus-commands-pop" role="menu" aria-label={STR.composer.slashCommands} style={subStyle}>
+          <input
+            className="plus-sub-search"
+            aria-label={STR.composer.searchCommands}
+            placeholder={STR.composer.searchCommands}
+            value={subQuery}
+            onChange={(e) => setSubQuery(e.target.value)}
+          />
+          <div className="plus-plugin-list">
+            {commandRows.map((c) => (
+              <button
+                key={c.invoke}
+                type="button"
+                className="menu-item plus-plugin-row"
+                role="menuitem"
+                onClick={() => pickSkill(c, c.invoke.trim().replace(/^\/+/, ""))}
+              >
+                <span className="mi-ico" aria-hidden="true"><SquareTerminal size={15} /></span>
+                <span className="plus-plugin-text">
+                  <span className="plus-plugin-name">{c.invoke}</span>
+                  {c.description !== "" && <span className="plus-plugin-desc">{c.description}</span>}
+                </span>
+              </button>
+            ))}
+            {commandRows.length === 0 && <div className="menu-note">{STR.composer.noCommandsFound}</div>}
+          </div>
+        </div>
+      )}
+
+      {props.open && sub === "perm" && (
+        <div className="plus-sub plus-perm-pop" role="menu" aria-label={STR.composer.permissionMode} style={subStyle}>
+          <PermissionMenu mode={props.mode} onModeChange={props.onModeChange} onClose={props.onClose} />
+        </div>
+      )}
+      </div>
     </Popover>
   );
 }

@@ -21,14 +21,16 @@ export { projectStream } from "./derived/stream";
 export {
   countRunSteps,
   countToolSteps,
-  deriveRunPhase,
   formatRevertNotice,
   hasAssistantTextThisRun,
+  isRunActive,
+  legacyRunPhaseOf,
   pendingClarifyOf,
   pendingPlanOf,
-  runPhaseLabel,
+  runStateLabel,
+  runStateOf,
 } from "./derived/run";
-export type { RunPhase } from "./derived/run";
+export type { RunPhase, RunState } from "./derived/run";
 export { usageAggregate, usageSummary } from "./derived/usage";
 export type { UsageSummary } from "./derived/usage";
 export { roundTimeline, timelineItems } from "./derived/timeline";

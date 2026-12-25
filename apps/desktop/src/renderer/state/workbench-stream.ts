@@ -5,7 +5,7 @@ import type { AgentEvent, SuggestNextResult } from "../../../../../src/main/ipc-
 import { changedFileCount } from "../changed-files";
 import { inheritedDisplayIndexes, mergeViewEvents, refsByDisplayIndex } from "../derived/event-reference";
 import { deliveryTrail, projectStream, turnDelivery, usageAggregate, usageSummary } from "../projections";
-import { findSessionByRef, type WorkspaceSession } from "../sessions-view";
+import { findSessionByRef, sessionDisplayTitle, type WorkspaceSession } from "../sessions-view";
 import type { StreamActions } from "../stream-actions";
 import { turnSummaries } from "../stream-model";
 import { buildSuggestContext } from "../suggest";
@@ -113,7 +113,11 @@ export function useWorkbenchStream(deps: WorkbenchStreamDeps) {
     [streamRows],
   );
   const sessionTitle = useMemo(
-    () => (activeId === null ? "" : (findSessionByRef(sessions, activeId, activeWorkspace ?? undefined)?.title ?? activeId)),
+    () => {
+      if (activeId === null) return "";
+      const found = findSessionByRef(sessions, activeId, activeWorkspace ?? undefined);
+      return found === undefined ? activeId : sessionDisplayTitle(found);
+    },
     [sessions, activeId, activeWorkspace],
   );
 

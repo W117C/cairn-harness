@@ -3,9 +3,9 @@
 // 文本一律来自 STR / quick-starts 纯函数，本文件零裸中文。
 // 2026-10-27（专注优先）：建议是可用动作，不是有顺序的步骤——去掉无业务含义的编号；
 // 进入时逐行错峰上浮，hover 才露出右上箭头（低噪音）。
-import { ArrowUpRight, BookOpen, ListTodo, Play, Wrench } from "lucide-react";
+import { ArrowUpRight, FileText, ListChecks, PanelsTopLeft, Wrench } from "lucide-react";
 
-const START_ICONS = [BookOpen, Play, ListTodo, Wrench];
+const START_ICONS = [PanelsTopLeft, FileText, ListChecks, Wrench];
 
 export function QuickStarts(props: {
   /** 建议文本（buildQuickStarts 装配，3–4 条；空数组 = 数据未就绪，行不渲染内容）。 */

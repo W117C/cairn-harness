@@ -71,7 +71,7 @@ describe("界面进程崩溃的提示", () => {
 describe("主进程接线见证", () => {
   it("单实例闸排在 whenReady 之前，副进程的 return 挡在装配段最前", () => {
     const lockAt = appSource.indexOf("acquireSingleInstance({");
-    const readyAt = appSource.indexOf("app.whenReady().then(() => {");
+    const readyAt = appSource.indexOf("app.whenReady().then(async () => {");
     expect(lockAt).toBeGreaterThan(-1);
     expect(readyAt).toBeGreaterThan(-1);
     expect(lockAt).toBeLessThan(readyAt);

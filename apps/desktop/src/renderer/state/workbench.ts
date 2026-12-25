@@ -1,3 +1,5 @@
+// ── I2 Fix: type extracted outside components/ so state/ never imports components/ ──
+export type OnboardingProviderId = "deepseek" | "anthropic" | "openai" | "gemini" | "glm";
 import { useAppCommands } from "./app-commands";
 import { useConversationNavigation } from "./conversation-navigation";
 import { useEmptySurfaceEffects } from "./empty-surface";
@@ -38,6 +40,7 @@ import { useWorkbenchDestination } from "./app-destination";
 import { useComposerDrafts } from "./drafts";
 import { useMessageActions } from "./message-actions";
 import { useSessionOps } from "./sessions";
+import { workspaceForNewChat } from "./session-identity";
 import { useSessionList } from "./session-list";
 
 declare global { interface Window { agent: import("../../../../../src/main/ipc-protocol").AgentApi } }
@@ -49,6 +52,7 @@ declare const __IPC_PROTOCOL_VERSION__: number;
 interface EmptySurface {
   quickStarts: string[];
   branch: string | null;
+  isGitRepo?: boolean;
 }
 
 export function useWorkbenchModel() {
@@ -183,7 +187,7 @@ export function useWorkbenchModel() {
     mainGroupRef, toggleInspector: rawToggleInspector,
     paneTabs, setPaneTabs, togglePane: rawTogglePane, closePane, closeLastPane, openPane: rawOpenPane, requestPickElement,
     preview, openPreview, exportActiveProject,
-  } = useChrome({ setLastError, setLastNotice, setPickSignal, activeWorkspace, activeWorkspaceRef });
+  } = useChrome({ setLastError, setLastNotice, setPickSignal, activeWorkspace, activeId, activeWorkspaceRef });
 
   const inspectorTriggerRef = useRef<HTMLElement | null>(null);
   const captureInspectorTrigger = useCallback((): void => {
@@ -291,6 +295,7 @@ export function useWorkbenchModel() {
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [skills, setSkills] = useState<readonly SlashSkill[]>([]);
+  const [commands, setCommands] = useState<readonly SlashSkill[]>([]);
   const findRef = useRef<FindBarHandle | null>(null);
   const stick = useStickyScroll(streamEl);
 
@@ -335,9 +340,14 @@ export function useWorkbenchModel() {
     if (settingsOpen) return;
     let alive = true;
     void window.agent.listSkills(activeWorkspace ?? "").then((r) => {
-      if (alive) setSkills([...r.skills, ...r.commands]);
+      if (!alive) return;
+      setSkills(r.skills);
+      setCommands(r.commands);
     }).catch(() => {
-      if (alive) setSkills([]);
+      if (alive) {
+        setSkills([]);
+        setCommands([]);
+      }
     });
     return () => { alive = false; };
   }, [activeWorkspace, settingsOpen]);
@@ -360,10 +370,14 @@ export function useWorkbenchModel() {
     return window.agent.providerKeyStatus().then(setProviderKeys).catch(() => setProviderKeys(null));
   }, []);
 
-  const finishOnboarding = useCallback(async (chosen: PermissionMode): Promise<void> => {
+  const finishOnboarding = useCallback(async (
+    chosen: PermissionMode,
+    provider: OnboardingProviderId = "deepseek",
+    model = "deepseek-flash",
+  ): Promise<void> => {
     const next = await window.agent.setSettings({
-      provider: "deepseek",
-      model: "deepseek-flash",
+      provider,
+      model,
       mode: chosen,
       onboarded: true,
     });
@@ -381,6 +395,11 @@ export function useWorkbenchModel() {
   const { retryProjects } = useSessionSubscription({ refreshSessions, refreshProviderInfo, refreshProviderKeys, setProjects, setRegistryNotice, knownSessionIds, refetching, openPending, activeIdRef, activeWorkspaceRef, lastDeltaAt, runningSet, outcomes, force, setEvents, sendQueue, setLastNotice, askById, setAskBySid, waitingByAsk, waitingCounts });
 
   const activate = useCallback((id: string | null) => {
+    if (id === null) {
+      const workspace = workspaceForNewChat(activeWorkspaceRef.current, projectsRef.current);
+      activeWorkspaceRef.current = workspace;
+      setActiveWorkspace(workspace);
+    }
     activeIdRef.current = id;
     setActiveId(id);
   }, []);
@@ -537,7 +556,7 @@ export function useWorkbenchModel() {
   const { queueSaving, queueSaveFailed, setQueueFor, send, sendTo, sendWithGoal, handleRetryLast, resumeQueue, resumeQueueFor, cancelRunHeal } = useRunQueue({ setQueueLocal, queueWrites, queueDirty, setLastError, sendQueue, setStoppedIds, runningSet, lastDeltaAt, runGen, runStartBySession, force, thinkingBySession, pendingThinking, modeRef, selections, activeId, editCtxRef, setEditCtx, askById, setLastNotice, queueSeq, setPendingSend, activeWorkspace, setActiveWorkspace, activate, refreshSessions, setDraftRestore, draftRestoreSeq, compactNow, activeIdRef, eventsRef });
   cancelRunHealRef.current = cancelRunHeal;
 
-  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace });
+  const { lastError, lastNotice, runningActive, modelWaiting, pendingClarify, pendingPlan, askForActive, phase, stopped, phaseLabel, chosen, pickerValue, chosenCtx, steps, runSteps } = useRunReadings({ sessionErrors, activeId, sessionNotices, runningSet, runStartBySession, events, askBySid, stoppedIds, selections, providerInfo, activeWorkspace });
   useSessionPrefsHydration({ sessions, selections, thinking: thinkingBySession, force });
 
   const toggleFoldRoundRef = useRef<(round: number) => void>(() => undefined);
@@ -724,6 +743,7 @@ export function useWorkbenchModel() {
     inheritedSeqs,
     viewMode,
     runningActive,
+    runStartedAt: runStartBySession.current.get(activeId ?? ""),
     modelWaiting,
     foldedRounds,
     flashRound,
@@ -732,6 +752,7 @@ export function useWorkbenchModel() {
     deliveryExpandedFor,
     openPreview,
     exportActiveProject,
+    requestPickElement,
     lastDeliveryRound,
     handleRevertTurn,
     setDeliveryExpandedFor,
@@ -764,6 +785,7 @@ export function useWorkbenchModel() {
     resumeQueueFor,
     sendTo,
     skills,
+    commands,
     composerLock,
     mode,
     permissionGuard,

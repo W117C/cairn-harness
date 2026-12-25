@@ -48,14 +48,14 @@ function counts(map: Record<string, number>): string {
 }
 
 /** 计数小片：给人读的一格一个数（标签 + 值）；CJK 词不许折行（CSS 保 nowrap）。 */
-function CountChips(props: { items: { key: string; value: number; unit?: string }[] }): React.JSX.Element {
+function CountChips(props: { items: { key: string; value: number; unit?: string; warnWhenPositive?: boolean }[] }): React.JSX.Element {
   return (
     <span className="sp-chips">
       {props.items.map((item) => (
-        <span className="sp-chip" key={item.key}>
+        <span className={"sp-chip" + (item.warnWhenPositive === true && item.value > 0 ? " is-warn" : "")} key={item.key}>
           <span className="sp-chip-k">{item.key}</span>
           <span className="sp-chip-v">
-            {String(item.value)}{item.unit === undefined ? "" : " " + item.unit}
+            {item.value.toLocaleString("zh-CN")}{item.unit === undefined ? "" : " " + item.unit}
           </span>
         </span>
       ))}
@@ -248,8 +248,8 @@ function EvolveReportBody(props: {
         </SettingsRow>
         <SettingsRow label={STR.evolve.costLabel}>
           <CountChips items={[
-            { key: STR.evolve.chipMain, value: episodes.cost.mainTokens, unit: "token" },
-            { key: STR.evolve.chipWorker, value: episodes.cost.workerTokens, unit: "token" },
+            { key: STR.evolve.chipMain, value: episodes.cost.mainTokens, unit: "Token" },
+            { key: STR.evolve.chipWorker, value: episodes.cost.workerTokens, unit: "Token" },
           ]} />
         </SettingsRow>
         <SettingsRow label={STR.evolve.pricingLabel}>
@@ -273,12 +273,12 @@ function EvolveReportBody(props: {
         </SettingsRow>
         <SettingsRow label={STR.evolve.attentionLabel} desc={STR.evolve.attentionDesc}>
           <CountChips items={[
-            { key: STR.evolve.chipConflict, value: playbook.conflicts },
-            { key: STR.evolve.chipExpired, value: playbook.expired },
-            { key: STR.evolve.chipNegative, value: playbook.negative },
-            { key: STR.evolve.chipActivatable, value: playbook.activatable.length },
-            { key: STR.evolve.chipBadLines, value: playbook.badLines },
-            { key: STR.evolve.chipRefusals, value: playbook.refusals },
+            { key: STR.evolve.chipConflict, value: playbook.conflicts, warnWhenPositive: true },
+            { key: STR.evolve.chipExpired, value: playbook.expired, warnWhenPositive: true },
+            { key: STR.evolve.chipNegative, value: playbook.negative, warnWhenPositive: true },
+            { key: STR.evolve.chipActivatable, value: playbook.activatable.length, warnWhenPositive: true },
+            { key: STR.evolve.chipBadLines, value: playbook.badLines, warnWhenPositive: true },
+            { key: STR.evolve.chipRefusals, value: playbook.refusals, warnWhenPositive: true },
           ]} />
           <Badge tone={playbook.conflicts === 0 ? "ok" : "neutral"}>{playbook.conflicts === 0 ? STR.evolve.noConflict : STR.evolve.hasConflict}</Badge>
         </SettingsRow>

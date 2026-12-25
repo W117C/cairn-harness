@@ -1,5 +1,5 @@
 // 设置导航的轻量单源：命令面板只需要分区 id/标签，不应因此把设置页正文与工作台一起拉进首屏。
-import { BarChart3, BookOpen, Brain, Bot, Clock, Cpu, FolderInput, GitBranch, Globe, KeyRound, Keyboard, Plug, Puzzle, Shield, SlidersHorizontal, Sparkles, UserRound, Webhook, Wrench } from "lucide-react";
+import { BarChart3, BookOpen, Brain, Bot, Clock, Cpu, FolderInput, GitBranch, Globe, Info, KeyRound, Keyboard, Plug, Puzzle, Shield, SlidersHorizontal, Sparkles, UserRound, Webhook, Wrench } from "lucide-react";
 
 import type { PageId, SectionId } from "../app-controls";
 export type { PageId, SectionId } from "../app-controls";
@@ -21,7 +21,7 @@ const PAGE_SECTIONS = SETTINGS_PAGE_ORDER.map((id) => ({ id, label: PAGE_META[id
 /** 设置分区（顺序固定，唯一事实源——导航与命令面板只许从这里取）。 */
 export const SECTIONS: readonly { id: SectionId; label: string; icon: React.JSX.Element }[] = [
   { id: "general", label: "通用", icon: <SlidersHorizontal size={14} /> },
-  { id: "provider", label: "模型与 Provider", icon: <KeyRound size={14} /> },
+  { id: "provider", label: "模型与服务商", icon: <KeyRound size={14} /> },
   { id: "personalization", label: "个性化", icon: <UserRound size={14} /> },
   // 2026-12-17：内核档位（自动/精简/标准/深度）——步数、思考、返修与压缩成组切换。
   // 只覆盖参数，不改 loop 语义；下一轮生效，回放时按当时记录的档位对账。
@@ -42,8 +42,27 @@ export const SECTIONS: readonly { id: SectionId; label: string; icon: React.JSX.
   { id: "shortcuts", label: "快捷键", icon: <Keyboard size={14} /> },
   ...PAGE_SECTIONS,
   { id: "migration", label: "迁移导入", icon: <FolderInput size={14} /> },
-  { id: "about", label: "关于与更新", icon: <Globe size={14} /> },
+  { id: "about", label: "关于与更新", icon: <Info size={14} /> },
 ];
+
+/** 设置页左导航语义分组（不改 SECTIONS 顺序与 filterSections 语义，只改展示层级）。 */
+export interface SettingsNavGroupDef {
+  readonly id: "preferences" | "models" | "safety" | "developer";
+  readonly label: string;
+  readonly sectionIds: readonly SectionId[];
+  readonly collapsible?: boolean;
+}
+
+export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroupDef[] = [
+  { id: "preferences", label: "偏好", sectionIds: ["general", "personalization", "shortcuts"] },
+  { id: "models", label: "模型与能力", sectionIds: ["provider", "network", "mcp", "skills"] },
+  { id: "safety", label: "安全与数据", sectionIds: ["permissions", "usage", "advanced", "migration", "about"] },
+  { id: "developer", label: "开发者", sectionIds: ["kernel", "subagents", "hooks", "worktrees", "evolve"], collapsible: true },
+];
+
+export const DEVELOPER_SECTION_IDS: ReadonlySet<SectionId> = new Set(
+  SETTINGS_NAV_GROUPS.find((g) => g.id === "developer")?.sectionIds ?? [],
+);
 
 /** 分区标题的唯一出口（第 949 页）：导航、命令面板与设置页头都从这里取。
  *  此前设置页头把七个标题又抄了一遍字面量——导航改了名、页头还留旧话。 */
@@ -61,7 +80,7 @@ export const SECTION_KEYWORDS: Readonly<Record<SectionId, string>> = {
   kernel: "内核 档位 精简 标准 深度 自动 步数 思考 压缩 返修 kernel profile lean standard deep",
   subagents: "子代理 子智能体 并行 worker 角色 委派 subagent",
   migration: "迁移 导入 claude code codex 兼容 配置",
-  provider: "模型 通道 api key 密钥 接口 glm openai anthropic gemini deepseek 自定义 识图 视觉",
+  provider: "模型 通道 provider 供应商 api key 密钥 接口 glm openai anthropic gemini deepseek 自定义 识图 视觉",
   mcp: "mcp server 服务器 工具 模型上下文协议 stdio sse http 接入",
   hooks: "hooks 钩子 生命周期 会话开始结束 触发 命令 自动化",
   network: "联网 搜索 网络 检索 brave tavily searxng 服务地址 api key",

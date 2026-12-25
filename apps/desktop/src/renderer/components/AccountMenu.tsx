@@ -1,5 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronDown, CircleUser, Moon, Sun } from "lucide-react";
+import { ChevronRight, ChevronUp, CircleUser, Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { readMotionPref, setMotionPref, type MotionPref } from "../state/motion-pref";
 import { useAvailableUpdate } from "../state/update-notice";
@@ -45,7 +45,7 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
           >
             <CircleUser size={24} aria-hidden="true" />
             <span>本地用户</span>
-            <ChevronDown size={14} aria-hidden="true" />
+            <ChevronUp size={14} aria-hidden="true" />
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -75,6 +75,7 @@ export function AccountMenu(props: AccountMenuProps): React.JSX.Element {
                 <DropdownMenu.SubTrigger className="menu-item">
                   <span>{STR.footer.appearance}</span>
                   <span className="sub">{THEME_CHOICES.find((t) => t.id === theme)?.label}</span>
+                  <ChevronRight size={13} aria-hidden="true" />
                 </DropdownMenu.SubTrigger>
                 <DropdownMenu.SubContent className="pop-rd" sideOffset={2}>
                   {THEME_CHOICES.map((t) => (

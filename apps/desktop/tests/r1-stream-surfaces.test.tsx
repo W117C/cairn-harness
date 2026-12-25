@@ -51,9 +51,9 @@ describe("审批卡：pending 态可识别、可聚焦", () => {
   it("样式：pending 与澄清/方案卡共用同一骨架；risk 只换语义描边与徽标", () => {
     const css = read("../src/renderer/styles.css");
     const pending = /\.card\[data-status="pending_approval"\]\s*\{([^}]*)\}/s.exec(css)?.[1] ?? "";
-    expect(pending).toContain("--gate-border: hsl(var(--color-danger) / 45%)");
-    expect(pending).toContain("--gate-accent: hsl(var(--color-danger))");
-    expect(pending).toContain("--gate-note-surface: hsl(var(--color-danger) / 8%)");
+    expect(pending).toContain("--gate-border: var(--hairline-strong)");
+    expect(pending).toContain("--gate-accent: hsl(var(--color-danger-ink))");
+    expect(pending).toContain("--gate-note-surface: var(--semantic-danger-surface)");
     expect(pending).toContain("box-shadow: var(--shadow-gate)");
     // 旧「陶土半透明边 + 一层暖光」是局部字面量，体检后不许回到卡片上。
     const oldGlow = /0 4px 16px hsl\(var\(--accent-brand\) \/ 12%\)/;

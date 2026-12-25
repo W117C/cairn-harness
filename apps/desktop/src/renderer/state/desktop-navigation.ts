@@ -5,6 +5,11 @@ import type { WorkspaceSession } from "../sessions-view";
 export type DesktopMode = "code" | "cairn";
 type Location = { page: AppDestination; id: string | null; workspace: string | null };
 
+/** 没写下选择时走普通模式；只有明确存过 code 才回到开发者界面。 */
+export function initialDesktopMode(stored: string | null): DesktopMode {
+  return stored === "code" ? "code" : "cairn";
+}
+
 function same(a: Location, b: Location): boolean {
   return a.page === b.page && (a.page !== "chat" || (a.id === b.id && a.workspace === b.workspace));
 }
@@ -13,8 +18,8 @@ function same(a: Location, b: Location): boolean {
 export function useDesktopNavigation(page: AppDestination, id: string | null, workspace: string | null,
   sessions: readonly WorkspaceSession[], visit: (location: Location) => void) {
   const [mode, setMode] = useState<DesktopMode>(() => {
-    try { return localStorage.getItem("cairn.desktop.mode") === "cairn" ? "cairn" : "code"; }
-    catch { return "code"; }
+    try { return initialDesktopMode(localStorage.getItem("cairn.desktop.mode")); }
+    catch { return "cairn"; }
   });
   const [history, setHistory] = useState({ entries: [{ page, id, workspace }], index: 0 });
   useLayoutEffect(() => {

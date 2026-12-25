@@ -1,0 +1,34 @@
+.work-product-bar {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: hsl(var(--bg-100));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.work-product-bar .wpb-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.work-product-bar .wpb-summary {
+  font-size: 12px;
+  color: hsl(var(--fg-300));
+  line-height: 1.45;
+}
+.work-product-bar .wpb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.work-product-bar .wpb-actions button {
+  font-size: 12px;
+}
+.work-progress-strip {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: hsl(var(--bg-200));
+  font-size: 12px;
+}

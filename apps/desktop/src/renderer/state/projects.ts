@@ -46,9 +46,11 @@ export function useProjectActions(deps: ProjectActionsDeps) {
     const record = await window.agent.addProject({ path });
     await refreshProjects();
     refreshSessions();
+    setActiveWorkspace(record.path);
+    activeWorkspaceRef.current = record.path;
     toast.success(STR.toast.projectAdded.replace("{name}", record.name));
     void diagnoseImported(record.name, record.path);
-  }, [refreshProjects, refreshSessions, diagnoseImported]);
+  }, [refreshProjects, refreshSessions, diagnoseImported, setActiveWorkspace, activeWorkspaceRef]);
 
   /** 克隆：先克隆后登记；成功切过去 + Toast；失败 throw（表单内 fail-visible 显示 git 原话）。 */
   const handleCloneProject = useCallback(async (url: string, parentDir: string): Promise<void> => {
@@ -102,7 +104,7 @@ export function useProjectActions(deps: ProjectActionsDeps) {
     }
   }, [refreshProjects, refreshSessions, setActiveWorkspace, activeWorkspaceRef]);
 
-  const handleRevealProject = useCallback((p: ProjectRecord): void => {
+  const handleRevealProject = useCallback((p: Pick<ProjectRecord, "path">): void => {
     void window.agent.revealInFinder(p.path).then((r) => {
       if (!r.ok) toast.error(r.error ?? "无法在 Finder 中显示");
     }, (err: unknown) => { toast.error(err instanceof Error ? err.message : String(err)); });

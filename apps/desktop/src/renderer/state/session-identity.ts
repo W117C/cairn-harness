@@ -6,6 +6,12 @@ import type { EventRef, SessionRef } from "../../../../../src/events";
 
 export { eventRefKey, sessionRefKey };
 
+/** 只释放自动分配的目录；用户主动登记的项目即使同名也照常沿用。 */
+export function workspaceForNewChat(path: string | null, projects: readonly { path: string }[]): string | null {
+  if (path === null || !/[/\\]temp-workspaces[/\\][^/\\]+$/.test(path)) return path;
+  return projects.some((project) => project.path === path) ? path : null;
+}
+
 /** 有可信 workspace 才给键；缺省/空工作区返回 null（调用方必须走「无键不写」的支路）。 */
 export function sessionKeyOf(workspace: string | null | undefined, sessionId: string | null | undefined): string | null {
   if (workspace === null || workspace === undefined || workspace === "") return null;
@@ -46,6 +52,20 @@ export function isStaleForActive(args: {
 /** 运行/结果等状态 map 的键：有 workspace 用 ref 键，没有就退回裸 id（旧行为）。 */
 export function runKey(workspace: string | null | undefined, sessionId: string): string {
   return sessionKeyOf(workspace, sessionId) ?? sessionId;
+}
+
+/** 该工作区里是否有任何会话在跑（预览自动刷新按工作区判，不按当前选中的会话：
+ *  切去别的会话不算「改完收束」，后台会话跑完也该刷）。
+ *  键是 runKey 的 JSON 元组；无法解析的裸 id 键归属未知，不计。 */
+export function workspaceHasRunning(running: ReadonlySet<string>, workspace: string | null | undefined): boolean {
+  if (workspace === null || workspace === undefined || workspace === "") return false;
+  for (const key of running) {
+    try {
+      const parsed: unknown = JSON.parse(key);
+      if (Array.isArray(parsed) && parsed[0] === workspace) return true;
+    } catch { /* 裸 id 键：不属于可辨认的工作区 */ }
+  }
+  return false;
 }
 
 /** 后台会话的非终态事件只点亮一次运行灯。

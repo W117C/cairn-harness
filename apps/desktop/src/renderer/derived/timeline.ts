@@ -26,7 +26,13 @@ export interface TimelineItem {
 
 const TIMELINE_LABEL_MAX = 60;
 const timelineLabel = (text: string): string => {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const plain = text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/(^|\s)#{1,6}\s+/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1");
+  const flat = plain.replace(/\s+/g, " ").trim();
   return flat.length <= TIMELINE_LABEL_MAX ? flat : flat.slice(0, TIMELINE_LABEL_MAX) + "…";
 };
 

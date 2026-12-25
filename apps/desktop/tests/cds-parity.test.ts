@@ -222,7 +222,7 @@ describe("宿主桌面绘制采用阶段 P 色板，官方灰阶单独校验", (
   });
 
   for (const [theme, canvas, sidebar, card, ink, muted] of [
-    ["light", "#ffffff", "#f7f7f6", "#ffffff", "#232320", "#65635b"],
+    ["light", "#ffffff", "#f7f7f6", "#ffffff", "#232320", "#6e6c66"],
     ["dark", "#191919", "#1f1f1f", "#303030", "#eeeeee", "#aaa9a6"],
   ] as const) {
     it.skipIf(!hasMeasured)(theme + " 页面、能力轨、侧栏、输入卡和文字", () => {

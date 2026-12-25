@@ -3,7 +3,7 @@ import type { MutableRefObject } from 'react';
 // useRunReadings: extracted without changing event or callback behavior.
 import { useMemo } from "react";
 import type { AgentEvent,AskPayload,ProviderInfo } from "../../../../../src/main/ipc-protocol";
-import { countRunSteps,countToolSteps,deriveRunPhase,hasAssistantTextThisRun,pendingClarifyOf,pendingPlanOf,runPhaseLabel } from "../projections";
+import { countRunSteps,countToolSteps,hasAssistantTextThisRun,legacyRunPhaseOf,pendingClarifyOf,pendingPlanOf,runStateLabel,runStateOf } from "../projections";
 import { waitingForModel } from "../derived/model-waiting";
 import type { SurfaceError } from "../surface-error";
 
@@ -17,17 +17,16 @@ interface RunReadingsDeps {
   events: AgentEvent[];
   askBySid: ReadonlyMap<string, AskPayload>;
   stoppedIds: ReadonlySet<string>;
-  lastDeltaAt: MutableRefObject<Map<string, number>>;
   selections: MutableRefObject<Map<string, string | null>>;
   providerInfo: ProviderInfo | null;
   activeWorkspace: string | null;
 }
 
 export function useRunReadings(deps: RunReadingsDeps) {
-  const { sessionErrors, activeId, sessionNotices, runningSet, runStartBySession, events, askBySid, stoppedIds, lastDeltaAt, selections, providerInfo, activeWorkspace } = deps;
+  const { sessionErrors, activeId, sessionNotices, runningSet, runStartBySession, events, askBySid, stoppedIds, selections, providerInfo, activeWorkspace } = deps;
   const lastError = sessionErrors.get(activeId ?? "") ?? null;
   const lastNotice = sessionNotices.get(activeId ?? "") ?? null;
-  const runningActive = activeId !== null && runningSet.current.has(runKey(activeWorkspace, activeId));
+  const hostLive = activeId !== null && runningSet.current.has(runKey(activeWorkspace, activeId));
   // 不再有每秒秒表（2026-12-18 业主：输入框不摆等待时间）。
   // runStartBySession 仍供 waitingForModel 判「是否已等太久」，但不再驱动每秒重渲染。
   const pendingClarify = useMemo(() => pendingClarifyOf(events), [events]);
@@ -36,23 +35,26 @@ export function useRunReadings(deps: RunReadingsDeps) {
   const askForActive = activeId !== null
     ? askBySid.get(activeId) ?? askBySid.get("") ?? null
     : askBySid.get("") ?? null;
-  const hasAsk = askForActive !== null;
-  const hasClarify = pendingClarify !== null;
-  const hasPlan = pendingPlan !== null;
-  const phase = useMemo(
-    () => deriveRunPhase(events, hasAsk, hasClarify, hasPlan),
-    [events, hasAsk, hasClarify, hasPlan],
+  // §7 收编：RunState 是唯一状态源（runStateOf 本体在 src/agent/run-state.ts）。
+  // pending 审批的归属由 AskPayload.runId 给（缺省 = 不属于任何 run，不得进 waiting_approval）。
+  const stateAsk = askForActive !== null && askForActive.runId !== undefined
+    ? {
+        askId: askForActive.askId,
+        runId: askForActive.runId,
+        ...(askForActive.callId !== undefined ? { callId: askForActive.callId } : {}),
+        ...(askForActive.tool !== undefined ? { tool: String(askForActive.tool) } : {}),
+      }
+    : null;
+  const runState = useMemo(
+    () => runStateOf(events, { ask: stateAsk }, hostLive),
+    [events, hostLive, askForActive?.askId, askForActive?.runId, askForActive?.callId],
   );
+  // 在跑 = 宿主 live 事实 ∧ 事件流还没给终态（终态记录一落，立刻停转）。
+  const runningActive = hostLive && runState.phase !== "ended";
+  const phase = legacyRunPhaseOf(runState);
   const stopped = activeId !== null && stoppedIds.has(activeId) && !runningActive;
   const hasAnswerText = useMemo(() => hasAssistantTextThisRun(events), [events]);
-  const lastDelta = activeId !== null ? (lastDeltaAt.current.get(activeId) ?? 0) : 0;
-  // 正文已停 >1.5s，run 还没回 ⇒ 主进程在跑收尾（Stop hook / 安全报告 / 记忆沉淀等），
-  // 不是模型还在想。没有时间戳（如重载后接管在跑会话）就不猜，按生成中显示。
-  const answerQuiet = hasAnswerText && lastDelta > 0 && Date.now() - lastDelta > 1500;
-  // 文案口径在 projections.runPhaseLabel 一处（纯函数，好判卷）：
-  // 2026-10-20 独立评审追出 MEDIUM-HIGH——旧实现先判 `finishing`，而 `answerQuiet`
-  // （正文停了 >1.5s）**恰好是"工具在跑"的形状** ⇒ 任何超过 1.5s 的构建都被报成"收尾中"。
-  const phaseLabel = runPhaseLabel({ phase, stopped, running: runningActive, hasAnswerText, answerQuiet });
+  const phaseLabel = runStateLabel({ state: runState, stopped, running: hostLive, hasAnswerText });
   const chosen = activeId !== null ? selections.current.get(runKey(activeWorkspace, activeId)) : undefined;
   const pickerValue = chosen !== undefined ? chosen : (providerInfo?.modelId ?? null);
   const chosenCtx = providerInfo?.models.find((model) => model.id === pickerValue)?.ctxWindow;

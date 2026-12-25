@@ -27,6 +27,7 @@ import type { PanelImperativeHandle } from "react-resizable-panels";
 export interface EmptySurface {
   quickStarts: string[];
   branch: string | null;
+  isGitRepo?: boolean;
 }
 
 export interface WorkbenchViewDeps {
@@ -36,7 +37,7 @@ export interface WorkbenchViewDeps {
   providerInfo: ProviderInfo | null;
   settingsOpen: boolean;
   onboarded: boolean | null;
-  finishOnboarding: (mode: PermissionMode) => Promise<void>;
+  finishOnboarding: (mode: PermissionMode, provider?: import("../components/Onboarding").OnboardingProviderId, model?: string) => Promise<void>;
   destination: AppDestination;
   pageFilter: string;
   openDestination: (destination: AppDestination) => void;
@@ -92,7 +93,7 @@ export interface WorkbenchViewDeps {
   handleUpdateProject: (p: ProjectRecord, patch: { name?: string | undefined; defaultLocation?: string | undefined; }) => Promise<void>;
   handleRelocateProject: (p: ProjectRecord, nextPath: string) => Promise<void>;
   handleRemoveProject: (p: ProjectRecord) => Promise<void>;
-  handleRevealProject: (p: ProjectRecord) => void;
+  handleRevealProject: (p: Pick<ProjectRecord, "path">) => void;
   pinSessionById: (id: string, pinned: boolean) => Promise<void>;
   forkSessionFromMenu: (s: WorkspaceSession) => Promise<void>;
   requestArchiveSession: (s: WorkspaceSession, archived: boolean) => void;
@@ -136,6 +137,7 @@ export interface WorkbenchViewDeps {
   inheritedSeqs: ReadonlySet<number> | null;
   viewMode: ViewMode;
   runningActive: boolean;
+  runStartedAt: number | undefined;
   modelWaiting?: boolean;
   foldedRounds: ReadonlySet<number>;
   flashRound: number | null;
@@ -144,6 +146,7 @@ export interface WorkbenchViewDeps {
   deliveryExpandedFor: string | null;
   openPreview: (target: string) => Promise<void>;
   exportActiveProject: (projectPath: string) => Promise<void>;
+  requestPickElement: () => void;
   lastDeliveryRound: number | undefined;
   handleRevertTurn: (round: number) => void;
   setDeliveryExpandedFor: Dispatch<SetStateAction<string | null>>;
@@ -176,6 +179,7 @@ export interface WorkbenchViewDeps {
   pendingSend: boolean;
   resumeQueue: () => void;
   skills: readonly SlashSkill[];
+  commands: readonly SlashSkill[];
   composerLock: ComposerLockReason | null;
   mode: PermissionMode;
   stopped: boolean;

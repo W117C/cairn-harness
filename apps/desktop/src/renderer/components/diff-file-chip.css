@@ -1,0 +1,41 @@
+/* 内联改动 chip（2026-12-22 参考版式）：单行圆角条 —— `< > 文件名 +45 −1`。
+   色值走既有令牌：增删数字复用交付卡的 .cf-add / .cf-del，不另起一套绿红。 */
+
+.turn-diff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0 var(--rail-gutter);
+}
+
+.diff-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: hsl(var(--bg-100));
+  color: hsl(var(--text-000));
+  font-size: var(--fs-body-sm);
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color var(--t-instant), background var(--t-instant);
+}
+.diff-file-chip:hover {
+  border-color: var(--hairline-strong);
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+.dfc-icon { flex: none; color: hsl(var(--text-300)); }
+.dfc-name { font-weight: var(--fw-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dfc-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-caption-md);
+  font-variant-numeric: tabular-nums;
+}
+.dfc-pending { color: hsl(var(--text-400)); }
+.dfc-more .dfc-name { font-weight: var(--fw-regular); color: hsl(var(--text-300)); }

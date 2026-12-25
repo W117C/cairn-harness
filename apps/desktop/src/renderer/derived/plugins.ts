@@ -253,7 +253,7 @@ export function pluginUpdateCheckKey(source: PluginSource): string {
     return JSON.stringify(["catalog", source.catalogId, source.entryId]);
   }
   if (source.kind === "git") {
-    return JSON.stringify(["git", source.repositoryUrl, source.ref]);
+    return JSON.stringify(["git", source.repositoryUrl, source.ref, ...(source.subdir ? [source.subdir] : [])]);
   }
   return JSON.stringify(["local", source.sourcePath]);
 }
@@ -289,6 +289,17 @@ export function pluginUpdateRows(
     });
   }
   return updates;
+}
+
+const NEW_INSTALL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 「新」徽标：30 天内安装的插件。nowMs 由调用方传入，保持 derived 不读时钟。 */
+export function isNewInstall(installedAt: string | null | undefined, nowMs: number): boolean {
+  if (installedAt === null || installedAt === undefined) return false;
+  const at = Date.parse(installedAt);
+  if (!Number.isFinite(at)) return false;
+  const age = nowMs - at;
+  return age >= 0 && age <= NEW_INSTALL_WINDOW_MS;
 }
 
 export function pluginCategoryOf(

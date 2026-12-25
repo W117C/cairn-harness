@@ -45,13 +45,14 @@ const OPTIONS: ModelOption[] = [
   { registryId: "deepseek-chat", label: "deepseek-chat", provider: "deepseek", tier: "cheap", ctxWindow: 1_000_000 },
 ];
 
-describe("P2-2 ＋ 菜单四项（零路径输入）", () => {
-  it("四项文案在场：上传文件… / 添加文件夹… / 粘贴截图（⌘V） / 引用最近文件", () => {
-    const html = renderToStaticMarkup(<Composer {...base} stopped={false} />);
-    expect(html).toContain(STR.composer.attachUpload);
-    expect(html).toContain(STR.composer.attachFolder);
-    expect(html).toContain(STR.composer.attachPaste);
-    expect(html).toContain(STR.composer.attachRecent);
+describe("＋ 菜单四项（参考设计：添加文件或图片 / 斜杠命令 / 插件 / 权限模式）", () => {
+  it("四项文案在场，且底部栏不再重复渲染独立权限按钮", () => {
+    const html = renderToStaticMarkup(<Composer {...base} stopped={false} onPickFiles={() => Promise.resolve(null)} />);
+    expect(html).toContain(STR.composer.attachFilesOrPhotos);
+    expect(html).toContain(STR.composer.slashCommands);
+    expect(html).toContain(STR.composer.plugins);
+    expect(html).toContain(STR.composer.permissionMode);
+    expect(html).not.toContain('class="permission-slot"');
   });
 
   it("源文清退：pathDraft /「按路径添加引用」//绝对/路径 三样不再出现（零路径手输）", () => {
@@ -59,46 +60,32 @@ describe("P2-2 ＋ 菜单四项（零路径输入）", () => {
     expect(composerSrc).not.toContain("按路径添加引用");
     expect(composerSrc).not.toContain("/绝对/路径");
   });
-
-  it("最近文件空态：该项 disabled 且 tooltip 说明（不摆空壳入口）", () => {
-    const html = renderToStaticMarkup(<Composer {...base} stopped={false} recentRefs={[]} />);
-    expect(html).toContain(STR.composer.attachRecentEmpty);
-    // 空列表 ⇒ disabled 的「引用最近文件」行
-    const at = html.indexOf(STR.composer.attachRecent);
-    const openTag = html.slice(html.lastIndexOf("<button", at), at);
-    expect(openTag).toContain("disabled");
-  });
 });
 
-describe("P2-2 权限 chip（档位名 + 色点 data-mode）", () => {
-  it("触发 chip：模式名 + 色点 data-mode + token 色（组件零字面色值）", () => {
+describe("权限 chip 与极简菜单（只留档位名、无色点与说明）", () => {
+  it("＋菜单里的权限模式行显示当前档位名，无色点", () => {
     const html = renderToStaticMarkup(<Composer {...base} stopped={false} />);
-    const chip = /<button class="ctl"[\s\S]*?<\/button>/.exec(html)?.[0] ?? "";
-    expect(chip).not.toBe("");
-    expect(chip).toContain(STR.permissionModes.default);
-    expect(chip).toContain('class="mode-dot"');
-    expect(chip).toContain('data-mode="default"');
-    expect(chip).toContain(MODE_DOT.default);
-    expect(chip.match(/<svg/g)).toHaveLength(1);
-    expect(chip).toContain('lucide-shield');
-    expect(chip).toContain('aria-label="' + STR.permissionModes.default + '"');
+    expect(html).toContain(STR.composer.permissionMode);
+    expect(html).toContain(STR.permissionModes.default);
+    expect(html).not.toContain('class="mode-dot"');
+    expect(html).not.toContain('class="ctl"');
   });
 
-  it("弹层四档：每档 data-mode + 色点 + 一句说明；旧 guided 配置落到智能审批那一格", () => {
+  it("弹层四档：只渲染档位名称与单个对勾；无说明/色点/危险标签；旧 guided 落到智能审批那一格", () => {
     const html = renderToStaticMarkup(<PermissionMenu mode="guided" onModeChange={() => undefined} onClose={() => undefined} />);
     for (const m of ["read-only", "default", "auto", "full-access"] as const) {
       expect(html).toContain(`data-mode="${m}"`);
     }
     // 2026-11-03：引导并入智能审批，选择面不再出现 guided。
     expect(html).not.toContain('data-mode="guided"');
-    expect(html).toContain(STR.permissionModes.readOnlyDesc);
-    expect(html).toContain(STR.permissionModes.defaultDesc);
-    expect(html).toContain(STR.permissionModes.autoDesc);
-    expect(html).toContain(STR.permissionModes.fullAccessDesc);
+    expect(html).not.toContain(STR.permissionModes.readOnlyDesc);
+    expect(html).not.toContain(STR.permissionModes.defaultDesc);
+    expect(html).not.toContain(STR.permissionModes.autoDesc);
+    expect(html).not.toContain(STR.permissionModes.fullAccessDesc);
+    expect(html).not.toContain('class="mode-dot"');
+    expect(html).not.toContain('class="tag-warn"');
+    expect(html).not.toContain('class="pop-label"');
     expect((html.match(/class="check">✓</g) ?? []).length).toBe(1);
-    // 色点四枚全用 token（component 零字面色值）
-    expect((html.match(/class="mode-dot"/g) ?? []).length).toBe(4);
-    expect(html).toContain(MODE_DOT.auto);
   });
 
   it("MODE_DOT 记录：五键齐全且全为 token 引用", () => {

@@ -8,7 +8,7 @@ import type { SidebarProps } from "./sidebar-types";
 export type { SidebarProps };
 import { relativeTime } from "../projections";
 import { keysOf } from "../shortcuts";
-import { filterSessions, groupByWorkspace, projectLabelFor, projectMenuItems, projectSections, sessionStatus, sessionTime, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type TimeBucket, type WorkspaceSession } from "../sessions-view";
+import { filterSessions, groupByWorkspace, projectLabelFor, projectMenuItems, projectSections, sessionDisplayTitle, sessionStatus, sessionTime, splitArchived, workspaceLabel, OTHER_WORKSPACE, SESSION_FILTERS, type SessionFilterId, type TimeBucket, type WorkspaceSession } from "../sessions-view";
 import { draftKeyFor } from "../drafts";
 import { sessionKeyOf } from "../state/session-identity";
 import { parseSidebarDensity, SIDEBAR_DENSITY_KEY, type SidebarDensity } from "../state/sidebar-density";
@@ -102,6 +102,7 @@ interface SessionRowProps {
   dragProps?: PinnedDragProps;
   onReorder?: (delta: -1 | 1) => void;
   actions: SessionRowActions | null;
+  developerMenu?: boolean;
 }
 
 function sameDragAttrs(a?: PinnedRowAttrs, b?: PinnedRowAttrs): boolean {
@@ -141,7 +142,7 @@ function areSessionRowPropsEqual(prev: SessionRowProps, next: SessionRowProps): 
 
 const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.Element {
   const s = props.session;
-  const title = s.title ?? s.id;
+  const title = sessionDisplayTitle(s);
   // 子菜单条目（纯函数算：菜单是关着的 Radix 弹层，静态渲染里看不见 ⇒ 逻辑必须可判）。
   const menuItems = projectMenuItems(s, props.projectOptions);
   const t = sessionTime(s);
@@ -170,7 +171,8 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.E
     props.status === "running" ? `${STR.sidebar.sessionRunning}：${title}`
     : props.status === "waiting" ? `${STR.sidebar.sessionWaiting}：${title}`
     : props.status === "done" ? `${STR.sidebar.sessionDone}：${title}`
-    : `${STR.sidebar.sessionFailed}：${title}`;
+    : props.status === "failed" ? `${STR.sidebar.sessionFailed}：${title}`
+    : title;
   return (
     <div
       ref={rowRef}
@@ -382,7 +384,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.E
                         <span className="mi-label">{STR.sessionMenu.preview}</span>
                       </DropdownMenu.Item>
                     )}
-                    {s.isolated === true ? (
+                    {props.developerMenu !== false && (s.isolated === true ? (
                       <>
                         <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("merge"); }}>
                           <span className="mi-label">{STR.sessionMenu.wtMerge}</span>
@@ -395,10 +397,12 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps): React.JSX.E
                       <DropdownMenu.Item className="menu-item" onSelect={() => { a.onWorktree("create"); }}>
                         <span className="mi-label">{STR.sessionMenu.wtIsolate}</span>
                       </DropdownMenu.Item>
+                    ))}
+                    {props.developerMenu !== false && (
+                      <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>
+                        <span className="mi-label">{STR.sessionMenu.openInCli}</span>
+                      </DropdownMenu.Item>
                     )}
-                    <DropdownMenu.Item className="menu-item" onSelect={() => { a.onOpenInCli(); }}>
-                      <span className="mi-label">{STR.sessionMenu.openInCli}</span>
-                    </DropdownMenu.Item>
                   </DropdownMenu.SubContent>
                 </DropdownMenu.Sub>
                 <DropdownMenu.Separator className="menu-sep" />
@@ -643,7 +647,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         posInSet={positions.get(s)}
         setSize={flatOrder.length}
         renaming={renaming?.key === key}
-        renameValue={renaming?.key === key ? renaming.value : (s.title ?? s.id)}
+        renameValue={renaming?.key === key ? renaming.value : sessionDisplayTitle(s)}
         hasDraft={props.draftIds?.has(draftKeyFor(s.workspace, s.id)) === true || props.draftIds?.has(s.id) === true}
         projectName={projectNameOf(s)}
         dragAttrs={!searchOpen && filter === "all" ? pinnedOrder.rowAttrs(s) : {}}
@@ -655,6 +659,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         onRenameCommit={handleRenameCommit}
         onRenameCancel={handleRenameCancel}
         actions={rowActions}
+        developerMenu={!general}
       />
     );
   };
@@ -696,6 +701,11 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
             changeFilter("archived");
           }} />
         )}
+        </div>
+      </div>
+
+      <div className="side-list-head">
+        <span className="sec-label">{general ? STR.sidebar.groupChat : STR.sidebar.groupSessions}</span>
         <SessionFilterMenu
           sort={sort}
           onSort={(value) => {
@@ -708,7 +718,6 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
           onChangeFilter={changeFilter}
           onChangeDensity={changeDensity}
         />
-        </div>
       </div>
 
       {/* 侧栏会话搜索（2026-10-27 收口）：默认只保留顶栏图标，点击展开；有内容才显示清空钮。

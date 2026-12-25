@@ -155,7 +155,7 @@
   height: 14px;
   background: transparent;
   color: hsl(var(--text-000));
-  font-size: 12px;
+  font-size: var(--fs-caption);
   line-height: 1;
   font-weight: var(--fw-bold);
 }

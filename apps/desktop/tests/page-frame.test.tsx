@@ -18,14 +18,13 @@ describe("PageFrame", () => {
 
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).toContain('aria-label="搜索插件"');
-    expect(html).toContain('<select');
-    expect(html).toContain('<option value="all" selected="">全部</option>');
     expect(html).toContain('class="page-frame-filter-chips"');
     expect(html).toContain('aria-pressed="true"');
+    expect(html).not.toContain('<select');
     expect(html).toContain("content");
   });
 
-  it("can keep filters visible when the page has no context sidebar", () => {
+  it("uses the same single chip filter control when inlineFilter is passed", () => {
     const html = renderToStaticMarkup(
       <PageFrame
         title="技能中心"
@@ -38,7 +37,8 @@ describe("PageFrame", () => {
       </PageFrame>,
     );
 
-    expect(html).toContain('class="page-frame-filter page-frame-filter-inline"');
+    expect(html).toContain('class="page-frame-filter-chips"');
+    expect(html).not.toContain('<select');
   });
 
   it("places page-owned commands beside the title without inventing a second header", () => {

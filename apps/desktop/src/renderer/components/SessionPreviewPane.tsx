@@ -51,7 +51,7 @@ export function SessionPreviewPane(props: {
       if (eventWorkspace !== undefined && target.workspace !== undefined && eventWorkspace !== target.workspace) return;
       if (loadingRef.current) { pendingRef.current.push(e); return; }
       setEvents((prev) => [...prev, e]);
-      setRunning(!isMainSessionTerminalEvent(e));
+      if (e.type !== "security_report") setRunning(!isMainSessionTerminalEvent(e));
     });
   }, []);
 

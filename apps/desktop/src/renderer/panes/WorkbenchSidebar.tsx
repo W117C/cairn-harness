@@ -1,8 +1,6 @@
 import { memo, useCallback, useMemo, type ComponentProps, type KeyboardEvent, type PointerEvent } from "react";
 import type { AppDestination } from "../app-controls";
 import { AccountMenu, type AccountMenuProps } from "../components/AccountMenu";
-import { AppRail } from "../components/AppRail";
-import { PageContextSidebar } from "../components/PageContextSidebar";
 import { Sidebar } from "../components/Sidebar";
 import type { DesktopMode } from "../state/desktop-navigation";
 import type { PageFilterItem } from "../navigation";
@@ -21,6 +19,7 @@ export interface WorkbenchSidebarProps {
   onFilter: (filter: string) => void;
   onOpenDestination: (destination: AppDestination) => void;
   onSettings: () => void;
+  onOpenEvolve?: () => void;
   /** 底部头像菜单的完整配置（设置/外观/用量/关于）。缺省时只给一个「设置」入口，
    *  让纯导航/单元测试面不必构造整套回调。 */
   account?: AccountMenuProps;
@@ -43,25 +42,15 @@ function sameBadges(a: WorkbenchSidebarProps["badges"], b: WorkbenchSidebarProps
 export const WorkbenchSidebar = memo(function WorkbenchSidebar(props: WorkbenchSidebarProps): React.JSX.Element {
   const { mode, destination, badges, onOpenDestination } = props;
   const navigation = useMemo(
-    () => ({ mode, destination, badges, onOpen: onOpenDestination }),
-    [mode, destination, badges, onOpenDestination],
+    () => ({ mode, destination, badges, onOpen: onOpenDestination, ...(props.onOpenEvolve !== undefined ? { onOpenEvolve: props.onOpenEvolve } : {}) }),
+    [mode, destination, badges, onOpenDestination, props.onOpenEvolve],
   );
   const onDoubleClick = useCallback(() => { props.onPersistWidth(SIDEBAR_DEFAULT); }, [props.onPersistWidth]);
   return (
     <div className="workbench-sidebar" inert={props.sidebarCollapsed || props.focusMode}>
       <div className="side-wrap">
-        <div className="app-rail" data-dsh-claude-part="sidebar-column">
-          {destination === "chat" ? (
-            <Sidebar {...props.chatSidebar} navigation={navigation} />
-          ) : (
-            <>
-              <div className="side-head"><AppRail {...navigation} /></div>
-              {destination !== "bots" && (
-                <PageContextSidebar destination={destination} items={props.pageItems}
-                  activeFilter={props.activeFilter} onFilter={props.onFilter} />
-              )}
-            </>
-          )}
+        <div className="app-rail" data-dsh-claude-part="sidebar-column" data-away-from-chat={destination !== "chat" ? "true" : undefined}>
+          <Sidebar {...props.chatSidebar} navigation={navigation} />
           <AccountMenu {...(props.account ?? { onOpenSettings: props.onSettings })} />
         </div>
         <div
@@ -94,6 +83,7 @@ export const WorkbenchSidebar = memo(function WorkbenchSidebar(props: WorkbenchS
   && prev.onFilter === next.onFilter
   && prev.onOpenDestination === next.onOpenDestination
   && prev.onSettings === next.onSettings
+  && prev.onOpenEvolve === next.onOpenEvolve
   && prev.account === next.account
   && prev.onStartResize === next.onStartResize
   && prev.onPersistWidth === next.onPersistWidth

@@ -267,7 +267,7 @@ export function AboutSection(props: {
         {/* 2026-11-02 真机：版本 + 构建时间 + 签名 + 冒烟 + commit 全挤在一行，右侧被裁成「已过」。
             版本号单独一行，构建信息另起一行允许折行。 */}
         <div className="ss-inline ss-version">
-          <span className="sp-tag">{props.version ?? "—"}</span>
+          {props.version !== null ? <span className="sp-tag">{props.version}</span> : <span className="sp-dim">未获取</span>}
           {props.build !== undefined && props.build !== null && (
             <span className="sp-dim ss-version-meta" role="status">
               构建于 {props.build.createdAt.slice(0, 10)} · 签名 {props.build.signature} · 打包冒烟 {props.build.packagedSmoke === "passed" ? "已通过" : "未通过"}
@@ -280,7 +280,7 @@ export function AboutSection(props: {
         <div className="ss-inline">
           <span className="sp-tag">{licenseLabel(props.license)}</span>
           {licenseExpiryHint(props.license) !== null && <span className="sp-dim" role="status">{licenseExpiryHint(props.license)}</span>}
-          <button type="button" className="mini-btn ghost" disabled={licenseBusy} onClick={() => { void importLicense(); }}>
+          <button type="button" className="mini-btn" disabled={licenseBusy} onClick={() => { void importLicense(); }}>
             {licenseBusy ? "导入中…" : "导入许可证…"}
           </button>
           {licenseMsg !== null && <span className="sp-dim" role="status">{licenseMsg}</span>}
@@ -319,23 +319,23 @@ export function AboutSection(props: {
           <button type="button" className="mini-btn" disabled={prefBusy} onClick={() => { void exportPreferences(); }}>
             导出偏好…
           </button>
-          <button type="button" className="mini-btn ghost" disabled={prefBusy} onClick={() => { void importPreferences(); }}>
+          <button type="button" className="mini-btn" disabled={prefBusy} onClick={() => { void importPreferences(); }}>
             导入偏好…
           </button>
-          <button type="button" className="mini-btn ghost" disabled={prefBusy} onClick={() => { setResetOpen(true); }}>
+          <button type="button" className="mini-btn danger-text" disabled={prefBusy} onClick={() => { setResetOpen(true); }}>
             恢复默认…
           </button>
           {prefMsg !== null && <span className="sp-dim" role="status">{prefMsg}</span>}
         </div>
       </SettingsRow>
-      <SettingsRow label="运行诊断" desc="检查 Node / 凭据 / 档位 / 沙箱 / 工作区 / 设置与会话数据 / 联网搜索 / 插件信任面。只读；会做一次沙箱自检。">
+      <SettingsRow label="运行诊断" desc="检查环境、密钥、权限、沙箱、工作区与插件状态（只读，含一次沙箱自检）。">
         <div className="ss-inline">
           <button type="button" className="mini-btn" disabled={doctor.status === "loading"} onClick={() => { void runDoctor(); }}>
             {doctor.status === "loading" ? "诊断中…" : "运行诊断"}
           </button>
           <button
             type="button"
-            className="mini-btn ghost"
+            className="mini-btn"
             disabled={doctor.status !== "ready"}
             title="把这份诊断报告复制到剪贴板，便于贴进问题反馈"
             onClick={() => {
@@ -360,7 +360,7 @@ export function AboutSection(props: {
           </button>
           <button
             type="button"
-            className="mini-btn ghost"
+            className="mini-btn"
             disabled={doctor.status !== "ready" || exportBusy}
             title="导出诊断报告 + 主进程日志尾部（Markdown），便于附到问题反馈"
             onClick={() => { void exportDiagnostics(); }}

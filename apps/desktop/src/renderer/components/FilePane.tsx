@@ -22,6 +22,7 @@ export function FilePane(props: {
   const [dirs, setDirs] = useState<Record<string, DirNode>>({});
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set([""]));
   const [preview, setPreview] = useState<{ path: string; loading: boolean; text?: string; truncated?: boolean; error?: string } | null>(null);
+  const [treeOpen, setTreeOpen] = useState(true);
   const [focusPath, setFocusPath] = useState<string | null>(null);
   // 请求归属（2026-10-21）：同一目录/预览的旧响应晚到，不能覆盖新请求的结果。
   const dirSeq = useRef(new Map<string, number>());
@@ -37,20 +38,27 @@ export function FilePane(props: {
       delete next[rel];
       return next;
     });
-    void window.agent.workspaceListDir(rel).then((r) => {
-      if (dirSeq.current.get(rel) !== seq) return;
-      setDirs((prev) => ({
-        ...prev,
-        [rel]: r === undefined
-          ? { error: "通道无应答" }
-          : r.ok
-            ? { entries: r.entries, truncated: r.truncated }
-            : { error: r.error },
-      }));
-    }).catch((err: unknown) => {
-      if (dirSeq.current.get(rel) !== seq) return;
-      setDirs((prev) => ({ ...prev, [rel]: { error: err instanceof Error ? err.message : String(err) } }));
-    });
+    const fetchDir = (attempt: number): void => {
+      void window.agent.workspaceListDir(rel).then((r) => {
+        if (dirSeq.current.get(rel) !== seq) return;
+        if ((r === undefined || !r.ok) && attempt < 12 && (r === undefined || r.error.includes("没有已知的工作区"))) {
+          window.setTimeout(() => { fetchDir(attempt + 1); }, 50);
+          return;
+        }
+        setDirs((prev) => ({
+          ...prev,
+          [rel]: r === undefined
+            ? { error: "通道无应答" }
+            : r.ok
+              ? { entries: r.entries, truncated: r.truncated }
+              : { error: r.error },
+        }));
+      }).catch((err: unknown) => {
+        if (dirSeq.current.get(rel) !== seq) return;
+        setDirs((prev) => ({ ...prev, [rel]: { error: err instanceof Error ? err.message : String(err) } }));
+      });
+    };
+    fetchDir(0);
   };
   // 首次挂载拉根目录（懒加载树的唯一根；子层展开时才拉）。
   useEffect(() => { loadDir(""); }, []);
@@ -214,7 +222,13 @@ export function FilePane(props: {
   };
 
   return (
-    <div className="file-pane">
+    <div className="file-pane" data-tree-open={treeOpen ? "true" : "false"}>
+      <div className="file-tree-head">
+        <button type="button" className="mini-btn file-tree-toggle" aria-expanded={treeOpen} onClick={() => setTreeOpen((v) => !v)}>
+          <Folder size={12} aria-hidden="true" />
+          <span>{treeOpen ? "收起文件树" : "展开文件树"}</span>
+        </button>
+      </div>
       <div className="file-tree" role="tree" aria-label="文件树" onKeyDown={onTreeKeyDown}>{renderDir("", 0)}</div>
       <div className="file-preview">
         {preview === null && (

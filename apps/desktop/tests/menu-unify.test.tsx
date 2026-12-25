@@ -52,33 +52,30 @@ describe("批 5：弹层底座统一（10 圆角 / 8 内距 / 36 条目）", () 
   });
 });
 
-describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次确认）", () => {
+describe("批 5：权限菜单（极简档位名 + 自动二次确认）", () => {
   const html = (mode: PermissionMode = "default"): string =>
     renderToStaticMarkup(
       <PermissionMenu mode={mode} onModeChange={() => undefined} onClose={() => undefined} />,
     );
 
-  it("四档每项：图标（perm-ico×4）+ 标题 + 副标题两行；无旧 risk-dot", () => {
+  it("四档每项：只显示档位名，无说明/标题/图标/色点/危险标签", () => {
     const h = html();
     // 2026-11-03 业主：引导与自动文案重叠 ⇒ 合并成「智能审批」，选择面只留四档。
     for (const s of ["只读", "需要审批", "智能审批", "完全允许"]) expect(h).toContain(s);
     for (const d of ["写工具一律拒", "写/跑逐次审批出卡", "按风险自动放行：低风险直接做，高风险再出卡", "什么都允许：出网、方案门与禁止规则都放行"]) {
-      expect(h).toContain(d);
+      expect(h).not.toContain(d);
     }
     // 反向钉：那句谎话不许回来
     expect(h).not.toContain("全部放行");
-    expect((h.match(/class="perm-ico/g) ?? []).length).toBe(4);
-    expect((h.match(/class="perm-text"/g) ?? []).length).toBe(4);
+    expect(h).not.toContain("pop-label");
+    expect(h).not.toContain("perm-ico");
+    expect(h).not.toContain("mode-dot");
+    expect(h).not.toContain("tag-warn");
+    expect(h).not.toContain("危险");
+    expect((h.match(/class="perm-label"/g) ?? []).length).toBe(4);
     for (const m of ["read-only", "default", "auto", "full-access"]) expect(h).toContain(`data-mode="${m}"`);
     expect(h).not.toContain('data-mode="guided"');
     expect(h).not.toContain("risk-dot");
-  });
-
-  it("危险档（自动/完全允许）= warning 图标 +「危险」小标签恰两枚，不整行变色", () => {
-    const h = html();
-    expect(h).toContain('class="perm-ico warn"');
-    expect((h.match(/危险<\/span>/g) ?? []).length).toBe(2);
-    expect(h).toContain('class="tag-warn"');
   });
 
   it("选中态 = 右侧对勾恰一枚（当前档所在行；旧 guided 落到智能审批行）", () => {
@@ -113,10 +110,10 @@ describe("批 5：权限菜单（图标 + 两行 + 危险标签 + 自动二次�
     expect(h).toContain("mini-btn danger");
   });
 
-  it("重开菜单不残留确认态（真机实证 bug）：Composer 关菜单即卸载 PermissionMenu；确认路径显式清 confirming", () => {
-    // ① Composer 以条件渲染挂载（menu !== "perm" 即卸载，confirming 随卸载清零）
-    const composerSrc = readFileSync(new URL("../src/renderer/components/Composer.tsx", import.meta.url), "utf8");
-    expect(composerSrc).toContain('{menu === "perm" && (');
+  it("重开菜单不残留确认态（真机实证 bug）：Composer/ComposerAttachMenu 关菜单即卸载 PermissionMenu；确认路径显式清 confirming", () => {
+    // ① 关菜单或离开子菜单即卸载 PermissionMenu（confirming 随卸载清零）
+    const composerSrc = readFileSync(new URL("../src/renderer/components/ComposerPopovers.tsx", import.meta.url), "utf8");
+    expect(composerSrc).toContain('{props.open && sub === "perm" && (');
     expect(composerSrc).toContain("<PermissionMenu");
     // ② 确认路径也显式清（防御：将来若改回常驻挂载，state 也不残留）
     expect(permSrc).toMatch(/onConfirm=\{\(\) => \{[\s\S]{0,240}setConfirming\(null\);/);
@@ -156,16 +153,13 @@ describe("批 5：模型弹层（DeepSeek 两级面板：选中=尾随✓不铺�
 // 2026-10-17 真机实证：附件菜单与权限菜单开着时 Esc / 点外面都关不掉（Composer 只 import 了
 // Popover 基座、漏了 usePopoverDismiss；模型菜单有）。这条钉住两个菜单都接 dismiss 且权限菜单
 // 与 chip 同容器（锚点从 composer 卡左缘回到 chip）。
-describe("附件 / 权限菜单可关闭（外点 + Esc）", () => {
+describe("＋菜单（含插件/权限子菜单）可关闭（外点 + Esc）", () => {
   const src = readFileSync(new URL("../src/renderer/components/Composer.tsx", import.meta.url), "utf8");
-  it("两个菜单都接 usePopoverDismiss", () => {
+  const popSrc = readFileSync(new URL("../src/renderer/components/ComposerPopovers.tsx", import.meta.url), "utf8");
+  it("＋菜单接 usePopoverDismiss 且子菜单挂载在同一 attachWrapRef 容器内", () => {
     expect(src).toContain('usePopoverDismiss(menu === "attach", closeMenu, attachWrapRef)');
-    expect(src).toContain('usePopoverDismiss(menu === "perm", closeMenu, permWrapRef)');
     expect(src).toContain("ref={attachWrapRef}");
-  });
-  it("权限 chip 与菜单同容器（ref 落点 + 锚定）", () => {
-    expect(src).toContain("ref={permWrapRef}");
-    expect(src).toContain('className="permission-slot" ref={permWrapRef}');
-    expect(readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8")).toContain(".permission-slot { position: relative; display: inline-flex; }");
+    expect(src).toContain("anchorRef={attachWrapRef}");
+    expect(popSrc).toContain("<PermissionMenu");
   });
 });

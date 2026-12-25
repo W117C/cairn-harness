@@ -98,8 +98,8 @@
   min-width: 0;
 }
 .toolcluster .tool-group-toggle + .tool-group-body {
-  margin: 2px 0 4px 13px;
-  padding-left: 12px;
+  margin: 2px 0 4px 10px;
+  padding-left: 14px;
   border-left: 1px solid var(--hairline);
   max-height: none;
   overflow: visible;
@@ -124,7 +124,7 @@
 .toolcluster .tool[data-state="pending"] .tool-status { color: hsl(var(--text-200)); }
 .toolcluster .glyph.unknown { color: hsl(var(--text-400)); }
 .toolcluster .tool-row-notice {
-  margin: 0 8px 6px 42px;
+  margin: 0 8px 6px 24px;
   color: hsl(var(--text-200));
   font-size: var(--fs-caption-sm);
   line-height: 1.6;
@@ -132,7 +132,7 @@
   white-space: pre-wrap;
 }
 .toolcluster .tool-body {
-  margin: 3px 8px 12px 34px;
+  margin: 3px 8px 12px 24px;
   animation: none;
 }
 .toolcluster .tool-payload-head {
@@ -213,8 +213,8 @@
 .row.think .think-elapsed { flex: none; margin-left: 0; padding-left: 0; font-variant-numeric: tabular-nums; }
 .row.think .think-elapsed::before { content: "·"; margin-right: 5px; color: hsl(var(--text-400)); }
 .row.think .think-body {
-  margin: 2px 8px 2px 13px;
-  padding: 0 0 0 10px;
+  margin: 2px 8px 2px 10px;
+  padding: 0 0 0 14px;
   /* 2026-11-01 真机：外层的这条 border-left 与 .think-body-inner 的竖线并排成两根线。
      只保留内层那一根（内容与线的关系由 inner 的 padding 决定）。
      2026-11-03 业主「颜色有问题」：正文由 secondary 提到 primary@86%，与 styles.css 的
@@ -293,4 +293,8 @@
 .process-fold-failure { flex: none; color: hsl(var(--color-danger-ink)); font-weight: var(--fw-medium); }
 .process-fold-body { display: flex; flex-direction: column; gap: 4px; }
 .process-fold-body[hidden] { display: none; }
-.process-fold-toggle + .process-fold-body { margin: 4px 0 6px 14px; }
+.process-fold-toggle + .process-fold-body {
+  margin: 4px 0 6px 10px;
+  padding-left: 14px;
+  border-left: 1px solid var(--hairline);
+}

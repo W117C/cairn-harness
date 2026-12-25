@@ -27,7 +27,7 @@ function tierLabel(tier: MemoryTopicPayload["tier"]): string {
 function statusLabel(status: MemoryTopicPayload["status"]): string {
   switch (status) {
     case "paused": return "已暂停";
-    case "revoked": return "已撤销";
+    case "revoked": return "已停用";
     default: return "生效中";
   }
 }
@@ -57,7 +57,7 @@ export async function updateMemoryTopicStatus(
   if (!r.ok) {
     deps.onError(r.error ?? "更新状态失败");
   } else {
-    deps.onSuccess(status === "paused" ? "已暂停该记忆主题" : status === "revoked" ? "已撤销该记忆主题" : "已恢复该记忆主题");
+    deps.onSuccess(status === "paused" ? "已暂停该记忆" : status === "revoked" ? "已停用该记忆" : "已恢复该记忆");
     deps.refresh();
   }
 }
@@ -142,6 +142,7 @@ export function MemoryPane(props: {
     return (
       <PageFrame
         title="记忆"
+        subtitle="记住你的偏好和项目背景，下次对话无需重复说明；你随时可以查看、暂停或删除。"
         search={{ label: "搜索记忆", value: query, onChange: setQuery }}
         onRefresh={props.refresh}
         filters={PAGE_CONTEXT_ITEMS.memory}
@@ -162,6 +163,7 @@ export function MemoryPane(props: {
   return (
     <PageFrame
       title="记忆"
+      subtitle="记住你的偏好和项目背景，下次对话无需重复说明；你随时可以查看、暂停或删除。"
       search={{ label: "搜索记忆", value: query, onChange: setQuery }}
       onRefresh={props.refresh}
       filters={PAGE_CONTEXT_ITEMS.memory}
@@ -169,18 +171,16 @@ export function MemoryPane(props: {
       onFilter={setFilter}
     >
       <div className="memory-toolbar">
-        <div className="ap-summary" role="status">
-          <span className="ap-summary-item">项目层 <strong>{String(memory.project.topics.length)}</strong></span>
-          <span className="ap-summary-item">全局层 <strong>{String(memory.global.topics.length)}</strong></span>
-          <span className={"ap-summary-item" + (memory.project.pendingExternalRefs.length + memory.global.pendingExternalRefs.length > 0 ? " warn" : "")}>
-            待批引用 <strong>{String(memory.project.pendingExternalRefs.length + memory.global.pendingExternalRefs.length)}</strong>
-          </span>
-        </div>
         <div className="ap-toolbar">
-          <select className="memory-sort" aria-label="记忆排序" value={sortByName ? "name" : "recent"} onChange={(event) => setSortByName(event.target.value === "name")}>
-            <option value="recent">最近更新</option>
-            <option value="name">按名称</option>
-          </select>
+          <div className="memory-sort-seg" role="group" aria-label="记忆排序">
+            <button type="button" className={"page-frame-chip" + (!sortByName ? " on" : "")} aria-pressed={!sortByName} onClick={() => setSortByName(false)}>最近更新</button>
+            <button type="button" className={"page-frame-chip" + (sortByName ? " on" : "")} aria-pressed={sortByName} onClick={() => setSortByName(true)}>按名称</button>
+          </div>
+          {(memory.project.pendingExternalRefs.length + memory.global.pendingExternalRefs.length) > 0 && (
+            <span className="chip warn" role="status">
+              待批引用 {String(memory.project.pendingExternalRefs.length + memory.global.pendingExternalRefs.length)}
+            </span>
+          )}
           <button className="mini-btn" disabled={exportBusy} onClick={() => { void exportMemory(); }}>
             {exportBusy ? "导出中…" : "导出记忆…"}
           </button>
@@ -211,13 +211,15 @@ export function MemoryPane(props: {
                 <span className="memory-card-head">
                   <BookOpen size={14} aria-hidden="true" />
                   <span className="nm" title={r.topic.topic}>{r.topic.topic}</span>
-                  <span className="memory-layer-pill">{r.layer === "project" ? "项目" : "全局"}</span>
+                  {grouped && <span className="memory-layer-pill">{r.layer === "project" ? "项目" : "全局"}</span>}
                   {r.topic.tier !== undefined && (
                     <span className="memory-layer-pill" data-memory-tier={r.topic.tier}>{tierLabel(r.topic.tier)}</span>
                   )}
-                  <span className="memory-layer-pill" data-memory-status={r.topic.status ?? "active"}>
-                    {statusLabel(r.topic.status)}
-                  </span>
+                  {(r.topic.status === "paused" || r.topic.status === "revoked") && (
+                    <span className="memory-layer-pill" data-memory-status={r.topic.status}>
+                      {statusLabel(r.topic.status)}
+                    </span>
+                  )}
                 </span>
                 <span className="memory-card-body">
                   {r.topic.body.trim() === "" ? <span className="memory-card-none">暂无正文</span>
@@ -226,7 +228,7 @@ export function MemoryPane(props: {
                     ))}
                 </span>
                 <span className="memory-card-foot" title={fullTime(r.topic.modified)}>
-                  {relativeTime(r.topic.modified, now)} · {String(r.topic.bytes)} B
+                  {relativeTime(r.topic.modified, now)}
                   {r.topic.source !== undefined && ` · ${sourceLabel(r.topic.source)}`}
                 </span>
               </button>
@@ -314,17 +316,17 @@ export function MemoryPane(props: {
                       void updateStatus(selLayer as "project" | "global", selected.topic, "revoked");
                     }}
                   >
-                    撤销
+                    停用
                   </button>
                 </div>
               </section>
               <section className="ap-sec">
                 <h3>删除</h3>
-                <div className="ap-kv">只有你能删（模型没有删除权）；删除后立即生效。</div>
+                <div className="ap-kv">只有你能删（模型没有删除权）；删除后无法恢复。</div>
                 <button
                   className="mini-btn danger-text"
                   onClick={() => { setTopicAsk({ layer: selLayer as "project" | "global", topic: selected.topic }); }}
-                >删除主题</button>
+                >删除这条记忆</button>
               </section>
             </div>
           </Drawer>

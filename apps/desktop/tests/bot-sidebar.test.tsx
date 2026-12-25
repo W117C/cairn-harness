@@ -32,7 +32,7 @@ function byLabel(host: ElementNode, label: string): ElementNode {
 
 const bot: BotDefinition = {
   id: "coder", name: "Coder", handle: "Coder", role: "dev", model: null,
-  allowedProjects: ["/workspace/a"], allowedTools: ["read_file"], memoryNamespace: "coder",
+  allowedProjects: ["/workspace/a"], allowedTools: ["read_file"], memoryNamespace: "ns-secret-uuid",
   budgetUsd: 5, paused: false, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
 };
 const team: TeamDefinition = {
@@ -64,15 +64,31 @@ describe("Bot 独立页（原侧栏 Bot/Team 区块）", () => {
     return { host, unmount: async () => { await act(async () => { root?.unmount(); }); } };
   }
 
+  it("没有智能体时只提供创建智能体入口，不铺开表单或无效的团队入口", async () => {
+    const { host, unmount } = await mount({ listBotsTeams: async () => ({ bots: [], teams: [] }) });
+    expect(buttons(host).filter(b => b.textContent.includes("创建智能体"))).toHaveLength(1);
+    expect(host.textContent).not.toContain("创建团队");
+    expect(walk(host).some(n => n.tagName === "INPUT")).toBe(false);
+    await unmount();
+  });
+
   it("加载注册表并渲染 Bots/Teams、句柄与范围", async () => {
     const { host, unmount } = await mount({
       listBotsTeams: vi.fn(async () => ({ bots: [bot], teams: [team] })),
     });
     const text = walk(host).map((n) => n.textContent).join(" ");
+    expect(walk(host).some(n => n.tagName === "INPUT")).toBe(false);
+    expect(buttons(host).some(b => b.textContent.includes("创建团队"))).toBe(true);
+    const details = walk(host).filter(n => n.tagName === "DETAILS");
+    expect(details).toHaveLength(2);
+    expect(details.every(n => !n.hasAttribute("open"))).toBe(true);
     expect(text).toContain("@Coder");
     expect(text).toContain("@CoreTeam");
     expect(host.textContent).toContain("项目：/workspace/a");
-    expect(host.textContent).toContain("工具：read_file");
+    expect(host.textContent).toContain("工具：阅读");
+    expect(host.textContent).not.toContain("工具：read_file");
+    expect(host.textContent).toContain("单独保存");
+    expect(host.textContent).not.toContain("ns-secret-uuid");
     await unmount();
   });
 
@@ -111,12 +127,12 @@ describe("Bot 独立页（原侧栏 Bot/Team 区块）", () => {
     expect(revokeBotProject).toHaveBeenCalledWith("coder", "/workspace/a");
     expect(host.textContent).not.toContain("项目：/workspace/a");
 
-    const toolBtn = buttons(host).find((b) => b.textContent.includes("工具：read_file"));
+    const toolBtn = buttons(host).find((b) => b.textContent.includes("工具：阅读"));
     if (toolBtn === undefined) throw new Error("tool scope button missing");
     await act(async () => { fire(toolBtn, "onClick"); });
     await flush();
     expect(revokeBotTool).toHaveBeenCalledWith("coder", "read_file");
-    expect(host.textContent).not.toContain("工具：read_file");
+    expect(host.textContent).not.toContain("工具：阅读");
     await unmount();
   });
 

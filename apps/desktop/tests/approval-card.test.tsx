@@ -210,7 +210,6 @@ describe("ApprovalCard SSR（重设计后）", () => {
     const html = renderToStaticMarkup(<ApprovalCard ask={ask({})} onDecide={() => undefined} />);
     expect(html).toContain('class="btn primary"');
     expect(html).toContain('class="btn secondary"');
-    expect(html).toContain('class="btn ghost"');
     const css = readFileSync(new URL("../src/renderer/styles.css", import.meta.url), "utf8");
     for (const sel of [".btn {", ".btn.primary", ".btn.secondary", ".btn.ghost", ".btn.danger-text", ".chip.risk", ".chip.danger", ".chip.wait", ".note-net", ".opt {", ".card-head h3"]) {
       expect(css).toContain(sel);

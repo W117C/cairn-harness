@@ -28,7 +28,7 @@ export function usePermissionConfirm(input: {
     void window.agent.setSettings({ mode: next }).then(() => {
       input.setMode(next);
       const info = MODE_LABEL[next];
-      input.setLastNotice(`权限档已切到「${info.label}」（${info.desc}）${runningHere ? "——本轮仍在原档下跑，下一条消息起生效" : ""}`);
+      input.setLastNotice(`权限档已切到「${info.label}」${runningHere ? "（已立即生效）" : ""}`);
     }).catch((err: unknown) => {
       input.setLastError(`权限档保存失败：${err instanceof Error ? err.message : String(err)}`);
     });

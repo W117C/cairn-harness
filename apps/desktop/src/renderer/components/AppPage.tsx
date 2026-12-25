@@ -2,7 +2,7 @@
 // 各子面板按职责独立成件（PluginsPane / AutomationPane / SkillsPane / MemoryPane / WorktreesPane）；
 // 本模块只负责快照拉取（getState / scheduleSnapshot）、局部错误隔离与分区派发，并保持原公开导出契约。
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { defaultPageFilter } from "../navigation";
+import { defaultPageFilter, type PageFilterItem } from "../navigation";
 import {
   appPageSnapshotReducer,
   createAppPageSnapshotState,
@@ -49,6 +49,8 @@ export function AppPageBody(props: {
   onPluginUpdateCount?: (count: number) => void;
   /** 打开设置并落到某个分区（记忆页的「记忆设置…」用它；不给 = 不显示该入口）。 */
   onOpenSection?: (id: SectionId) => void;
+  /** 子 Tab 覆盖左侧上下文筛选栏；传 null 恢复页面默认筛选。 */
+  onContextItems?: (items: readonly PageFilterItem[] | null) => void;
 }): React.JSX.Element {
   const [snapshotState, dispatch] = useReducer(
     appPageSnapshotReducer,
@@ -123,6 +125,7 @@ export function AppPageBody(props: {
           mutationBlocked={props.mutationBlocked === true}
           {...(props.onOpenSection !== undefined ? { onOpenSkills: () => { props.onOpenSection?.("skills"); } } : {})}
           {...(props.onPluginUpdateCount !== undefined ? { onUpdateCount: props.onPluginUpdateCount } : {})}
+          {...(props.onContextItems !== undefined ? { onContextItems: props.onContextItems } : {})}
         />
       ) : (
         <>
@@ -133,7 +136,8 @@ export function AppPageBody(props: {
             snapshot.schedule === undefined
               ? stateFrame("调度器未初始化")
               : <AutomationPane snap={snapshot.schedule} onError={reportError} refresh={refresh} filter={activeFilter} onFilter={setActiveFilter}
-                  {...(props.workspace === undefined ? {} : { workspace: props.workspace })} />
+                  {...(props.workspace === undefined ? {} : { workspace: props.workspace })}
+                  {...(props.onContextItems === undefined ? {} : { onContextItems: props.onContextItems })} />
           )}
           {loadError === null && snapshot !== null && props.page === "skills" && (
             snapshot.plugins === undefined

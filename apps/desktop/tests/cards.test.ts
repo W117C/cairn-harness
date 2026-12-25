@@ -9,6 +9,8 @@ describe("卡片纯函数", () => {
     );
     expect(v).toEqual({ Q1: "A", Q2: ["X", "Y"], Q3: "自己写" });
     expect(() => clarifyFormValues([{ question: "Q", options: [{ label: "A" }] }], {})).toThrow(/必答/);
+    expect(() => clarifyFormValues([{ question: "称呼", required: true }], {})).toThrow(/必答/);
+    expect(clarifyFormValues([{ question: "称呼", required: true }], { 称呼: "周宁" })).toEqual({ 称呼: "周宁" });
   });
   it("planFileLines：path+action+summary 组行", () => {
     expect(planFileLines([{ path: "a.ts", action: "edit", summary: "改窗格" }]))

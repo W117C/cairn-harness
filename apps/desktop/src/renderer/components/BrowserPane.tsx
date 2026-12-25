@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Crosshair, Maximize2, Minimize2, MoreHorizontal,
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { isCompositionEnter } from "../ime";
 import { pickedElementLabel } from "../picked-element";
+import { shouldReloadPreviewAfterRun } from "../preview-compare";
 import { BrowserHome } from "./BrowserHome";
 import { sitePermissionFor, type PaneKind } from "./panes";
 
@@ -45,6 +46,8 @@ export function BrowserPane(props: {
   /** 放大态：窗格从右栏铺到整个工作区（盖住对话），由 PaneDock 持有状态。 */
   maximized?: boolean;
   onToggleMaximize?: () => void;
+  /** 当前工作区是否有会话在跑：run 收束那一拍自动刷新预览页（改完立刻能看到结果）。 */
+  workspaceRunning?: boolean;
 }): React.JSX.Element {
   const baseRef = useRef(`bp-${Math.random().toString(36).slice(2, 10)}`);
   const base = baseRef.current;
@@ -56,6 +59,16 @@ export function BrowserPane(props: {
   const [pending, setPending] = useState<{ url: string; tabKey: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  // 「点哪里改哪里」的改前/改后对比：选元素时自动截「改前」，点「对比改前」截当前页作「改后」。
+  // 截图经主进程 capturePage（WebContentsView 是原生视图，DOM 里画不出来）返回 PNG data URL。
+  const [beforeShot, setBeforeShot] = useState<{ dataUrl: string; label: string } | null>(null);
+  const [compare, setCompare] = useState<{ before: { dataUrl: string; label: string }; after: { dataUrl: string; label: string } } | null>(null);
+  const [capturing, setCapturing] = useState(false);
+  const compareOpenRef = useRef(false); compareOpenRef.current = compare !== null;
+  // 改前/改后绑定到页面：换页/换标签时一起作废；token 让迟到的截图结果被丢弃。
+  const compareTokenRef = useRef(0);
+  // 已发起、尚未落定的导航（openIn → 该视图报 loading 结束）：这期间旧页面的 tabStates 不能当作选择目标。
+  const navPendingRef = useRef<{ viewId: string; url: string } | null>(null);
   // 已授权站点（2026-10-18）：⋮ 菜单里要能看见、**逐个**撤销——只给一键全清仍会让用户
   // 为了撤一个站点把其余的也丢掉。
   const [allowedHosts, setAllowedHosts] = useState<readonly string[]>([]);
@@ -102,6 +115,8 @@ export function BrowserPane(props: {
     // 原生 WebContentsView 不参与 CSS 层叠：窗格标签切走后父容器 visibility:hidden
     // 挡不住它。必须显式把每张视图收成零矩形，回到前台再按容器矩形放回。
     if (!paneActiveRef.current) { hideAllViews(); return; }
+    // 改前/改后对比层是 DOM 叠在容器里 ⇒ 开着时视图保持零矩形（否则尺寸同步一跑又盖回对比图）。
+    if (compareOpenRef.current) { hideAllViews(); return; }
     const vid = activeViewRef.current;
     const el = containerRef.current;
     if (vid === null || el === null) return;
@@ -109,16 +124,28 @@ export function BrowserPane(props: {
     void window.agent.browserBounds(vid, { x: r.left, y: r.top, width: r.width, height: r.height });
   };
 
+  // 换页 = 改前/改后的参照物变了：旧截图连同在途的截图请求/对比层一起作废。
+  const invalidateCompare = (): void => {
+    compareTokenRef.current += 1;
+    setCompare(null);
+    setBeforeShot(null);
+    setCapturing(false);
+  };
+
   // 视图创建/导航统一入口：创建后立即同步一次矩形（新建的原生视图默认不在容器位）。
   const openIn = (viewId: string, url: string): void => {
     setNotice(null);
+    invalidateCompare();
+    navPendingRef.current = { viewId, url };
     void window.agent.browserOpen(viewId, url).then((result) => {
       if (!result.ok) {
+        if (navPendingRef.current !== null && navPendingRef.current.viewId === viewId) navPendingRef.current = null;
         if (activeViewRef.current === viewId) setNotice(`打开失败：${result.error ?? "无法加载网页，请检查地址后重试"}`);
         return;
       }
       requestAnimationFrame(() => { boundsSync(); });
     }, (err: unknown) => {
+      if (navPendingRef.current !== null && navPendingRef.current.viewId === viewId) navPendingRef.current = null;
       if (activeViewRef.current === viewId) setNotice(`打开失败：${err instanceof Error ? err.message : String(err)}`);
     });
   };
@@ -186,8 +213,25 @@ export function BrowserPane(props: {
     setPicking(false);
     if (r.ok && r.selector !== undefined) {
       // 2026-11-03：状态行也只报短标签（完整选择器/HTML 在输入区的 chip 里，发送时自动带上）。
+      const label = pickedElementLabel(r.selector, r.snippet ?? "");
       setNotice(`已选中页面元素：${pickedElementLabel(r.selector, r.snippet ?? "")}`);
       props.onPickResult?.({ selector: r.selector, snippet: r.snippet ?? "", url: r.url ?? "" });
+      // 新的选择开启新的一轮「改前/改后」：作废旧对比与在途截图（token 递增）。
+      const token = ++compareTokenRef.current;
+      setCompare(null);
+      setCapturing(false);
+      // 「改前」截图：选元素这一刻的画面（在用户发出修改指令之前）。
+      const vid = activeViewRef.current;
+      if (vid !== null) {
+        void window.agent.browserCapture(vid).then((c) => {
+          if (compareTokenRef.current !== token || activeViewRef.current !== vid) return;
+          if (c.ok && c.dataUrl !== undefined) setBeforeShot({ dataUrl: c.dataUrl, label });
+          else setNotice(`改前截图失败：${c.error ?? "未知错误"}`);
+        }, (err: unknown) => {
+          if (compareTokenRef.current !== token || activeViewRef.current !== vid) return;
+          setNotice(`改前截图失败：${err instanceof Error ? err.message : String(err)}`);
+        });
+      }
     } else {
       setNotice(r.error ?? "选择元素失败");
     }
@@ -200,6 +244,8 @@ export function BrowserPane(props: {
       if (key === undefined) return;
       setTabStates((prev) => ({ ...prev, [key]: { url: s.url, title: s.title, canGoBack: s.canGoBack, canGoForward: s.canGoForward, loading: s.loading } }));
       if (key === activeKeyRef.current && s.url !== "") setUrlDraft(s.url);
+      // 这次导航落定了（加载结束或失败）：下一拍的选择信号可以对着新页面发起。
+      if (navPendingRef.current !== null && navPendingRef.current.viewId === s.id && !s.loading) navPendingRef.current = null;
       if (s.pick !== undefined) handlePickRef.current(s.pick);
       // 页内跳转/302 被主进程拦下 ⇒ 走与地址栏相同的授权卡（允许一次/记住该域/拒绝）。
       if (s.pending !== undefined) setPending({ url: s.pending.url, tabKey: key });
@@ -230,6 +276,7 @@ export function BrowserPane(props: {
     const vid = activeViewRef.current;
     if (vid === null || tabStatesRef.current[activeKeyRef.current] === undefined) { setNotice("先打开一个网页，再选择元素"); return; }
     if (picking) return;
+    setCompare(null); // 对比层开着时原生视图是零矩形（点不到页）；进入选择前先回到页面
     setPicking(true);
     setNotice("在页面上点选元素（Esc 取消）…");
     void window.agent.browserPickElement(vid).then((r) => { handlePickRef.current(r); }, (err: unknown) => {
@@ -237,14 +284,53 @@ export function BrowserPane(props: {
     });
   };
   // App 级 ⌘⇧S（焦点在渲染层时）→ seq 触发一次；页内 ⌘⇧S 走主进程回程（见 onBrowserState）。
+  // 信号可能比页面先到（刚起预览/刚开窗格、页面还在加载）⇒ 记下「待选择」，等页面加载完再进选择态；
+  // 空窗格且没有导航在途时直接 doPick()，照旧给出「先打开一个网页，再选择元素」的提示（不静默挂起）。
   const lastPickSignal = useRef(props.pickSignal ?? 0);
+  const pendingPickRef = useRef(false);
   useEffect(() => {
     const sig = props.pickSignal;
     if (sig === undefined || sig === lastPickSignal.current) return;
     lastPickSignal.current = sig;
+    const st = tabStatesRef.current[activeKeyRef.current];
+    if ((st !== undefined && st.loading) || navPendingRef.current !== null) { pendingPickRef.current = true; return; }
+    pendingPickRef.current = false;
     doPick();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.pickSignal]);
+  useEffect(() => {
+    if (!pendingPickRef.current || navPendingRef.current !== null) return;
+    const st = tabStates[activeKey];
+    if (st === undefined || st.url === "" || st.loading) return;
+    pendingPickRef.current = false;
+    doPick();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabStates, activeKey]);
+
+  // 改完自动刷新预览：工作区里所有会话都跑完（在跑 → 收束）且活动标签正看当前预览页 ⇒ reload——
+  // 静态预览没有 HMR，不刷新的话「改完」不会自己出现在对话旁。
+  const lastWorkspaceRunningRef = useRef(props.workspaceRunning === true);
+  const lastPreviewUrlRef = useRef(props.initialUrl);
+  useEffect(() => {
+    const previewChanged = lastPreviewUrlRef.current !== props.initialUrl;
+    lastPreviewUrlRef.current = props.initialUrl;
+    const was = lastWorkspaceRunningRef.current;
+    const now = props.workspaceRunning === true;
+    lastWorkspaceRunningRef.current = now;
+    if (previewChanged) return; // 预览目标换了（切工作区/换预览地址）：这一拍不是同一页的 run 收束
+    const st = tabStatesRef.current[activeKeyRef.current];
+    if (!shouldReloadPreviewAfterRun(was, now, props.initialUrl, st?.url)) return;
+    const vid = activeViewRef.current;
+    if (vid !== null) void window.agent.browserNav(vid, "reload");
+  }, [props.workspaceRunning, props.initialUrl]);
+
+  // 对比层是 DOM 叠在 .bp-view 里；原生视图永远压 DOM 之上 ⇒ 对比打开期间把视图收零，
+  // 关掉后按容器矩形放回（与浏览器菜单让位同一手法）。
+  useEffect(() => {
+    if (compare !== null) hideAllViews();
+    else boundsSync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compare]);
 
   const doClear = (): void => {
     const vid = activeViewRef.current;
@@ -270,6 +356,7 @@ export function BrowserPane(props: {
       : /^(localhost|127\.|\[?::1\]?)/i.test(t) ? `http://${t}` : `https://${t}`;
     const tab = tabsRef.current.find((x) => x.key === tabKey);
     if (tab === undefined) return;
+    pendingPickRef.current = false; // 用户自己改了导航目标：先前排队的选择作废
     const perm = sitePermissionFor(withProto, allowedRef.current);
     if (perm === "ask") { setPending({ url: withProto, tabKey }); return; }
     openIn(tab.viewId, withProto);
@@ -291,21 +378,46 @@ export function BrowserPane(props: {
     setPending(null);
   };
 
+  // 对比改前：把当前页面截成「改后」，与选元素时的「改前」截图并排看。
+  const openCompare = (): void => {
+    if (beforeShot === null || capturing) return;
+    const vid = activeViewRef.current;
+    if (vid === null) return;
+    const token = ++compareTokenRef.current;
+    setCapturing(true);
+    void window.agent.browserCapture(vid).then((r) => {
+      if (compareTokenRef.current !== token || activeViewRef.current !== vid) return;
+      setCapturing(false);
+      if (r.ok && r.dataUrl !== undefined) setCompare({ before: beforeShot, after: { dataUrl: r.dataUrl, label: beforeShot.label } });
+      else setNotice(`截图失败：${r.error ?? "未知错误"}`);
+    }, (err: unknown) => {
+      if (compareTokenRef.current !== token || activeViewRef.current !== vid) return;
+      setCapturing(false);
+      setNotice(`截图失败：${err instanceof Error ? err.message : String(err)}`);
+    });
+  };
+
   const switchTab = (key: number): void => {
     setActiveKey(key);
     setUrlDraft(tabStatesRef.current[key]?.url ?? "");
+    invalidateCompare();
+    pendingPickRef.current = false;
   };
   const addTab = (): void => {
     const key = nextKeyRef.current++;
     setTabs((prev) => [...prev, { key, viewId: `${base}-t${key}` }]);
     setActiveKey(key);
     setUrlDraft("");
+    invalidateCompare();
+    pendingPickRef.current = false;
     requestAnimationFrame(() => { addrRef.current?.focus(); });
   };
   const closeTab = (key: number): void => {
     const tab = tabsRef.current.find((x) => x.key === key);
     if (tab === undefined) return;
     void window.agent.browserClose(tab.viewId);
+    invalidateCompare();
+    pendingPickRef.current = false;
     setTabStates((prev) => { const next = { ...prev }; delete next[key]; return next; });
     const rest = tabsRef.current.filter((x) => x.key !== key);
     if (rest.length === 0) {
@@ -331,6 +443,8 @@ export function BrowserPane(props: {
   };
   const actState = tabStates[activeKey] ?? null;
   const nav = (action: "back" | "forward" | "reload"): void => {
+    // 后退/前进 = 换页：改前参照物作废；刷新不换参照物（改完自动刷新后还要拿「改前」对比）。
+    if (action !== "reload") invalidateCompare();
     const vid = activeViewRef.current;
     if (vid !== null) void window.agent.browserNav(vid, action);
   };
@@ -386,6 +500,18 @@ export function BrowserPane(props: {
         >
           <Crosshair size={13} />
         </button>
+        {beforeShot !== null && compare === null && (
+          <button
+            type="button"
+            className="mini-btn"
+            disabled={capturing}
+            aria-label="对比改前"
+            title="对比改前：把当前页面与选元素时的截图并排对比"
+            onClick={openCompare}
+          >
+            {capturing ? "截图中…" : "对比改前"}
+          </button>
+        )}
         {props.onToggleMaximize !== undefined && (
           <button
             className="iconbtn sm"
@@ -486,7 +612,25 @@ export function BrowserPane(props: {
         <div className="bp-status">{actState.loading ? "加载中…" : actState.title}</div>
       )}
       <div className="bp-view" ref={containerRef} aria-label="网页视图（原生视图叠放区）">
-        {actState === null && <BrowserHome onFocusAddress={() => addrRef.current?.focus()} {...(props.onOpenPane !== undefined ? { onOpenPane: props.onOpenPane } : {})} />}
+        {compare !== null && (
+          <div className="bp-compare" role="region" aria-label="改前改后对比">
+            <div className="bp-compare-bar">
+              <span className="bp-compare-title">改前 / 改后{compare.before.label !== "" ? ` · ${compare.before.label}` : ""}</span>
+              <button type="button" className="mini-btn" onClick={() => { setCompare(null); }}>返回预览</button>
+            </div>
+            <div className="bp-compare-grid">
+              <figure className="bp-compare-shot">
+                <figcaption>改前</figcaption>
+                <img src={compare.before.dataUrl} alt="改前页面截图" />
+              </figure>
+              <figure className="bp-compare-shot">
+                <figcaption>改后</figcaption>
+                <img src={compare.after.dataUrl} alt="改后页面截图" />
+              </figure>
+            </div>
+          </div>
+        )}
+        {compare === null && actState === null && <BrowserHome onFocusAddress={() => addrRef.current?.focus()} {...(props.onOpenPane !== undefined ? { onOpenPane: props.onOpenPane } : {})} />}
       </div>
     </div>
   );

@@ -28,6 +28,12 @@ function IdleTaskRow(props: { task: IdleTask; busy: boolean; update: (id: string
   );
 }
 
+export const IDLE_FILTERS = [
+  { id: "all", label: "全部" },
+  { id: "on", label: "等待/运行" },
+  { id: "off", label: "已暂停" },
+] as const;
+
 export function IdleTaskPane({ tabs, filter, onFilter }: { tabs: React.ReactNode; filter: string; onFilter: (filter: string) => void }): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<IdleTaskSnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -86,14 +92,18 @@ export function IdleTaskPane({ tabs, filter, onFilter }: { tabs: React.ReactNode
   const update = (id: string, action: IdleTaskAction) => { void submit(() => window.agent.idleTaskUpdate(id, action)); };
 
   return (
-    <PageFrame title="自动化" titleAccent="工作流" views={tabs} onRefresh={refresh}
-      filters={PAGE_CONTEXT_ITEMS.automation} activeFilter={filter} onFilter={onFilter}
-      subtitle="电脑保持唤醒、Cairn 保持运行且对话和定时任务均空闲时执行。模型调用按当前服务商规则计费。">
+    <PageFrame title="自动化" views={tabs} onRefresh={refresh}
+      filters={IDLE_FILTERS} activeFilter={filter} onFilter={onFilter}
+      subtitle="按时间或闲时自动执行任务，查看每次运行结果。模型调用按当前服务商规则计费。">
       <section className="idle-task-section" aria-label="本地闲时队列">
         <div className="idle-task-heading">
           <div>
             <h2>本地闲时队列</h2>
-            {snapshot !== null && <p className="sp-dim" title={snapshot.workspace}>工作区 {snapshot.workspace}</p>}
+            {snapshot !== null && (
+              <p className="sp-dim" title={snapshot.workspace}>
+                项目：{snapshot.workspace.split(/[\\/]/).filter(Boolean).at(-1) ?? snapshot.workspace} · 电脑保持唤醒且无运行任务时自动开始
+              </p>
+            )}
           </div>
           <button className="mini-btn primary" disabled={snapshot === null || loadError !== null || busy} aria-expanded={creating}
             onClick={() => setCreating(!creating)}>{creating ? "收起表单" : "加入队列"}</button>

@@ -44,7 +44,7 @@ describe("doctorRows（桌面口径的凭据行）", () => {
     const row = keysRow(doctorRows(REPORT, { available: true, stored: [], envActive: false }));
     expect(row.ok).toBe(false);
     expect(row.detail).toContain("环境变量与设置页都没有可用凭据");
-    expect(row.hint).toContain("模型与 Provider");
+    expect(row.hint).toContain("模型与服务商");
   });
 
   it("密钥状态读不到 ⇒ 退回 doctor 原句并注明本次只查环境变量", () => {
@@ -139,7 +139,7 @@ describe("诊断报告的可带走文本", () => {
     expect(text).toContain("生成时间：2026-10-30T05:00:00.000Z");
     expect(text).toContain("总档：部分就绪（2 项要处理）");
     expect(text).toContain("[✗] 凭据：环境变量与设置页都没有可用凭据");
-    expect(text).toContain("提示：到「模型与 Provider」保存一把密钥");
+    expect(text).toContain("提示：到「模型与服务商」保存一把密钥");
     expect(text).toContain("[✗] 联网搜索：search.endpoint 未配");
     expect(text.indexOf("[✓] Node")).toBeLessThan(text.indexOf("[✗] 凭据"));
     expect(text.endsWith("\n")).toBe(true);

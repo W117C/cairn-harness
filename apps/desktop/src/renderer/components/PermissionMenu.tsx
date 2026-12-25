@@ -34,18 +34,6 @@ export const MODE_ICON: Record<PermissionMode, typeof Shield> = {
 // 2026-11-03：选择面只列四档（引导并入智能审批）；顺序取核心事实源，不在这里再抄一份。
 const MODE_ORDER: readonly PermissionMode[] = SELECTABLE_PERMISSION_MODES;
 
-/** 色点展示件（触发器与菜单条目共用同一枚，几何/色值分主题由 tokens 定）。 */
-export function ModeDot(props: { mode: PermissionMode }): React.JSX.Element {
-  return (
-    <span
-      className="mode-dot"
-      data-mode={props.mode}
-      style={{ background: MODE_DOT[props.mode] }}
-      aria-hidden="true"
-    />
-  );
-}
-
 export function PermissionMenu(props: {
   mode: PermissionMode;
   onModeChange: (m: PermissionMode) => void;
@@ -70,10 +58,8 @@ export function PermissionMenu(props: {
   }
   return (
     <>
-      <div className="pop-label">{STR.permissionMenu.label}</div>
       {MODE_ORDER.map((m) => {
         const info = MODE_LABEL[m];
-        const Ico = MODE_ICON[m];
         return (
           <button
             key={m}
@@ -91,17 +77,7 @@ export function PermissionMenu(props: {
               props.onClose();
             }}
           >
-            <ModeDot mode={m} />
-            <span className={info.warn === true ? "perm-ico warn" : "perm-ico"}>
-              <Ico size={13} aria-hidden="true" />
-            </span>
-            <span className="perm-text">
-              <span className="perm-label">
-                {info.label}
-                {info.warn === true && <span className="tag-warn">{STR.permissionMenu.warnTag}</span>}
-              </span>
-              <span className="perm-desc">{info.desc}</span>
-            </span>
+            <span className="perm-label">{info.label}</span>
             {m === selectablePermissionMode(props.mode) && <span className="check">✓</span>}
           </button>
         );

@@ -59,7 +59,6 @@ describe("空屏（App 源文哨兵 · P2-1）", () => {
     expect(appSrc).toContain('className="empty-greet"');
     expect(appSrc).toContain('className="empty-greet-mark"');
     expect(appSrc).not.toContain("empty-brand");
-    expect(appSrc).toContain("STR.empty.greetingCode");
     expect(appSrc).toContain("STR.empty.greetingAsk");
     expect(appSrc).toContain("empty-chip");
     expect(appSrc).toContain("GitBranch");
@@ -195,7 +194,8 @@ describe("空屏字级层级", () => {
     expect(narrow).toContain("text-wrap: balance");
     expect(css).toMatch(/\.empty-below\s*{[^}]*width: min\(var\(--composer-width\), 100% - 32px\)/);
     expect(css).toMatch(/\.zone-composer\s*{[^}]*width: min\(var\(--composer-width\), 100% - 32px\)/);
-    expect(appSrc).toContain('navigation.mode === "code" ? STR.empty.greetingCode : STR.empty.greetingAsk');
+    expect(appSrc).toContain("greeting={STR.empty.greetingAsk}");
+    expect(appSrc).toContain("STR.quickStarts.everyday");
     expect(appSrc).not.toContain('className="empty-greet-period"');
   });
 });

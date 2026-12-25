@@ -29,6 +29,8 @@ export interface ComposerOverlaySlot {
   setPermOpen: (next: boolean) => void;
   /** 用量环的开合出口。 */
   setMeterOpen: (next: boolean) => void;
+  /** 运行环境菜单（本地 / 分支 / 隔离工作区）的开合出口。 */
+  setEnvOpen: (next: boolean) => void;
 }
 
 /** Composer 的浮层槽：一次只开一个层。 */
@@ -50,5 +52,6 @@ export function useComposerOverlaySlot(): ComposerOverlaySlot {
   const setAttachOpen = useCallback((next: boolean) => { openExclusive("attach", next); }, [openExclusive]);
   const setPermOpen = useCallback((next: boolean) => { openExclusive("perm", next); }, [openExclusive]);
   const setMeterOpen = useCallback((next: boolean) => { openExclusive("meter", next); }, [openExclusive]);
-  return { layer, menu, setMenu, setModelOpen, setAttachOpen, setPermOpen, setMeterOpen };
+  const setEnvOpen = useCallback((next: boolean) => { openExclusive("env", next); }, [openExclusive]);
+  return { layer, menu, setMenu, setModelOpen, setAttachOpen, setPermOpen, setMeterOpen, setEnvOpen };
 }

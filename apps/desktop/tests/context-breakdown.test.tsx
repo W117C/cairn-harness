@@ -93,6 +93,9 @@ describe("UsageMeter 面板形状（截图形制）", () => {
     );
     expect(h).toContain(STR.composer.ctxCapacityTitle);
     expect(h).toContain("ctx-bar");
+    expect(h).toContain('class="ctx-bar-used" style="width:12.5%"');
+    const segments = Array.from(h.matchAll(/class="ctx-seg ctx-seg-(\w+)"/g), m => m[1]);
+    expect(segments).toEqual(["messages", "tools", "system", "skills", "memory", "other"]);
     for (const key of ["messages", "tools", "skills", "memory", "system", "other"]) {
       expect(h).toContain(`ctx-seg-${key}`);
     }
@@ -139,6 +142,17 @@ describe("上下文面板：自动压缩阈值行", () => {
   };
   const withFace = [...EVENTS, RUNTIME_FACE] as unknown as AgentEvent[];
   const usage = { inputTokens: 500, outputTokens: 100, usageCount: 2, cacheReadTokens: 400, lastInputTokens: 1000 };
+
+  it("最新记录缺工具明细时仍显示容量，不沿用上一条的工具数量", () => {
+    const partial = { type: "surface_account", sentToolSpecChars: 800, baseSystemChars: 680 } as AgentEvent;
+    const html = renderToStaticMarkup(
+      <UsageMeter usage={usage} steps={3} ctxWindow={128_000} events={[...withFace, partial]} open onOpenChange={noop} onCompact={noop} />,
+    );
+    expect(html).toContain("95.8k");
+    expect(html).toContain(STR.composer.ctxBucketTools);
+    expect(html).not.toContain(STR.composer.ctxToolsDetailDeclared);
+    expect(html).not.toContain(">undefined<");
+  });
 
   it("阈值与 core 同式（窗口 128k × 0.8 ⇒ 95846）", () => {
     expect(autoCompactThreshold(128_000, 0.8)).toBe(Math.floor((128_000 - 8_192) * 0.8));

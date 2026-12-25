@@ -10,5 +10,7 @@ describe("model setup uses ordinary form fields", () => {
     expect(html).not.toContain('aria-label="自定义接口 key 环境变量名"');
     expect(html).not.toContain(".agent/providers.json");
     expect(html).toContain("获取模型");
+    expect(html).toContain("provider-keys.local.json");
+    expect(html).not.toContain("加密存入钥匙串");
   });
 });

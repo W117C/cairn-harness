@@ -91,12 +91,13 @@ describe("kernel-host 纵向装配", () => {
   );
 
   it(
-    "收束补发合成终态 + openSession.running：在跑为 true、收束转 false、恰一条 push-only 终态",
+    "收束终态（落盘主会话 agent_status）+ openSession.running：在跑为 true、收束转 false、恰一条终态推送",
     async () => {
-      // 记忆沉淀不挡对话（v7.3，owner 实证 2026-10-15）：主会话 run 从不发 agent_status ⇒
+      // 记忆沉淀不挡对话（v7.3，owner 实证 2026-10-15）：主会话 run 曾不发 agent_status ⇒
       // 渲染层的终态摘位判据断粮，切换会话后陈旧「运行中」清不掉，消息只入队没人派。
-      // 两层各自可判：① run finally 补发合成终态（push-only，不落 JSONL）；② openSession
-      // 返回 running 实况（开会对账的真值面）。此处判语义；接线哨兵在 memory-distill.test.ts。
+      // run-state §5 起：runAgent 收束在 JSONL 写一条主会话终态 agent_status（经管道推出），
+      // kernel-host 的 push-only 合成终态只在没走到那条路径时兜底（不重复推）。
+      // 两层各自可判：① 终态写在盘上且只推一条；② openSession 返回 running 实况。
       const created = await host.createSession();
       const runP = host.run({ message: "跑一遍 demo", mode: "default", sessionId: created.id });
       await vi.waitFor(
@@ -110,17 +111,20 @@ describe("kernel-host 纵向装配", () => {
       expect(res.ok, JSON.stringify(res)).toBe(true);
       const after = await host.openSession(created.id);
       expect(after.running).toBe(false);
-      // 合成终态辨识度：主会话终态**不带 agent_id**（带 agent_id 会被渲染层当 worker 子流，
-      // isMainSessionTerminalEvent 返回 false，运行旗永远摘不掉）。
+      // 终态辨识度：主会话终态**不带 agent_id**（带 agent_id 会被渲染层当 worker 子流，
+      // isMainSessionTerminalEvent 返回 false，运行旗永远摘不掉）。落盘的那条 + 兜底合成只应有 1 条推送。
       const synth = outbox.filter(([ch, p]) => {
         const ev = p as { type?: string; agent_id?: string; session_id?: string };
         return ch === "onEvent" && ev.type === "agent_status" && ev.session_id === created.id && ev.agent_id === undefined;
       });
       expect(synth.length).toBe(1);
       expect((synth[0]![1] as { status?: string }).status).toBe("done");
-      // push-only：合成终态是渲染层摘位信号，不是会话记录——JSONL 盘面查无此件（该会话的
-      // 事件里没有任何一条带 agent_id = 自己的行；worker 事件带 worker 名，不产生误伤）。
+      // §5：主会话终态落盘（恰好一条、无 agent_id）；worker 事件带 worker 名，不误伤。
       const logRaw = readFileSync(join(workspace, ".agent", "sessions", `${created.id}.jsonl`), "utf8");
+      const mainTerminals = logRaw.trim().split("\n").map((l) => JSON.parse(l) as { type?: string; status?: string; agent_id?: string })
+        .filter((e) => e.type === "agent_status" && e.agent_id === undefined);
+      expect(mainTerminals).toHaveLength(1);
+      expect(mainTerminals[0]).toMatchObject({ status: "done" });
       expect(logRaw).not.toContain(`"agent_id":"${created.id}"`);
     },
     60_000,

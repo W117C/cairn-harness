@@ -53,10 +53,12 @@ describe("变更窗格 · 分栏审阅器", () => {
     expect(src).toContain("keyPrefix: `${selected.file.path}|`");
   });
 
-  it("⑤ 窄容器退成单列（窗格被拖窄时不硬塞两栏）", () => {
-    expect(css).toContain(".review-cols { display: grid; grid-template-columns: minmax(190px, 260px) minmax(0, 1fr);");
-    expect(css).toMatch(/@container \(max-width: 620px\)\s*\{[^}]*\.review-cols \{ grid-template-columns: minmax\(0, 1fr\);/);
-    expect(css).toContain("container-type: inline-size");
+  it("⑤ 默认窄容器单列全宽 Diff，宽容器（≥520px）展开左列表右差异双栏", () => {
+    const paneCss = readFileSync(fileURLToPath(new URL("../src/renderer/components/pane-tabs.css", import.meta.url)), "utf8");
+    expect(css).toContain(".review-cols { display: grid; grid-template-columns: minmax(0, 1fr);");
+    expect(css).toMatch(/@container pane \(min-width: 520px\)\s*\{[^}]*\.review-cols \{ grid-template-columns: minmax\(184px, 240px\) minmax\(0, 1fr\);/);
+    expect(paneCss).toContain("container-type: inline-size");
+    expect(paneCss).toContain("container-name: pane");
   });
 
   it("⑥ 接线面：右栏拿的是选中文件的差异（读整个渲染层，不读单文件）", () => {

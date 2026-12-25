@@ -80,7 +80,12 @@ describe("通道名表完整性", () => {
     //      listGraduatedSkills / setGraduatedSkillEnabled / rollbackGraduatedSkill（Bot/Team 与毕业技能控制）⇒ 167。
     // v57：＋sharePreview / shareExport / shareImportPreview / shareImport / shareGrants / shareRevokeGrant（脱敏分享）⇒ 173。
     // v59：＋evolveRollbackModule（模块包人工回滚；设置面「可回滚」第一次有真入口）⇒ 174。
-    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(174);
+    // v60：＋browserCapture（改前/改后对比的页面截图）⇒ 175。
+    // v61：＋projectExportZip / projectExportDmg / upsertBot / upsertTeam ⇒ 179。
+    // v62：移除作品打包通道，保留目录复制及会话分享。
+    expect(Object.keys(INVOKE_CHANNELS)).toHaveLength(177);
+    expect(INVOKE_CHANNELS).not.toHaveProperty("projectExportZip");
+    expect(INVOKE_CHANNELS).not.toHaveProperty("projectExportDmg");
     const keys = Object.keys(INVOKE_CHANNELS) as (keyof typeof INVOKE_CHANNELS)[];
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(INVOKE_CHANNELS[key]).toBeTruthy();
@@ -288,6 +293,8 @@ describe("通道名表完整性", () => {
       "stopSpeaking",
       "browserClearData",
       "browserPickElement",
+      // v60：改前/改后对比的页面截图（BrowserPane 消费）——三面同步直接接真。
+      "browserCapture",
       // v10：能力在场性（搜索端点配没配；口径同 CLI --doctor 的 search 那一格）——三面同步直接接真。
       "capabilities",
       "searchSettingsGet",
@@ -338,6 +345,8 @@ describe("通道名表完整性", () => {
       "revokeBotProject",
       "revokeBotTool",
       "setTeamPaused",
+      "upsertBot",
+      "upsertTeam",
       "listGraduatedSkills",
       "setGraduatedSkillEnabled",
       "rollbackGraduatedSkill",

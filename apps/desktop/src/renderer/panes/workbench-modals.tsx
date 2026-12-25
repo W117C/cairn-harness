@@ -62,6 +62,7 @@ export interface WorkbenchModalsProps {
   setFileTarget: Dispatch<SetStateAction<{ path: string; seq: number } | null>>;
   handlePaletteAction: (action: PaletteAction) => void;
   skills: readonly SlashSkill[];
+  commands?: readonly SlashSkill[];
   injectText: (text: string) => void;
   activeId: string | null;
   startBarRename: () => boolean;
@@ -128,6 +129,7 @@ export function WorkbenchModals(props: WorkbenchModalsProps): React.JSX.Element 
     setFileTarget,
     handlePaletteAction,
     skills,
+    commands,
     injectText,
     activeId,
     startBarRename,
@@ -227,6 +229,7 @@ export function WorkbenchModals(props: WorkbenchModalsProps): React.JSX.Element 
             }}
             onAction={(action) => { setPaletteOpen(false); handlePaletteAction(action); }}
             skills={skills}
+            {...(commands !== undefined ? { commands } : {})}
             onUseSkill={(invoke) => {
               setPaletteOpen(false);
               const trimmed = invoke.trim();

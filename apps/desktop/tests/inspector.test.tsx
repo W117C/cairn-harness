@@ -197,12 +197,21 @@ describe("⑤ App 接线哨兵（右 Panel / ⌘⌥I / 跳转锚 / 快照撤销�
     expect(appSrc).toContain('<Separator className="pane-handle" aria-label="调整检查器宽度" />');
   });
 
-  it("没有对话时不挂载右侧面板，进入会话后再按偏好展开", () => {
+  it("没有对话时右栏保持常驻但收起并清空内容，进入会话后再按偏好展开", () => {
     const app = readFileSync(fileURLToPath(new URL("../src/renderer/panes/WorkbenchView.tsx", import.meta.url)), "utf8");
-    expect(app).toMatch(/\{activeId !== null && <WorkbenchInspector\b/);
+    // 2026-12-22 真机：把 Panel 从 Group 里摘掉再挂回会抛 "Panel constraints not found"，
+    // 所以 WorkbenchInspector 必须常驻；无会话时只收起 + inert。
+    expect(app).not.toContain("activeId !== null && <WorkbenchInspector");
+    expect(app).toContain("<WorkbenchInspector");
     expect(app).toContain("const covering = activeId !== null && overlay && !inspectorCollapsed");
-    expect(appSrc).toContain("if (inspectorCollapsed) inspectorRef.current?.collapse();");
-    expect(appSrc).toContain("inert={inspectorCollapsed}");
+    expect(appSrc).toContain("const hidden = activeId === null;");
+    expect(appSrc).toContain("const effectiveCollapsed = hidden || inspectorCollapsed;");
+    expect(appSrc).toContain("inert={effectiveCollapsed}");
+    expect(appSrc).toContain("{!hidden && <Inspector");
+    expect(appSrc).toContain("if (!hidden) setInspectorCollapsed(panelSize.inPixels <= 0);");
+    expect(appSrc).toContain("}, [effectiveCollapsed, inspectorRef]);");
+    // Group 的约束在自身 layout effect 里才注册，早于它的 imperative 调用推后到微任务。
+    expect(appSrc).toContain("queueMicrotask(apply);");
   });
 
   it("检查器开合状态与 imperative collapse 同步（inert 不靠 Panel onResize）", () => {

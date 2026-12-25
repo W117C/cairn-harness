@@ -4,7 +4,7 @@
 }
 
 .plugins-workspace .page-frame {
-  max-width: 1080px;
+  max-width: 960px;
   gap: var(--space-md);
 }
 
@@ -934,55 +934,220 @@
   flex-wrap: wrap;
 }
 
-/* ── 2026-12-18 插件市场视觉打磨：发现页卡片墙 ──────────────────────────────
-   发现页此前是无边界列表行：每张插件没有自己的边界，两个插件就悬在一片空白里，
-   像没下完的列表。现在每张插件是一张有边界的卡（发丝线 + 圆角 + bg-000 底），
-   两列栅格铺满内容列；shelf 标题降成弱色小标题，不和页面标题抢。
-   精选（data-shelf="featured"）独占一行，用品牌色细描边点一下。 */
-.plugin-discover { gap: 28px; }
-.plugin-discover .plugin-shelf { gap: 10px; }
-.plugin-discover .plugin-shelf h2 {
-  padding: 0 2px;
-  color: hsl(var(--text-300));
-  font-size: var(--fs-body-sm);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.01em;
+/* ── 2026-12-22 插件页对齐参考设计 ───────────────────────────────────────────
+   页头（衬线标题 + 工具条：搜索 / 全部·连接器·技能分段 / 筛选图标 / 黑色「添加」）、
+   「你的插件」行（44px 图标块 + 名称/新徽标 + 分类·作者 + ··· 菜单 + 悬停展开能力行）、
+   「你的组织」空态、shelf（计数胶囊 + 查看全部/刷新 + 两列平铺卡片，右上「+」安装）。 */
+.plugins-workspace .page-frame-title {
+  font-family: var(--font-display);
+  font-size: calc(2.125rem * var(--rem-scale));
+  line-height: 1.15;
+  font-weight: var(--fw-regular);
+  letter-spacing: -0.01em;
 }
+.plugins-workspace .page-frame-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-md);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--hairline);
+}
+/* 全局 .page-frame-heading 带 flex-basis:150px（横排时是宽度）；竖排后会变成 150px 高。 */
+.plugins-workspace .page-frame-heading { flex: none; }
+.plugins-workspace .page-frame-actions { width: 100%; flex-wrap: wrap; gap: 10px; }
+.plugins-workspace .page-frame-search {
+  order: 1; flex: 1 1 320px; width: auto; max-width: 680px; height: 40px; padding: 0 14px; gap: 10px;
+  border-color: transparent; border-radius: var(--radius-md); background: hsl(var(--bg-200));
+}
+.plugins-workspace .page-frame-search input { font-size: var(--fs-body-md); }
+.plugins-workspace .page-frame-search:focus-within { border-color: var(--hairline-strong); background: hsl(var(--bg-000)); }
+.plugins-workspace .page-frame-filter-chips { display: none; }
+.plugins-workspace .plugin-segments { order: 2; }
+.plugin-segments {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: var(--radius-md); background: hsl(var(--bg-200));
+}
+.plugin-segment {
+  height: 34px; padding: 0 14px; border: 1px solid transparent; border-radius: var(--radius-field);
+  background: transparent; color: hsl(var(--text-300)); font-size: var(--fs-body-sm); font-weight: var(--fw-medium);
+  cursor: pointer; white-space: nowrap;
+}
+.plugin-segment:hover { color: hsl(var(--text-000)); }
+.plugin-segment.on {
+  border-color: var(--hairline); background: hsl(var(--bg-000)); color: hsl(var(--text-000));
+  box-shadow: 0 1px 2px hsl(var(--text-000) / 8%);
+}
+[data-theme="dark"] .plugin-segments { background: hsl(var(--bg-000)); border: 1px solid var(--hairline); }
+[data-theme="dark"] .plugin-segment.on { background: hsl(var(--bg-300)); border-color: var(--hairline-strong); color: hsl(var(--text-000)); }
+/* 筛选下拉以图标呈现（参考设计的三条递减横线）；可选项仍是 PAGE_CONTEXT_ITEMS 的完整分类。 */
+.plugins-workspace[data-marketplace-view="discover"] .page-frame-actions > .page-frame-filter {
+  order: 3; display: inline-block; width: 40px; height: 40px; padding: 0;
+  border-color: transparent; border-radius: var(--radius-md); color: transparent; font-size: 0; cursor: pointer;
+  background: hsl(var(--bg-000)) no-repeat center / 18px 18px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2352524c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M7 12h10'/%3E%3Cpath d='M10 18h4'/%3E%3C/svg%3E");
+}
+.plugins-workspace .plugin-import-menu { order: 4; }
+.plugins-workspace .page-frame-actions > .iconbtn { order: 5; width: 36px; height: 36px; }
+.plugins-workspace .plugin-tabs { margin-bottom: var(--space-sm); border-bottom: 0; }
+.plugin-import-menu > .plugin-command {
+  height: 40px; padding: 0 14px; border-color: transparent; border-radius: var(--radius-md);
+  background: var(--btn-primary-bg); color: var(--btn-primary-fg);
+  font-size: var(--fs-body-sm); font-weight: var(--fw-medium);
+}
+.plugin-import-menu > .plugin-command:hover:not(:disabled) {
+  border-color: transparent; background: var(--btn-primary-bg-hover); color: var(--btn-primary-fg);
+}
+.plugins-workspace .plugin-import-popover {
+  top: calc(100% + 8px); width: min(360px, calc(100vw - 32px)); padding: 10px;
+  border-radius: var(--radius-composer); box-shadow: 0 18px 48px hsl(var(--text-000) / 16%);
+}
+.plugin-import-choices button {
+  min-height: 46px; gap: 12px; padding: 0 12px; border-radius: var(--radius-md);
+  color: hsl(var(--text-000)); font-size: var(--fs-body-md); font-weight: var(--fw-medium);
+}
+.plugin-import-choices button svg { flex: none; color: hsl(var(--text-300)); }
+
+.plugin-section-head {
+  min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px;
+}
+.plugin-section-head h2,
+.plugin-discover .plugin-section-head h2 {
+  min-width: 0; margin: 0; padding: 0; display: inline-flex; align-items: center; gap: 8px;
+  color: hsl(var(--text-000)); font-size: 1.0625rem; line-height: 1.3; font-weight: var(--fw-semibold); letter-spacing: 0;
+}
+.plugin-section-tools { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.plugin-count {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-pill);
+  background: hsl(var(--bg-200)); color: hsl(var(--text-300));
+  font-size: var(--fs-caption-sm); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums;
+}
+.plugin-link-btn {
+  min-height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px;
+  border: 0; border-radius: var(--radius-xs); background: transparent; color: hsl(var(--text-300));
+  font-size: var(--fs-caption-sm); font-weight: var(--fw-medium); cursor: pointer; white-space: nowrap;
+}
+.plugin-link-btn:hover { color: hsl(var(--text-000)); }
+.plugin-tile {
+  flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--hairline); border-radius: 10px; background: hsl(var(--bg-000)); color: hsl(var(--text-100));
+}
+
+.plugin-yours { display: flex; flex-direction: column; gap: 6px; }
+.plugin-yours-rows { display: flex; flex-direction: column; }
+.plugin-yours-row {
+  position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; column-gap: 8px; padding: 8px 10px; border-radius: 12px;
+  transition: background var(--t-instant);
+}
+.plugin-yours-row::after {
+  position: absolute; right: 10px; bottom: 0; left: 68px; height: 1px;
+  background: var(--hairline); content: ""; transition: opacity var(--t-instant);
+}
+.plugin-yours-row:hover,
+.plugin-yours-row:focus-within,
+.plugin-yours-row[data-active="true"] { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.plugin-yours-row:hover::after,
+.plugin-yours-row:focus-within::after,
+.plugin-yours-row[data-active="true"]::after { opacity: 0; }
+.plugin-yours-main {
+  min-width: 0; display: flex; align-items: center; gap: 14px; padding: 0; border: 0;
+  background: transparent; color: inherit; text-align: left; cursor: pointer;
+}
+.plugin-yours-copy { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.plugin-yours-title { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.plugin-yours-title strong {
+  min-width: 0; overflow: hidden; color: hsl(var(--text-000)); font-size: var(--fs-body-md);
+  font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap;
+}
+.plugin-badge-new {
+  flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-pill);
+  background: hsl(var(--accent-control) / 12%); color: hsl(var(--accent-control-text));
+  font-size: var(--fs-caption-2xs); font-weight: var(--fw-medium);
+}
+.plugin-yours-sub {
+  overflow: hidden; color: hsl(var(--text-300)); font-size: var(--fs-body-sm);
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.plugin-yours-more { width: 34px; min-width: 34px; height: 34px; border-radius: var(--radius-field); }
+.plugin-yours-extra {
+  grid-column: 1 / -1; display: none; margin: 0; padding: 4px 0 0 58px;
+  color: hsl(var(--text-200)); font-size: var(--fs-body-sm); line-height: 1.45;
+}
+.plugin-yours-row:hover .plugin-yours-extra,
+.plugin-yours-row:focus-within .plugin-yours-extra,
+.plugin-yours-row[data-active="true"] .plugin-yours-extra { display: block; }
+.plugin-yours-menu {
+  position: absolute; top: calc(100% - 8px); right: 10px; z-index: 40; min-width: 168px;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-pop);
+  background: hsl(var(--bg-elevated)); box-shadow: 0 12px 36px hsl(var(--text-000) / 16%);
+}
+.plugin-yours-menu button {
+  min-height: 34px; display: flex; align-items: center; padding: 0 10px; border: 0; border-radius: var(--radius-field);
+  background: transparent; color: hsl(var(--text-200)); font-size: var(--fs-caption-sm); text-align: left; cursor: pointer;
+}
+.plugin-yours-menu button:hover:not(:disabled) {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); color: hsl(var(--text-000));
+}
+.plugin-yours-menu button:disabled { opacity: 0.45; cursor: default; }
+.plugin-yours-menu .plugin-yours-danger { color: hsl(var(--color-danger-ink)); }
+
+.plugin-org { display: flex; flex-direction: column; gap: 6px; }
+.plugin-org-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 26px 20px 30px; text-align: center;
+}
+.plugin-org-icon { margin-bottom: 4px; color: hsl(var(--text-300)); }
+.plugin-org-title { margin: 0; color: hsl(var(--text-000)); font-size: var(--fs-body-md); }
+.plugin-org-hint { margin: 0; max-width: 460px; color: hsl(var(--text-400)); font-size: var(--fs-caption-sm); line-height: 1.5; }
+
+/* 发现页 shelf：两列平铺卡片 + 悬停浅灰底 + 右上「+」安装；分隔线从文字列起。 */
+.plugin-discover { container-type: inline-size; gap: 32px; }
+.plugin-discover .plugin-shelf { gap: 6px; }
 .plugin-discover .plugin-shelf-rows {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 56px;
+  row-gap: 0;
 }
 .plugin-discover .plugin-store-card {
+  position: relative;
   align-items: flex-start;
-  gap: 6px;
-  padding: 14px 10px 14px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  background: hsl(var(--bg-000) / 55%);
-  transition: background var(--t-instant), border-color var(--t-instant);
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: 12px;
+  transition: background var(--t-instant);
 }
-.plugin-discover .plugin-store-card:hover {
-  border-color: var(--hairline-strong);
-  background: hsl(var(--bg-000));
+.plugin-discover .plugin-store-card::after {
+  position: absolute; right: 10px; bottom: 0; left: 66px; height: 1px;
+  background: var(--hairline); content: ""; transition: opacity var(--t-instant);
 }
+.plugin-discover .plugin-store-card:hover,
+.plugin-discover .plugin-store-card:focus-within {
+  background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover));
+}
+.plugin-discover .plugin-store-card:hover::after,
+.plugin-discover .plugin-store-card:focus-within::after { opacity: 0; }
 .plugin-discover .plugin-store-main { align-items: flex-start; gap: 12px; }
+.plugin-store-static { cursor: default; }
 .plugin-discover .plugin-store-title { flex-wrap: wrap; row-gap: 4px; }
 .plugin-discover .plugin-store-desc {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  line-height: 1.5;
+  overflow: hidden; color: hsl(var(--text-300)); font-size: var(--fs-body-sm); line-height: 1.45;
+  text-overflow: ellipsis; white-space: nowrap;
 }
-.plugin-discover .plugin-store-actions { align-self: center; }
-.plugin-discover .plugin-shelf[data-shelf="featured"] .plugin-shelf-rows { grid-template-columns: minmax(0, 1fr); }
-.plugin-discover .plugin-shelf[data-shelf="featured"] .plugin-store-card {
-  padding: 18px 14px 18px 18px;
-  border-color: hsl(var(--accent-brand) / 22%);
-  background: hsl(var(--accent-brand) / 5%);
+.plugin-discover .plugin-store-meta { font-size: var(--fs-caption-sm); }
+.plugin-discover .plugin-store-actions { align-self: flex-start; align-items: center; }
+.plugin-plus-btn {
+  flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; border-radius: 10px; background: hsl(var(--bg-200)); color: hsl(var(--text-000));
+  cursor: pointer; transition: background var(--t-instant);
 }
-.plugin-discover .plugin-shelf[data-shelf="featured"] .plugin-store-desc { -webkit-line-clamp: 3; }
+.plugin-plus-btn:hover:not(:disabled) { background: hsl(var(--bg-300)); }
+.plugin-plus-btn:disabled { cursor: default; opacity: 0.45; }
+
+@container (max-width: 700px) {
+  .plugin-discover .plugin-shelf-rows { grid-template-columns: minmax(0, 1fr); }
+  .plugin-discover .plugin-store-card::after { left: 10px; }
+}
 
 /* 已安装页同样卡片化（2026-12-18）：和发现页同一门卡片语言（边界 + 圆角 + bg-000 底），
    仍保持行式（每行开关 / 能力钮多）。 */

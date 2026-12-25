@@ -1,6 +1,7 @@
 // C-16 PlanCard（v2.9 紧凑态）：头行（标题+wait chip+详情▾）→ 目标行 → 动作行（含文件数/验证面）。
 // 展开详情 = approach 段 / 文件清单（action 徽标）/ 验证面 chips / 后果行（拒绝 = 写禁维持、模型须修订）。
 import { useState } from "react";
+import { ChevronDown, ClipboardList } from "lucide-react";
 import type { PlanProposal } from "../../../../../src/events";
 import { planActionLabel } from "../derived/change-labels";
 import { STR } from "../strings";
@@ -19,14 +20,14 @@ export function PlanCard(props: {
   return (
     <div className="card" data-gate="plan" data-exp={expanded ? "true" : "false"}>
       <div className="card-head">
-        <span className="ico-wait" aria-hidden="true">
-          <svg width="15" height="15" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><circle cx="7" cy="7" r="5.2"/><path d="M7 4.2V7l2 1.2"/></svg>
+        <span className="ico-plan" aria-hidden="true">
+          <ClipboardList size={15} />
         </span>
         <h3>{STR.gate.planTitle}</h3>
-        <span className="chip wait">{STR.gate.planChip}</span>
+        <span className="chip risk">{STR.gate.planChip}</span>
         <span className="spacer" />
         <button className="iconbtn sm" data-card-exp aria-label={expanded ? STR.gate.collapse : STR.gate.expand} onClick={() => setExpanded(!expanded)}>
-          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ transform: expanded ? "rotate(180deg)" : undefined, transition: "transform var(--t-fast)" }}><path d="m3.5 5.5 3.5 3.5 3.5-3.5"/></svg>
+          <span className={"gate-chev" + (expanded ? " open" : "")} aria-hidden="true"><ChevronDown size={12} /></span>
         </button>
       </div>
       <div className="card-evidence">

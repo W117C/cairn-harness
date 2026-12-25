@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Sidebar, type SidebarProps } from "../src/renderer/components/Sidebar";
+import { sessionKeyOf } from "../src/renderer/state/session-identity";
 
 const noop = (): void => undefined;
 const projects = ["A", "B"].map((name) => ({
@@ -22,6 +23,14 @@ const rows = (activeWorkspace: string): string[] => [...renderToStaticMarkup(
 ).matchAll(/<div[^>]*class="session(?: active)?"[^>]*>/g)].map((m) => m[0]);
 
 describe("同名会话的侧栏身份", () => {
+  it("重启后未知状态只显示会话名，真正失败的同名会话仍有失败提示", () => {
+    const outcomes = new Map([[sessionKeyOf("/tmp/B", "same")!, "failed" as const]]);
+    const html = renderToStaticMarkup(<Sidebar {...props} outcomes={outcomes} />);
+    expect(html).toContain('title="A · ');
+    expect(html).not.toContain('title="失败：A');
+    expect(html).toContain('title="失败：B');
+  });
+
   it("只有当前工作区同名行处于选中态", () => {
     const rendered = rows("/tmp/A");
     expect(rendered).toHaveLength(2);

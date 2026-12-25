@@ -5,10 +5,10 @@ import { Activity, ChevronDown, FileText, Info, ListChecks, Target, TriangleAler
 import type { AutomationDefinition, AutomationSchedule } from "../../../../../src/main/automations";
 import type { HistoryEntry, ScheduleSnapshot } from "../../../../../src/main/scheduler";
 import { fullTime } from "../memory-view";
-import { PAGE_CONTEXT_ITEMS } from "../navigation";
+import { PAGE_CONTEXT_ITEMS, type PageFilterItem } from "../navigation";
 import { activates } from "./a11y-activate";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { IdleTaskPane } from "./IdleTaskPane";
+import { IDLE_FILTERS, IdleTaskPane } from "./IdleTaskPane";
 import { PageFrame } from "./PageFrame";
 import { Banner } from "./settings-ui";
 import { Switch } from "./Switch";
@@ -66,40 +66,40 @@ interface AutomationTemplate {
 }
 const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   {
-    name: "晨会动态",
+    name: "每周工作汇总",
     icon: <Target size={15} aria-hidden="true" />,
-    desc: "汇总上一个工作日以来的提交、模块变化、CI 状态和待跟进事项，最终生成不超过 6 条的晨会口述摘要。只读分析，不改任何文件。",
-    scheduleLine: "每工作日 09:00",
+    desc: "汇总本周的对话结论、完成事项与待办清单，生成一份简明周报。只读分析，不修改文件。",
+    scheduleLine: "每周五 17:00",
     tier: "read-only",
-    prompt: "汇总上一个工作日以来的提交（git log）、模块变化、CI 状态和待跟进事项，生成不超过 6 条的晨会口述摘要。只读分析，不改任何文件。",
-    schedule: { kind: "weekly", weekdays: [1, 2, 3, 4, 5], time: "09:00" },
+    prompt: "汇总本周工作进展、关键决策与下周待办事项，生成不超过 8 条的清晰周报。只读分析，不改任何文件。",
+    schedule: { kind: "weekly", weekdays: [5], time: "17:00" },
   },
   {
     name: "风险扫描",
     icon: <Activity size={15} aria-hidden="true" />,
-    desc: "检查最近 24 小时的代码变更，识别运行错误、数据丢失、权限绕过、资源泄漏及跨端兼容等高置信风险，并附代码位置与建议修法。只读分析。",
+    desc: "检查最近一天的变更，找出错误、数据丢失或权限风险并给出建议。只读分析。",
     scheduleLine: "每天 10:00",
     tier: "read-only",
     prompt: "检查最近 24 小时的代码变更（git diff/log），识别运行错误、数据丢失、权限绕过、资源泄漏及跨端兼容等高置信风险，并附代码位置与建议修法。只读分析，不改任何文件。",
     schedule: { kind: "daily", time: "10:00" },
   },
   {
-    name: "发布简报",
+    name: "文档错别字与校对",
     icon: <FileText size={15} aria-hidden="true" />,
-    desc: "整理本周合并的 PR 和 commit，按功能、修复、体验及工程改进分类，生成团队版和面向用户的精简发布说明各一份，落到 outputs/。",
+    desc: "检查项目里的说明文档与页面文案，整理出表述不清或需要修改的段落清单。只读分析。",
+    scheduleLine: "每周三 15:00",
+    tier: "read-only",
+    prompt: "检查项目文档与页面文案，列出明显的错别字、术语不一致或表述晦涩之处，并给出修改建议。",
+    schedule: { kind: "weekly", weekdays: [3], time: "15:00" },
+  },
+  {
+    name: "发布与变更简报",
+    icon: <ListChecks size={15} aria-hidden="true" />,
+    desc: "整理本周功能更新与修复项，输出一份面向使用者的精简说明，保存到 outputs/。",
     scheduleLine: "每周五 16:00",
     tier: "workspace-write",
     prompt: "整理本周合并的 PR 和 commit（git log），按功能、修复、体验及工程改进分类，生成团队版与面向用户的精简发布说明各一份，写到 outputs/ 目录。",
     schedule: { kind: "weekly", weekdays: [5], time: "16:00" },
-  },
-  {
-    name: "文档同步检查",
-    icon: <ListChecks size={15} aria-hidden="true" />,
-    desc: "对照最近 7 天的代码、配置、接口与文档变更，识别已改变公开行为但文档尚未同步的高置信差异，并附文件路径和需要更新的小节。只读分析。",
-    scheduleLine: "每周三 15:00",
-    tier: "read-only",
-    prompt: "对照最近 7 天的代码、配置、接口与文档变更，识别已改变公开行为但文档尚未同步的高置信差异，并附文件路径和需要更新的小节。只读分析，不改任何文件。",
-    schedule: { kind: "weekly", weekdays: [3], time: "15:00" },
   },
 ];
 
@@ -142,8 +142,8 @@ function AutomationWakeRow(): React.JSX.Element {
         label="保持电脑唤醒"
         checked={on === true}
         busy={saving}
-        onText="开"
-        offText="关"
+        onText="已开启"
+        offText="已关闭"
         onChange={toggle}
       />}
     </div>
@@ -160,7 +160,10 @@ function TemplateGrid(props: { onPick: (tpl: AutomationTemplate) => void }): Rea
           <button key={tpl.name} className="at-template-card" onClick={() => props.onPick(tpl)}>
             <span className="at-template-head">{tpl.icon}<span>{tpl.name}</span></span>
             <span className="at-template-desc">{tpl.desc}</span>
-            <span className="at-template-schedule">{tpl.scheduleLine}</span>
+            <span className="at-template-foot">
+              <span className="at-template-schedule">{tpl.scheduleLine}</span>
+              <span className="at-template-cta" aria-hidden="true">使用模板 →</span>
+            </span>
           </button>
         ))}
       </div>
@@ -175,9 +178,13 @@ export function AutomationPane(props: {
   workspace?: string | null;
   filter?: string;
   onFilter?: (filter: string) => void;
+  onContextItems?: (items: readonly PageFilterItem[] | null) => void;
 }): React.JSX.Element {
   const schedule = props.snap;
   const [idleView, setIdleView] = useState(false);
+  useEffect(() => {
+    props.onContextItems?.(idleView ? IDLE_FILTERS : null);
+  }, [idleView, props.onContextItems]);
   // 装载期坏档 / 坏行上屏（2026-10-30）：桌面没有控制台，只 warn 的后果是
   // 「automations.json 坏了 ⇒ 页面写着还没有定时任务，新建又被拒」，用户无从知道原因。
   // 坏档时任务表恰好是空的 ⇒ 空态分支也必须摆这条横幅。
@@ -343,8 +350,7 @@ export function AutomationPane(props: {
     return (
       <PageFrame
         title="自动化"
-        titleAccent="工作流"
-        subtitle="按时间自动执行工作流，查看每次运行结果。"
+        subtitle="按时间或闲时自动执行任务，查看每次运行结果。模型调用按当前服务商规则计费。"
         views={tabs}
         search={{ label: "搜索任务", value: query, onChange: setQuery }}
         onRefresh={props.refresh}

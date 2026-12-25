@@ -1,0 +1,54 @@
+/* 上下文面板的参考版式微调（2026-12-22）。
+   为什么另起一张表：styles.css 的 .ctx-* / .meter-pop / .ctx-foot 原文被 context-breakdown 与
+   composer-usage-ring 两份判卷逐条钉着（max-height + overflow-y:auto、position:sticky、.ctx-seg-* 等），
+   这里只做**覆盖**，不动那几行的原文。 */
+
+/* 占比行按参照图收回一档：14px 中等，不再是大号粗体（视觉主角是分段条与图例）。 */
+.ctx-summary-used { font-size: var(--fs-body-md); font-weight: var(--fw-medium); }
+.ctx-summary-used[data-empty] { font-size: var(--fs-body-md); font-weight: var(--fw-medium); }
+
+/* 图例色块：参照图是 10px 圆角方块（半径 3px）。 */
+.ctx-dot { width: 10px; height: 10px; border-radius: 3px; }
+.ctx-dot-buffer { background: hsl(var(--text-400) / 42%); }
+.ctx-dot-deferred { background: hsl(var(--text-400) / 22%); border: 1px solid var(--hairline-strong); }
+
+/* 三列读数对齐：token 列 56px、百分比列 52px，右对齐（参照图的固定列）。 */
+.ctx-legend-tokens { min-width: 56px; }
+.ctx-legend-pct { min-width: 52px; }
+/* 次要桶弱化：标签退一档，主桶保持亮。 */
+.ctx-legend-row[data-muted="true"] .ctx-legend-label { color: hsl(var(--text-300)); }
+/* 估算桶（other）：参照图那条虚线下划线——悬停给口径。 */
+.ctx-legend-label[data-estimate="true"] {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: hsl(var(--text-400) / 60%);
+  cursor: help;
+}
+
+/* 自动压缩阈值下面那句解释（参照图两行小字）。 */
+.ctx-note {
+  margin: 0 16px 10px;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-sm);
+  line-height: 1.5;
+}
+
+/* 预留 / 剩余 / 延迟装载：与图例同一节奏，不再单独拉一条分隔线。 */
+.ctx-capacity-group { margin-top: 0; padding-top: 0; border-top: 0; }
+/* 折叠明细：参照图与上面几行之间也只留间距（不拉横线）。 */
+.ctx-details-group { margin-top: 4px; padding-top: 0; border-top: 0; }
+
+/* 插件 / MCP / 模块包的清单：一枚枚小 chip，读的是真名字。 */
+.ctx-name-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctx-name-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  color: hsl(var(--text-200));
+  font-size: var(--fs-caption-xs);
+  font-variant-numeric: tabular-nums;
+}
+.ctx-name-list .ctx-note { margin: 2px 0 0; }

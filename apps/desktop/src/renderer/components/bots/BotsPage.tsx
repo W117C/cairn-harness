@@ -1,15 +1,11 @@
-// Bot 独立页面（2026-12-18）：Bot/Team 原先挤在侧栏顶部（BotTeamSection），占掉三分之一
-// 的会话列表高度、也和「会话上下文」抢注意力。现在是一张整页管理面：
-//   · 每个 Bot 一张卡：句柄、角色、模型、记忆命名空间、预算、项目/工具权限（可逐项撤销）、暂停/恢复；
-//   · Team 一张卡：lead、成员、预算、暂停/恢复；
-//   · 每张 Bot 卡带「在对话中使用」——回到首页并把 @句柄 填进输入框（不自动发送）。
-// 数据面仍是 listBotsTeams / setBotPaused / setTeamPaused / revokeBotProject / revokeBotTool 五个旧通道，
-// 不新增 IPC。空态/错误态与斜杠命令同一条纪律：说清是什么、下一步能做什么。
+// 首屏保留身份和对话入口，展开详情后再管理权限、预算与暂停状态。
 import { useCallback, useEffect, useState } from "react";
-import { Bot as BotIcon, MessageSquare, Users } from "lucide-react";
+import { Bot as BotIcon, ChevronDown, Clock3, MessageSquare, Plus, Users } from "lucide-react";
 import type { BotDefinition, TeamDefinition } from "../../../../../../src/main/ipc-protocol";
 import { errorText } from "../../../../../../src/error-text";
 import { PageFrame } from "../PageFrame";
+import { BotCreateForm } from "./BotCreateForm";
+import { botToolLabel } from "./bot-tool-labels";
 import "./bots-page.css";
 
 interface BotTeamList {
@@ -22,6 +18,54 @@ function budgetLabel(usd: number): string {
   return usd === 0 ? "不限" : `$${usd % 1 === 0 ? String(usd) : usd.toFixed(2)}`;
 }
 
+function AgentRow(props: {
+  entry: BotDefinition | TeamDefinition;
+  description: string;
+  busy: boolean;
+  onToggle: () => void;
+  onChat?: (() => void) | undefined;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const { entry, busy, onToggle, onChat } = props;
+  const team = "leadBotId" in entry;
+  return (
+    <article className={team ? "bot-card team-card" : "bot-card"}
+      data-bot-id={team ? undefined : entry.id} data-team-id={team ? entry.id : undefined}>
+      <header className="bot-card-head">
+        <span className="bot-card-avatar" aria-hidden="true">
+          {team ? <Users size={18} /> : Array.from(entry.name.trim())[0]?.toUpperCase()}
+        </span>
+        <div className="bot-card-id">
+          <div className="bot-card-title">
+            <span className="bot-card-name" title={entry.name}>{entry.name}</span>
+            {entry.handle && <span className="bot-card-handle" title={`@${entry.handle}`}>@{entry.handle}</span>}
+          </div>
+          {props.description && <p className="bot-card-role" title={props.description}>{props.description}</p>}
+        </div>
+        {entry.paused && <span className="bot-card-state">已暂停</span>}
+        {onChat && (
+          <button type="button" className="btn secondary bot-use" onClick={onChat}
+            aria-label={team ? `发起 ${entry.name} 群聊` : `在对话中使用 ${entry.name}`}>
+            <MessageSquare size={14} aria-hidden="true" />{team ? "开群聊" : "对话"}
+          </button>
+        )}
+      </header>
+      <details className="bot-details">
+        <summary aria-label={`${entry.name} 的详情`} title="详情">
+          <ChevronDown size={17} aria-hidden="true" />
+        </summary>
+        <div className="bot-details-body">
+          {props.children}
+          <button type="button" className="mini-btn bot-toggle" disabled={busy} onClick={onToggle}
+            aria-label={entry.paused ? `恢复 ${entry.name}` : `暂停 ${entry.name}`}>
+            {entry.paused ? "恢复" : "暂停"}{team ? "团队" : "智能体"}
+          </button>
+        </div>
+      </details>
+    </article>
+  );
+}
+
 function BotCard(props: {
   bot: BotDefinition;
   busy: boolean;
@@ -31,33 +75,13 @@ function BotCard(props: {
   onUse?: (handle: string) => void;
 }): React.JSX.Element {
   const bot = props.bot;
-  const initial = (bot.name.trim().slice(0, 1) || bot.handle.slice(0, 1) || "B").toUpperCase();
   return (
-    <article className="bot-card" data-bot-id={bot.id} data-paused={bot.paused}>
-      <header className="bot-card-head">
-        <span className="bot-card-avatar" aria-hidden="true">{initial}</span>
-        <span className="bot-card-id">
-          <span className="bot-card-name">{bot.name}</span>
-          <span className="bot-card-handle">@{bot.handle}</span>
-        </span>
-        <span className="bot-card-state" data-paused={bot.paused}>
-          {bot.paused ? "已暂停" : "可指派"}
-        </span>
-      </header>
-      {bot.role !== "" && <p className="bot-card-role">{bot.role}</p>}
+    <AgentRow entry={bot} description={bot.role} busy={props.busy} onToggle={props.onToggle}
+      onChat={props.onUse && (() => { props.onUse?.(bot.handle); })}>
       <dl className="bot-card-facts">
-        <div>
-          <dt>模型</dt>
-          <dd title={bot.model ?? undefined}>{bot.model ?? "跟随会话"}</dd>
-        </div>
-        <div>
-          <dt>记忆</dt>
-          <dd title={bot.memoryNamespace}>{bot.memoryNamespace}</dd>
-        </div>
-        <div>
-          <dt>预算</dt>
-          <dd>{budgetLabel(bot.budgetUsd)}</dd>
-        </div>
+        <div><dt>模型</dt><dd>{bot.model ?? "跟随会话"}</dd></div>
+        <div><dt>记忆</dt><dd>单独保存</dd></div>
+        <div><dt>预算</dt><dd>{budgetLabel(bot.budgetUsd)}</dd></div>
       </dl>
       <div className="bot-card-scope">
         <div className="bot-scope-head">项目范围</div>
@@ -70,11 +94,12 @@ function BotCard(props: {
                 type="button"
                 className="bot-scope"
                 key={`p:${project}`}
-                title={`撤销项目访问：${project}`}
+                title={`撤销项目访问：${project === "*" ? "所有项目" : project}`}
+                aria-label={`撤销项目访问：${project === "*" ? "所有项目" : project}`}
                 disabled={props.busy}
                 onClick={() => { props.onRevokeProject(project); }}
               >
-                <span>项目：{project}</span>
+                <span>项目：{project === "*" ? "所有项目" : project}</span>
                 <span aria-hidden="true">×</span>
               </button>
             ))}
@@ -92,35 +117,19 @@ function BotCard(props: {
                 type="button"
                 className="bot-scope"
                 key={`t:${tool}`}
-                title={`撤销工具权限：${tool}`}
+                title={`撤销工具权限：${botToolLabel(tool)}`}
+                aria-label={`撤销工具权限：${botToolLabel(tool)}`}
                 disabled={props.busy}
                 onClick={() => { props.onRevokeTool(tool); }}
               >
-                <span>工具：{tool}</span>
+                <span>工具：{botToolLabel(tool)}</span>
                 <span aria-hidden="true">×</span>
               </button>
             ))}
           </div>
         )}
       </div>
-      <footer className="bot-card-actions">
-        {props.onUse !== undefined && (
-          <button type="button" className="bot-use" onClick={() => { props.onUse?.(bot.handle); }}>
-            <MessageSquare size={13} aria-hidden="true" />
-            在对话中使用
-          </button>
-        )}
-        <button
-          type="button"
-          className="bot-toggle"
-          disabled={props.busy}
-          aria-label={bot.paused ? `恢复 ${bot.name}` : `暂停 ${bot.name}`}
-          onClick={props.onToggle}
-        >
-          {bot.paused ? "恢复" : "暂停"}
-        </button>
-      </footer>
-    </article>
+    </AgentRow>
   );
 }
 
@@ -129,66 +138,35 @@ function TeamCard(props: {
   bots: readonly BotDefinition[];
   busy: boolean;
   onToggle: () => void;
+  onStartChat?: () => void;
 }): React.JSX.Element {
   const team = props.team;
   const lead = props.bots.find((b) => b.id === team.leadBotId);
-  const members = team.memberBotIds.length;
+  const members = team.memberBotIds.map(id => props.bots.find(b => b.id === id)?.name ?? id);
   return (
-    <article className="bot-card team-card" data-team-id={team.id} data-paused={team.paused}>
-      <header className="bot-card-head">
-        <span className="bot-card-avatar team" aria-hidden="true"><Users size={16} /></span>
-        <span className="bot-card-id">
-          <span className="bot-card-name">{team.name}</span>
-          <span className="bot-card-handle">{team.handle ? `@${team.handle}` : "Team"}</span>
-        </span>
-        <span className="bot-card-state" data-paused={team.paused}>
-          {team.paused ? "已暂停" : "可指派"}
-        </span>
-      </header>
+    <AgentRow entry={team} description={`负责人 · ${lead?.name ?? team.leadBotId}`}
+      busy={props.busy} onToggle={props.onToggle} onChat={props.onStartChat}>
       <dl className="bot-card-facts">
-        <div>
-          <dt>Lead</dt>
-          <dd title={lead?.name ?? team.leadBotId}>{lead?.name ?? team.leadBotId}</dd>
-        </div>
-        <div>
-          <dt>成员</dt>
-          <dd>{String(members)}</dd>
-        </div>
-        <div>
-          <dt>预算</dt>
-          <dd>{budgetLabel(team.budgetUsd)}</dd>
-        </div>
+        <div><dt>成员</dt><dd>{members.length}</dd></div>
+        <div><dt>预算</dt><dd>{budgetLabel(team.budgetUsd)}</dd></div>
       </dl>
-      {team.memberBotIds.length > 0 && (
+      {members.length > 0 && (
         <div className="bot-card-scope">
-          <div className="bot-scope-head">成员</div>
-          <div className="bot-scopes" aria-label={`${team.name} 成员`}>
-            {team.memberBotIds.map((id) => (
-              <span className="bot-scope bot-scope-static" key={id}>
-                <span>{props.bots.find((b) => b.id === id)?.name ?? id}</span>
-              </span>
-            ))}
-          </div>
+          <span className="bot-scope-head">成员名单</span>
+          <span>{members.join("、")}</span>
         </div>
       )}
-      <footer className="bot-card-actions">
-        <button
-          type="button"
-          className="bot-toggle"
-          disabled={props.busy}
-          aria-label={team.paused ? `恢复 ${team.name}` : `暂停 ${team.name}`}
-          onClick={props.onToggle}
-        >
-          {team.paused ? "恢复" : "暂停"}
-        </button>
-      </footer>
-    </article>
+    </AgentRow>
   );
 }
 
-export function BotsPage(props: { onUseBot?: (handle: string) => void }): React.JSX.Element {
+export function BotsPage(props: {
+  onUseBot?: (handle: string) => void;
+  onOpenSchedules?: () => void;
+}): React.JSX.Element {
   const [data, setData] = useState<BotTeamList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState<"bot" | "team" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -224,40 +202,59 @@ export function BotsPage(props: { onUseBot?: (handle: string) => void }): React.
   const loading = data === null && error === null;
   const empty = data !== null && data.bots.length === 0 && data.teams.length === 0;
 
+  const createBot = (
+    <button type="button" className="btn primary bot-new" onClick={() => { setCreating("bot"); }}>
+      <Plus size={16} aria-hidden="true" />创建智能体
+    </button>
+  );
+
   return (
-    <div className="bots-page" aria-label="Bot">
-      <PageFrame title="Bot" subtitle="在对话开头输入 @句柄，即可指派任务。" onRefresh={load}>
+    <div className="bots-page">
+      <PageFrame
+        title="我的智能体"
+        onRefresh={load}
+        actions={(
+          <>
+            {props.onOpenSchedules && (
+              <button type="button" className="iconbtn" title="查看定时任务" aria-label="查看定时任务" onClick={props.onOpenSchedules}>
+                <Clock3 size={16} aria-hidden="true" />
+              </button>
+            )}
+            {data !== null && data.bots.length > 0 && (
+              <button type="button" className="btn secondary team-new" onClick={() => { setCreating("team"); }}>
+                <Users size={15} aria-hidden="true" />创建团队
+              </button>
+            )}
+            {data !== null && !empty && createBot}
+          </>
+        )}
+      >
         {error !== null && (
           <div className="bots-error" role="alert">
-            <span>Bot 注册表读取失败：{error}</span>
+            <span>{error}</span>
             <button type="button" className="mini-btn" onClick={load}>重试</button>
           </div>
         )}
 
         {loading && (
-          <div className="bots-skeleton" aria-busy="true" aria-label="正在读取 Bot 列表">
+          <div className="bots-skeleton" aria-busy="true" aria-label="正在加载智能体">
             <div className="bots-skeleton-card" />
             <div className="bots-skeleton-card" />
           </div>
         )}
 
+
         {empty && (
           <div className="bots-empty">
-            <span className="bots-empty-mark" aria-hidden="true"><BotIcon size={22} /></span>
-            <h2>还没有 Bot</h2>
-            <p>
-              在 <code>~/.config/cairn/bots.json</code> 里登记（或从分享包导入）后，这里会出现它的卡片：
-              角色、模型、权限范围与暂停开关都在同一页。
-            </p>
+            <span className="bots-empty-mark" aria-hidden="true"><BotIcon size={34} strokeWidth={1.6} /></span>
+            <h2>创建你的第一个智能体</h2>
+            <p>为它设定角色和工具，在对话中输入 @ 就能指派任务。</p>
+            {createBot}
           </div>
         )}
 
         {data !== null && data.bots.length > 0 && (
-          <section className="bots-section" aria-label="Bots">
-            <div className="bots-section-head">
-              <h2>智能体</h2>
-              <span className="bots-count">{data.bots.length}</span>
-            </div>
+          <section className="bots-section" aria-label="智能体列表">
             <div className="bots-grid">
               {data.bots.map((bot) => {
                 const key = `bot:${bot.id}`;
@@ -288,11 +285,8 @@ export function BotsPage(props: { onUseBot?: (handle: string) => void }): React.
         )}
 
         {data !== null && data.teams.length > 0 && (
-          <section className="bots-section" aria-label="Teams">
-            <div className="bots-section-head">
-              <h2>团队</h2>
-              <span className="bots-count">{data.teams.length}</span>
-            </div>
+          <section className="bots-section" aria-label="团队列表">
+            <h2>团队</h2>
             <div className="bots-grid">
               {data.teams.map((team) => {
                 const key = `team:${team.id}`;
@@ -305,6 +299,9 @@ export function BotsPage(props: { onUseBot?: (handle: string) => void }): React.
                     onToggle={() => {
                       run(key, async () => { replaceTeam(await window.agent.setTeamPaused(team.id, !team.paused)); });
                     }}
+                    {...(props.onUseBot !== undefined && team.handle
+                      ? { onStartChat: () => { props.onUseBot?.(team.handle ?? team.id); } }
+                      : {})}
                   />
                 );
               })}
@@ -312,6 +309,14 @@ export function BotsPage(props: { onUseBot?: (handle: string) => void }): React.
           </section>
         )}
       </PageFrame>
+      {creating !== null && data !== null && (
+        <BotCreateForm
+          kind={creating}
+          bots={data.bots}
+          onClose={() => { setCreating(null); }}
+          onCreated={() => { setCreating(null); load(); }}
+        />
+      )}
     </div>
   );
 }

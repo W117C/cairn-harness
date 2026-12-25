@@ -1,0 +1,64 @@
+/* 右栏外壳条（2026-12-22 参考版式）：左「活动 / 环境」（或启动器的 ＋）、右两枚方形图标钮。
+   为什么另起一张表：styles.css 里 .isp / .inspector-col[data-panes-open] 的让位规则被
+   pane-open-reveals-inspector 判卷钉着，那几行不动；这里只加外壳自己的规则。 */
+
+.insp-shell-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.insp-view-group { display: inline-flex; align-items: center; gap: 2px; }
+.insp-view-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-md);
+  cursor: pointer;
+}
+.insp-view-btn:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+/* 当前视图：亮字 + 淡底（不抢内容区的视觉）。 */
+.insp-view-btn[aria-pressed="true"] { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+
+/* 右上那组方形图标钮（参照图：深底圆角小块里两枚）。 */
+.insp-icon-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 10px;
+  background: hsl(var(--bg-300));
+}
+.insp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: hsl(var(--text-200));
+  cursor: pointer;
+}
+.insp-icon-btn:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.insp-icon-btn[aria-pressed="true"] { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-selected)); }
+
+/* 环境 / 启动器这两个替代视图的插槽：占满剩余高度、自己滚动。 */
+.insp-alt-slot {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.insp-alt-slot[hidden] { display: none; }
+/* 替代视图在场时，检查器本体让位（与 data-panes-open 那条让位规则同一手法）。 */
+.inspector-col:has(> .insp-alt-slot:not([hidden])) > .isp { display: none; }

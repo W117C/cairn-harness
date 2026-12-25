@@ -11,7 +11,7 @@ import {
   usePluginsMarketplace,
   type PluginsMarketplaceState,
 } from "../../state/plugins-marketplace";
-import { PAGE_CONTEXT_ITEMS } from "../../navigation";
+import { PAGE_CONTEXT_ITEMS, type PageFilterItem } from "../../navigation";
 import { PageFrame } from "../PageFrame";
 import { PluginDetail } from "./PluginDetail";
 import { PluginDiscover } from "./PluginDiscover";
@@ -47,11 +47,21 @@ const JOB_LABEL = {
   cancelled: "已取消",
 } as const;
 
+const INSTALLED_PLUGIN_FILTERS: readonly PageFilterItem[] = PAGE_CONTEXT_ITEMS.plugins.filter((item) => item.id !== "favorites");
+const EMPTY_PLUGIN_FILTERS: readonly PageFilterItem[] = [];
+// 参考设计（2026-12-22）：工具条三段筛选 = 全部 / 连接器(MCP) / 技能；其余分类仍走筛选下拉与左侧上下文栏。
+const PLUGIN_SEGMENTS: readonly (readonly [string, string])[] = [
+  ["all", "全部"],
+  ["mcp", "连接器"],
+  ["skills", "技能"],
+];
+
 export interface PluginsWorkspaceProps {
   readonly state: PluginsMarketplaceState;
   readonly className?: string;
   readonly activeFilter?: string;
   readonly onFilter?: (id: string) => void;
+  readonly onContextItems?: (items: readonly PageFilterItem[] | null) => void;
   readonly mutationBlocked?: boolean;
   /** 打开设置·技能中心（插件里的技能分类 ≠ 独立技能；后者要去技能中心管理）。 */
   readonly onOpenSkills?: () => void;
@@ -71,6 +81,12 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
   // 2026-11-02：视图只由页内标签条决定 —— 页头筛选与左侧上下文栏都不再间接切视图
   // （此前三处入口互相改写同一个筛选值，用户点「已安装」后再点分类会被弹回发现页）。
   const effectiveView = normalizeView(props.activeFilter, state.view);
+  useEffect(() => {
+    if (props.onContextItems === undefined) return;
+    if (effectiveView === "discover") props.onContextItems(null);
+    else if (effectiveView === "installed") props.onContextItems(INSTALLED_PLUGIN_FILTERS);
+    else props.onContextItems(EMPTY_PLUGIN_FILTERS);
+  }, [effectiveView, props.onContextItems]);
   // 分类筛选里没有视图项了：`all` = 全部能力，`favorites` = 精选。
   const activeFilter = props.activeFilter ?? (
     favoriteOnly ? "favorites" : effectiveCategory !== "all" ? effectiveCategory : "all"
@@ -93,6 +109,10 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
   const installedRows = useMemo(
     () => state.rows.filter((row) => row.installed !== null),
     [state.rows],
+  );
+  const yourRows = useMemo(
+    () => visibleRows.filter((row) => row.installed !== null || row.runtime !== null),
+    [visibleRows],
   );
   const curatedSelectedEntry = state.selectedId !== null && state.catalog.curated !== undefined
     ? state.catalog.curated.entries.find((entry) => entry.id === state.selectedId) ?? null
@@ -157,7 +177,19 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
     <div className={`plugins-workspace${props.className === undefined ? "" : ` ${props.className}`}`} data-marketplace-view={effectiveView}>
       <PageFrame
         title="插件"
-        subtitle="浏览、安装和管理插件：技能、命令、智能体、钩子与 MCP 服务器"
+        views={effectiveView === "discover" ? (
+          <div className="plugin-segments" role="group" aria-label="按能力筛选">
+            {PLUGIN_SEGMENTS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={"plugin-segment" + (activeFilter === id ? " on" : "")}
+                aria-pressed={activeFilter === id}
+                onClick={() => { selectFilter(id); }}
+              >{label}</button>
+            ))}
+          </div>
+        ) : undefined}
         actions={(
           <PluginImportMenu
             workspaceAvailable={state.workspace !== null}
@@ -167,14 +199,14 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
         )}
         search={{ label: "搜索插件", value: state.query, onChange: state.setQuery }}
         onRefresh={state.refresh}
-        filters={PAGE_CONTEXT_ITEMS.plugins}
+        filters={effectiveView === "discover" ? PAGE_CONTEXT_ITEMS.plugins : undefined}
         activeFilter={activeFilter}
         onFilter={selectFilter}
       >
         <nav className="plugin-tabs" aria-label="插件视图">
           {([
             ["discover", "发现"],
-            ["installed", "已安装"],
+            ["installed", `已安装${installedRows.length > 0 ? ` ${String(installedRows.length)}` : ""}`],
             ["updates", `可更新${state.updates.length > 0 ? ` ${String(state.updates.length)}` : ""}`],
           ] as const).map(([id, label]) => (
             <button
@@ -193,7 +225,7 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
               onClick={props.onOpenSkills}
               title="管理独立技能（不随插件安装）"
             >
-              技能中心…
+              技能中心 →
             </button>
           )}
         </nav>
@@ -247,6 +279,9 @@ export function PluginsWorkspace(props: PluginsWorkspaceProps): React.JSX.Elemen
             <PluginDiscover
               state={state}
               rows={discoverRows}
+              yourRows={yourRows}
+              category={effectiveCategory}
+              favoriteOnly={favoriteOnly}
               showShelves={state.query.trim() === "" && effectiveCategory === "all" && !favoriteOnly}
               mutationBlocked={mutationBlocked}
               busy={busy}
@@ -305,6 +340,7 @@ export function PluginsDestination(props: {
   readonly onError: (message: string) => void;
   readonly filter?: string;
   readonly onFilter?: (id: string) => void;
+  readonly onContextItems?: (items: readonly PageFilterItem[] | null) => void;
   readonly onUpdateCount?: (count: number) => void;
   readonly mutationBlocked?: boolean;
   readonly className?: string;
@@ -319,6 +355,7 @@ export function PluginsDestination(props: {
       state={state}
       {...(props.filter !== undefined ? { activeFilter: props.filter } : {})}
       {...(props.onFilter !== undefined ? { onFilter: props.onFilter } : {})}
+      {...(props.onContextItems !== undefined ? { onContextItems: props.onContextItems } : {})}
       {...(props.mutationBlocked !== undefined ? { mutationBlocked: props.mutationBlocked } : {})}
       {...(props.className !== undefined ? { className: props.className } : {})}
       {...(props.onOpenSkills !== undefined ? { onOpenSkills: props.onOpenSkills } : {})}

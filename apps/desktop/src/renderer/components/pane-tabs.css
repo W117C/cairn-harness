@@ -27,6 +27,7 @@
    窄容器下改为上下两行，搜索框吃满。 */
 .pane-chunk-body,
 .mod-sidebar-body { container-type: inline-size; }
+.pane-chunk-body { container-name: pane; }
 @container (max-width: 520px) {
   .ap-head {
     flex-direction: column;

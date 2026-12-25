@@ -9,7 +9,7 @@ describe("AppRail", () => {
     );
     expect(html).toContain('aria-label="全局功能"');
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain("插件");
+    expect(html).toContain("更多");
     expect(html).toContain("3");
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });

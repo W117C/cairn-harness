@@ -1,14 +1,14 @@
 // 设置页（批 6 换壳 · 总纲阶段 2-3 + 改动清单阶段 6）：
 //   壳只留三件事：左导航（settings-nav 是唯一事实源，渲染锚不动）+ 状态管理（settings/status/cap/回执）+
 //   工作台四分区接线（AppPageBody；导航元数据已抽到轻量 settings-nav，避免命令面板拉入整页）。
-//   正文四段全在 settings-sections.tsx（通用 / 模型与 Provider / 权限与安全 / 关于与更新），
+//   正文四段全在 settings-sections.tsx（通用 / 模型与服务商 / 权限与安全 / 关于与更新），
 //   公共件走 settings-ui（SettingsPage/SettingsSection/SettingsRow）。
 //   「修改即保存」静态行 → 右下「已保存 ✓」短暂指示（清单阶段 6）；
 //   字段级保存（无全局保存键，SettingsStore patch 语义）；校验失败行内红字，不静默。
 // 纯函数资产（panelPatch / providerStatusLabel / …）随迁 settings-sections，
 // 本文件重导出保旧 import 面（settings-panel.test 判卷锚不动）。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Search, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, Search, X } from "lucide-react";
 import type { AgentApi, AppSettings, CapabilityReadout, ProviderInfo } from "../../../../../src/main/ipc-protocol";
 import type { SettingsLoadIssue, TextSizeSetting, UiSizeSetting } from "../../../../../src/main/settings";
 import { SettingsPage, SettingsRow, SettingsSection } from "./settings-ui";
@@ -39,7 +39,7 @@ import { PersonalizationSection } from "./settings/PersonalizationSection";
 import { SubagentsSection } from "./settings/SubagentsSection";
 import { KernelSection } from "./settings/KernelSection";
 import { KERNEL_PROFILES } from "../../../../../src/agent/kernel-profile";
-import { SETTINGS_PAGE_ORDER, SECTIONS, filterSections, sectionLabel, type SectionId } from "./settings-nav";
+import { DEVELOPER_SECTION_IDS, SETTINGS_NAV_GROUPS, SETTINGS_PAGE_ORDER, SECTIONS, filterSections, sectionLabel, type SectionId } from "./settings-nav";
 import { destinationForSection } from "../navigation";
 import { STR } from "../strings";
 import "./settings-refinement.css";
@@ -173,7 +173,7 @@ export function SettingsPanel(props: {
   const [instructionsDraft, setInstructionsDraft] = useState<string | null>(null);
   const [instructionsSaving, setInstructionsSaving] = useState(false);
   const [confirmDiscardInstructions, setConfirmDiscardInstructions] = useState(false);
-  const [status, setStatus] = useState<{ available: boolean; stored: string[]; envActive: boolean }>({ available: true, stored: [], envActive: false });
+  const [status, setStatus] = useState<{ available: boolean; stored: string[]; envActive: boolean; envProviders: string[] }>({ available: true, stored: [], envActive: false, envProviders: [] });
   const [about, setAbout] = useState<{ version: string; build?: import("../../../../../src/main/build-info").BuildInfo } | null>(null);
   const [license, setLicense] = useState<import("../../../../../src/main/license").LicenseState | null>(null);
   // v26：设置文件首读失败（坏 JSON / 读不了）。null = 没有文件或读得动，不摆横幅。
@@ -186,7 +186,12 @@ export function SettingsPanel(props: {
   // 供应商清单（内置 + 已装自定义）与全量模型——供应商管理列表的数据面（参照 Codex 供应商页）。
   const [pvInfo, setPvInfo] = useState<ProviderInfo | null>(null);
   const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
-  const [keyProvider, setKeyProvider] = useState(defaultKeyProvider);
+  const [keyProvider, setKeyProvider] = useState<string | null>(null);
+  const builtins = pvInfo?.providers.filter((p) => !p.custom) ?? [];
+  const keyProviderId = keyProvider
+    ?? builtins.find((p) => p.id === settings?.provider)?.id
+    ?? builtins.find((p) => status.stored.includes(p.id) || status.envProviders.includes(p.id))?.id
+    ?? defaultKeyProvider();
   // 「检查连接」的三态回执：保存成功 ≠ 服务可用，两件事分开显示（主进程只 GET 模型清单，不耗额度）。
   const [checkMsg, setCheckMsg] = useState<{ tone: "wait" | "ok" | "err"; text: string; hint?: string } | null>(null);
   // 右下保存状态指示（替换原「修改即保存」静态行）：短暂显示后淡出，不占版式。
@@ -200,12 +205,16 @@ export function SettingsPanel(props: {
   // 保存后立刻回灌（不等 App 的 getSettings 回流）——点下去就要看见变化。
   const [textSize, setTextSize] = useState<TextSizeSetting>("md");
   const [uiSize, setUiSize] = useState<UiSizeSetting>("2");
-  // 分区搜索（2026-10-18）：收窄左栏九个分区；Esc 两级（有字先清空，空着才失焦）。
+  // 分区搜索（2026-10-18）：收窄左栏分区；Esc 两级（有字先清空，空着才失焦）。
   const [navQuery, setNavQuery] = useState("");
+  const [devExpanded, setDevExpanded] = useState<boolean>(() => DEVELOPER_SECTION_IDS.has(props.initialSection ?? "general"));
   const navSearchRef = useRef<HTMLInputElement | null>(null);
   const navSectionsRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const visibleSections = useMemo(() => filterSections(navQuery), [navQuery]);
+  useEffect(() => {
+    if (DEVELOPER_SECTION_IDS.has(section)) setDevExpanded(true);
+  }, [section]);
 
   useLayoutEffect(() => {
     if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
@@ -233,7 +242,7 @@ export function SettingsPanel(props: {
     void window.agent.getSettings().then((s) => { setS(s); setTextSize(s.textSize); setUiSize(s.uiSize); }).catch((err: unknown) => {
       setError(err instanceof Error ? err.message : String(err));
     });
-    void window.agent.providerKeyStatus().then((s) => setStatus({ available: s.available, stored: s.stored, envActive: s.envActive })).catch(() => undefined);
+    void window.agent.providerKeyStatus().then(setStatus).catch(() => undefined);
     void window.agent.getProviderInfo().then(setPvInfo).catch(() => setPvInfo(null));
   };
 
@@ -351,12 +360,13 @@ export function SettingsPanel(props: {
     try {
       const value = keyInput.current?.value ?? "";
       if (value.trim() === "") { setError(STR.settingsPanel.keyEmpty); return; }
-      const r = await window.agent.providerKeySet(keyProvider, value);
+      setCheckMsg(null);
+      const r = await window.agent.providerKeySet(keyProviderId, value);
       if (!r.ok) { setError(STR.settingsPanel.keySaveFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
       if (keyInput.current) keyInput.current.value = "";
       const st = await window.agent.providerKeyStatus();
-      setStatus({ available: st.available, stored: st.stored, envActive: st.envActive });
-      pulse(STR.settingsPanel.keyStored.replace("{p}", keyProvider));
+      setStatus(st);
+      pulse(STR.settingsPanel.keyStored.replace("{p}", keyProviderId));
       props.onSettingsSaved?.();
     } catch (err) {
       setError(STR.settingsPanel.keySaveFailedPrefix + (err instanceof Error ? err.message : String(err)));
@@ -371,7 +381,7 @@ export function SettingsPanel(props: {
       const r = await window.agent.providerKeyDelete(provider);
       if (!r.ok) { setError(STR.settingsPanel.keyDeleteFailedPrefix + (r.error ?? STR.settingsPanel.unknownError)); return; }
       const st = await window.agent.providerKeyStatus();
-      setStatus({ available: st.available, stored: st.stored, envActive: st.envActive });
+      setStatus(st);
       pulse(STR.settingsPanel.keyDeleted.replace("{p}", provider));
       props.onSettingsSaved?.();
     } catch (err) {
@@ -380,8 +390,8 @@ export function SettingsPanel(props: {
   };
 
   const runCheck = () => {
-    setCheckMsg({ tone: "wait", text: STR.settingsPanel.checkingConnection.replace("{p}", keyProvider) });
-    void window.agent.providerCheck(keyProvider).then((r) => {
+    setCheckMsg({ tone: "wait", text: STR.settingsPanel.checkingConnection.replace("{p}", keyProviderId) });
+    void window.agent.providerCheck(keyProviderId).then((r) => {
       if (r.ok) {
         const sample = r.sample.length > 0 ? STR.settingsPanel.sampleSuffix.replace("{s}", r.sample.join("、")) : "";
         setCheckMsg({ tone: "ok", text: STR.settingsPanel.checkOkPrefix + String(r.modelCount) + STR.settingsPanel.checkOkSuffix + sample });
@@ -460,6 +470,11 @@ export function SettingsPanel(props: {
               </button>
             )}
           </div>
+          {navQuery.trim() !== "" && visibleSections.length > 0 && (
+            <div className="sp-nav-search-hint" role="status">
+              {STR.design.settingsSearchHint.replace("{query}", navQuery.trim())}
+            </div>
+          )}
           <div className="sp-nav-sections" ref={navSectionsRef} onKeyDown={(event) => {
             if (isCompositionEnter(event, null)) return;
             const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(".sp-nav-item")];
@@ -468,16 +483,29 @@ export function SettingsPanel(props: {
             event.preventDefault();
             items[next]?.focus();
           }}>
-          {(["settings", "workspace", "system"] as const).map((group) => {
-            const groupIds = visibleSections.filter((id) => {
-              const inWorkspace = (SETTINGS_PAGE_ORDER as readonly string[]).includes(id);
-              return group === "workspace" ? inWorkspace : group === "system" ? id === "about" || id === "migration" : !inWorkspace && id !== "about" && id !== "migration";
-            });
+          {SETTINGS_NAV_GROUPS.map((group) => {
+            const visibleSet = new Set(visibleSections);
+            const groupIds = group.sectionIds.filter((id) => visibleSet.has(id));
+            if (groupIds.length === 0) return null;
+            const searching = navQuery.trim() !== "";
+            const expanded = group.collapsible !== true || devExpanded || searching || groupIds.includes(section);
             return (
-              <div className="sp-nav-group" data-group={group} key={group}>
-                {/* 分组标签：工作台分区与「设置」本分区在导航上分开（纯标记，不可点）。 */}
-                {group === "workspace" && groupIds.length > 0 && <div className="sp-nav-label" aria-hidden="true">工作台</div>}
-                {groupIds.map((id) => {
+              <div className="sp-nav-group" data-group={group.id} key={group.id}>
+                {group.collapsible === true ? (
+                  <button
+                    type="button"
+                    className="sp-nav-label sp-nav-group-toggle"
+                    data-settings-dev-toggle=""
+                    aria-expanded={expanded}
+                    onClick={() => setDevExpanded((v) => !v)}
+                  >
+                    <span>{group.label}</span>
+                    <ChevronDown size={12} className={"sp-nav-group-chev" + (expanded ? " open" : "")} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <div className="sp-nav-label" aria-hidden="true">{group.label}</div>
+                )}
+                {expanded && groupIds.map((id) => {
                   const s = SECTIONS.find((x) => x.id === id);
                   if (s === undefined) return null;
                   return (
@@ -502,11 +530,6 @@ export function SettingsPanel(props: {
           </div>
         </nav>
         <div className="sp-body" ref={bodyRef} data-density={SETTINGS_DENSITY[section]}>
-          {navQuery.trim() !== "" && visibleSections.length > 0 && (
-            <div className="sp-search-hint" role="status">
-              {STR.design.settingsSearchHint.replace("{query}", navQuery.trim())}
-            </div>
-          )}
           {error !== null && <div className="sp-note err" role="alert">{error}</div>}
           <SettingsIssueBanner issue={settingsIssue} onReload={() => { void reloadFromDisk(); }} reloading={reloadingSettings} />
           {settings === null && !["about", "usage", "network", "evolve", "migration"].includes(section) && !PAGE_SECTION_IDS.has(section) && <div className="sp-note">正在载入设置…</div>}
@@ -577,8 +600,16 @@ export function SettingsPanel(props: {
                 providers={pvInfo?.providers ?? []}
                 models={pvInfo?.models ?? []}
                 cap={cap}
-                keyProvider={keyProvider}
-                onKeyProviderChange={setKeyProvider}
+                modelId={pvInfo?.modelId ?? null}
+                onModelChange={async (provider, model) => {
+                  setBusy(true);
+                  await save({ provider, model });
+                  refresh();
+                  void window.agent.capabilities().then(setCap).catch(() => setCap(null));
+                  setBusy(false);
+                }}
+                keyProvider={keyProviderId}
+                onKeyProviderChange={(id) => { setCheckMsg(null); setKeyProvider(id); }}
                 keyInputRef={keyInput}
                 busy={busy}
                 onSaveKey={() => void saveKey()}

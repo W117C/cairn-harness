@@ -61,12 +61,15 @@ describe("Composer 运行中可沟通（C-18 / C-22）", () => {
     expect(html).toContain('aria-label="发送"');
   });
 
-  it("运行中：权限档维持禁用；模型选择器可开（v7.2 业主裁——思考档要能调，模型行由菜单内锁定）", () => {
+  it("运行中：＋菜单（含权限档）与模型选择器都可开（修改立即生效；硬锁 disabled 时仍禁用）", () => {
     const html = renderToStaticMarkup(<Composer {...base} running disabled={false} stopped={false} />);
-    const modeBtn = /<button[^>]*class="ctl"[^>]*>/.exec(html)?.[0] ?? "";
+    const plusBtn = /<button[^>]*class="attach-btn"[^>]*>/.exec(html)?.[0] ?? "";
     const picker = /<button[^>]*aria-label="模型选择"[^>]*>/.exec(html)?.[0] ?? "";
-    expect(modeBtn).toContain("disabled");
+    expect(plusBtn).not.toContain("disabled");
     expect(picker).not.toContain("disabled");
+    const locked = renderToStaticMarkup(<Composer {...base} running disabled stopped={false} />);
+    const lockedPlusBtn = /<button[^>]*class="attach-btn"[^>]*>/.exec(locked)?.[0] ?? "";
+    expect(lockedPlusBtn).toContain("disabled");
   });
 
   it("门槛中（disabled+running=澄清/方案门）：输入禁用，占位「等待你的决定…」，入队钮不在场", () => {

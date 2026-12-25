@@ -295,6 +295,8 @@ export function PaneDock(props: {
    *  {url, seq}；seq 前进 = 新一击，浏览器标签切前台并导航**活动标签**（走站点授权闸）。 */
   browserLinkTarget?: { url: string; seq: number };
   browserVisible?: boolean;
+  /** 当前工作区是否有会话在跑：run 收束时浏览器窗格据此自动刷新预览（「改完」不用手动点刷新）。 */
+  workspaceRunning?: boolean;
   /** v7 当前会话 id（sidechat 窗格的父会话面；缺省 = 旁路空态提示先开会话）。 */
   sessionId?: string | null;
   workspace?: string | null;
@@ -308,6 +310,10 @@ export function PaneDock(props: {
   triggerRef?: MutableRefObject<HTMLElement | null>;
   /** Esc 关闭/最小化回调。 */
   onEscapeClose?: () => void;
+  /** 点击「活动」返回会话活动/检查器视图。 */
+  onShowActivity?: () => void;
+  /** 插件窗格「填入」到 Composer。 */
+  onInvokePlugin?: (invoke: string) => void;
 }): React.JSX.Element {
   const [focusedPane, setFocusedPane] = useState<PaneKind | null>(() => {
     if (props.inPopout || typeof window === "undefined") return null;
@@ -514,6 +520,10 @@ export function PaneDock(props: {
           </span>;
         })}
       </div>
+      {props.onShowActivity !== undefined && (
+        <button type="button" className="iconbtn sm pane-activity-btn" aria-label="会话活动" title="返回会话活动"
+          onClick={props.onShowActivity}>活动</button>
+      )}
       {props.onOpen !== undefined && <PaneMenu tabs={props.tabs} onOpen={kind => {
         if (!props.tabs.includes(kind)) props.onOpen?.(kind);
         setFocusedPane(kind);
@@ -571,10 +581,11 @@ export function PaneDock(props: {
                   {...(props.browserLinkTarget !== undefined ? { openTarget: props.browserLinkTarget } : {})}
                   {...(props.pickSignal !== undefined ? { pickSignal: props.pickSignal } : {})}
                   {...(props.onPickResult !== undefined ? { onPickResult: props.onPickResult } : {})}
+                  {...(props.workspaceRunning !== undefined ? { workspaceRunning: props.workspaceRunning } : {})}
                 />
               )}
               {kind === "sidechat" && <SidechatPane sessionId={props.sessionId ?? null} />}
-              {kind === "plugins" && <PluginSurface />}
+              {kind === "plugins" && <div id="pane-plugins" className="mod-plugin-surface"><PluginSurface {...(props.onInvokePlugin !== undefined ? { onInvoke: props.onInvokePlugin } : {})} /></div>}
               {kind === "session" && (
                 <SessionPreviewPane
                   target={props.sessionPreview ?? null}

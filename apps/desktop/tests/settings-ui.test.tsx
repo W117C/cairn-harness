@@ -158,7 +158,7 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     const t = block(refinement, ".sp-page .ss-head > .ss-title");
     expect(t).toContain("font-family: inherit");
     // 2026-11-02：标题从 22px 抬到 26px（此前比插件/记忆页标题轻一档）。
-    expect(t).toContain("font-size: 26px");
+    expect(t).toContain("font-size: calc(1.625rem * var(--rem-scale))");
     expect(t).toContain("font-weight: var(--fw-semibold)");
     expect(t).toContain("letter-spacing: -0.02em");
     const page = block(refinement, ".sp-page .sp-body > .ss-page");
@@ -218,8 +218,8 @@ describe("批 6：设置页公共组件（CSS 口径哨兵）", () => {
     const on = styles.match(/\.ss-opt\.on \{[^}]*\}/) ?? [""];
     expect(on[0]).toContain("accent-brand");
     expect(on[0]).not.toContain("accent-control");
-    expect(styles).toContain(".ss-opt.danger .ss-opt-title");
-    expect(styles).toMatch(/\.ss-opt\.danger \{[^}]*color-danger/);
+    expect(styles).toContain(".ss-opt.danger.on .ss-opt-title");
+    expect(styles).toMatch(/\.ss-opt\.danger\.on \{[^}]*color-danger/);
   });
 
   it(".ss-empty 垂直居中、不摆统计卡（无背景/无统计节点）", () => {

@@ -1,5 +1,5 @@
 // 批 6（总纲阶段 3-1/3-2 + 细则 §六）：设置页正文四段拆分重建——
-// 通用 = 外观/语言/快捷键三卡（主题 = 3 选项卡带小预览图）；模型与 Provider 三段
+// 通用 = 外观/语言/快捷键三卡（主题 = 3 选项卡带小预览图）；模型与服务商 三段
 // （当前通道与密钥 / 联网搜索 / 自定义接口）；权限与安全 = 四档 OptionCard（自动 = danger + 警示行）
 // + 方案门通俗文案 + 网络只读行；关于与更新保持。全部走 settings-ui 公共件（ss-* 结构锚）。
 import { describe, expect, it } from "vitest";
@@ -16,6 +16,7 @@ import {
   GeneralSection,
   PermissionsSection,
   ProviderSection,
+  defaultModelMenuGroups,
   licenseExpiryHint,
   licenseLabel,
   providerStatusLabel,
@@ -149,9 +150,9 @@ describe("批 6：通用段（外观 / 语言 / 字号 / 快捷键 四卡）", (
   });
 });
 
-describe("批 6：模型与 Provider 三段", () => {
+describe("批 6：模型与服务商 三段", () => {
   const provider = (over: {
-    status?: typeof STATUS;
+    status?: typeof STATUS & { envProviders?: string[] };
     cap?: { search: { kind: "unset" } | { kind: "ok" } | { kind: "broken"; message: string }; searchEndpoint?: string;
       vision: { state: "declared" | "undeclared" | "unverified"; modelId: string | null; declaredModalities: readonly string[] } } | null;
     checkMsg?: { tone: "wait" | "ok" | "err"; text: string; hint?: string } | null;
@@ -170,6 +171,8 @@ describe("批 6：模型与 Provider 三段", () => {
         ]}
         models={over.models ?? []}
         cap={over.cap === undefined ? null : over.cap}
+        modelId={null}
+        onModelChange={noop}
         keyProvider="glm"
         onKeyProviderChange={noop}
         keyInputRef={{ current: null }}
@@ -182,6 +185,32 @@ describe("批 6：模型与 Provider 三段", () => {
         onOpenSearch={noop}
       />,
     );
+
+  it("默认模型按供应商授权，其他家的环境变量不冒充当前家的凭据", () => {
+    const h = provider({
+      status: { available: true, stored: [], envActive: true, envProviders: ["openai"] },
+      models: [{ id: "glm-standard", provider: "glm" }, { id: "openai-standard", provider: "openai" }],
+    });
+    expect(h).toContain('aria-label="默认模型"');
+    expect(h).toContain('aria-haspopup="menu"');
+    expect(h).not.toContain("<select");
+    expect(h).not.toContain("检测到环境变量，将优先使用");
+
+    const groups = defaultModelMenuGroups(
+      [{ id: "glm", label: "glm", custom: false }, { id: "openai", label: "openai", custom: false }],
+      [{ id: "glm-standard", provider: "glm" }, { id: "openai-standard", provider: "openai" }],
+      (id) => id === "openai",
+    );
+    expect(groups.ready.map((g) => g.id)).toEqual(["openai"]);
+    expect(groups.unconfigured.map((g) => g.id)).toEqual(["glm"]);
+  });
+
+  it("密钥只走本地文件，设置页不再提供系统钥匙串开关", () => {
+    const def = provider();
+    expect(def).not.toContain('aria-label="密钥存储方式"');
+    expect(def).not.toContain("系统钥匙串");
+    expect(def).toContain("provider-keys.local.json");
+  });
 
   it("同屏不许两处同词：分区标题已经说了的事，行标签不再念一遍（第 892 页）", () => {
     // 「当前通道与密钥」分区里原本第一行就叫「当前通道」，整行只有一枚值 + 六个字；
@@ -270,13 +299,13 @@ describe("批 6：模型与 Provider 三段", () => {
     expect(h).toContain("pv-item");        // 供应商行（状态点 + 名称）
     expect(h).toContain("智谱 GLM");        // kind id 上屏前翻人话
     expect(h).toContain("pv-detail-name"); // 详情头 = 选中供应商名
-    expect(h).toContain("保存到钥匙串");
+    expect(h).toContain("保存密钥");
     expect(h).toContain("添加供应商");       // 列表底部添加入口（详情里出空白新增表单）
     // API Key 字段：标签在上、输入 + 保存按钮同一行
     expect(h).toContain("ss-flabel");
     expect(h).toContain('class="ss-frow"');
     expect(h.indexOf("ss-frow") < h.indexOf('type="password"')).toBe(true);
-    expect(h.indexOf('type="password"') < h.indexOf("保存到钥匙串")).toBe(true);
+    expect(h.indexOf('type="password"') < h.indexOf("保存密钥")).toBe(true);
     // 已存 key 的徽章（按选中通道过滤）+ env 提示色小字
     expect(h).toContain("ss-badge");
     expect(h).toContain('aria-label="删除 glm 的 key"');
@@ -320,7 +349,7 @@ describe("批 6：模型与 Provider 三段", () => {
     const unset = provider({ cap: { search: { kind: "unset" }, vision: VISION } });
     // 只看**联网搜索那一段**（识图能力段自己有 warn 条，不能让它替搜索段背锅）。
     const unsetSec = unset.slice(unset.indexOf("联网搜索"), unset.indexOf("识图能力"));
-    expect(unsetSec).toContain("尚未配置可用的搜索服务");
+    expect(unsetSec).toContain("全局未配置默认搜索（可在「联网搜索」按工作区设置）");
     expect(unsetSec).toContain("配置联网搜索");
     expect(unsetSec).not.toContain("复制配置片段");
     expect(unsetSec).not.toContain(".agent/config.json");
@@ -330,7 +359,7 @@ describe("批 6：模型与 Provider 三段", () => {
     expect(okSec).toContain('data-tone="ok"');            // 已配 = 绿点
     expect(okSec).toContain("配置联网搜索");
     expect(okSec).not.toContain("ss-banner warn");
-    expect(ok).toContain("已配置联网搜索");
+    expect(ok).toContain("已配置默认搜索服务");
   });
 
   // 识图能力（2026-10-16 立口径；2026-11-01 第 886 页改语法不改口径）：

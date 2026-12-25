@@ -42,6 +42,7 @@ interface AppToolbarProps {
   togglePluginSidebar: () => void;
   focusMode: boolean;
   toggleFocusMode: () => void;
+  desktopMode?: "cairn" | "code";
   /** 工作状态面板（2026-11-04 截图右上角）：运行读数 + todo_write 清单。 */
   running?: boolean;
   phaseLabel?: string;
@@ -50,7 +51,7 @@ interface AppToolbarProps {
 }
 
 export function renderAppToolbar(deps: AppToolbarProps) {
-  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode } = deps;
+  const { settingsOpen, activeId, activeWorkspace, activeProjectLabel, barRenaming, setBarRenaming, sessions, renameSessionById, sessionTitle, goalTrace, dismissedGoals, goalAct, activeIdRef, setDismissedGoals, outlineTurns, outlineOpen, setOutlineOpen, paneTabs, onOpenPane, inspectorOpen, onToggleInspector, fileCount, pluginSidebarOpen, togglePluginSidebar, focusMode, toggleFocusMode, desktopMode } = deps;
   const toolbarContext = !settingsOpen && activeId !== null && activeWorkspace !== null && activeProjectLabel !== null ? (
     <span className="tb-workspace" title={activeWorkspace} aria-label={`${STR.composer.workspaceAria}：${activeProjectLabel}`}>
       <Folder size={12} aria-hidden="true" />
@@ -158,14 +159,13 @@ export function renderAppToolbar(deps: AppToolbarProps) {
         paneTabs={paneTabs}
         fileCount={fileCount}
         inspectorOpen={inspectorOpen}
-        activity={deps.activity}
-        togglePanel={deps.togglePanel}
         pluginSidebarOpen={pluginSidebarOpen}
         focusMode={focusMode}
         onOpenPane={onOpenPane}
         onToggleInspector={onToggleInspector}
         onTogglePluginSidebar={togglePluginSidebar}
         onToggleFocusMode={toggleFocusMode}
+        {...(desktopMode !== undefined ? { desktopMode } : {})}
       />
     </>
   );

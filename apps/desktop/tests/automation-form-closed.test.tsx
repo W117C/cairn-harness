@@ -45,7 +45,7 @@ describe("自动化任务：没点新建，表单不在场", () => {
     // 保唤行与模板网格照常在场（空态也提供四张模板与保唤开关）
     expect(h).toContain("Cairn 运行会话时保持电脑唤醒。");
     expect(h).toContain("定时任务模板");
-    expect(h).toContain("晨会动态");
+    expect(h).toContain("每周工作汇总");
     expect(h).not.toContain("ap-form");
   });
 
@@ -70,14 +70,14 @@ describe("自动化任务：没点新建，表单不在场", () => {
 describe("自动化工作流形制（2026-11-04 业主截图）", () => {
   it("头部双色调 + 副标题；四张模板卡带排程行；胶囊下拉内容包 Portal", () => {
     const h = renderToStaticMarkup(<AutomationPane snap={SCHED_EMPTY} onError={noop} refresh={noop} />);
-    expect(h).toContain('class="page-frame-title">自动化<span class="page-frame-title-accent"> 工作流</span></h1>');
-    expect(h).toContain("按时间自动执行工作流，查看每次运行结果。");
+    expect(h).toContain('class="page-frame-title">自动化</h1>');
+    expect(h).toContain("按时间或闲时自动执行任务，查看每次运行结果。");
     expect(h).toMatch(/aria-pressed="true">定时任务<\/button>/);
     expect(h).toMatch(/aria-pressed="false">闲时队列<\/button>/);
-    for (const name of ["晨会动态", "风险扫描", "发布简报", "文档同步检查"]) expect(h).toContain(name);
-    for (const line of ["每工作日 09:00", "每天 10:00", "每周五 16:00", "每周三 15:00"]) expect(h).toContain(line);
+    for (const name of ["每周工作汇总", "风险扫描", "文档错别字与校对", "发布与变更简报"]) expect(h).toContain(name);
+    for (const line of ["每周五 17:00", "每天 10:00", "每周三 15:00", "每周五 16:00"]) expect(h).toContain(line);
     // 卡片描述是完整句（省略号只出现在 CSS 截断那一层，不是文案本身）
-    expect(h).toContain("只读分析，不改任何文件。");
+    expect(h).toContain("只读分析。");
     // 下拉内容包 Portal（页体 overflow:hidden 裁剪坑——顶栏工具菜单同款）
     expect(appSrc).toContain("<DropdownMenu.Portal>");
   });

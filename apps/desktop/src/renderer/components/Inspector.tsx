@@ -778,6 +778,33 @@ export function Inspector(props: InspectorProps): React.JSX.Element {
                   </span>
                   <span className="chip num">{String(p.files.length)} 个文件</span>
                 </div>
+                {p.approach !== undefined && p.approach !== "" && (
+                  <p className="sp-dim" style={{ margin: "6px 0 0", fontSize: "var(--fs-caption-sm)" }}>{p.approach}</p>
+                )}
+                {p.files.length > 0 && (
+                  <ul className="isp-list" style={{ marginTop: "6px" }}>
+                    {p.files.map((f, idx) => (
+                      <li key={idx} className="isp-file">
+                        <span className="isp-file-main">
+                          <span className={"act " + (f.action === "create" ? "created" : f.action === "delete" ? "deleted" : "modified")}>{f.action === "create" ? "新建" : f.action === "delete" ? "删除" : "修改"}</span>
+                          <span className="path" title={f.path}>{f.path}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {p.verify !== undefined && (p.verify.lint !== undefined || p.verify.test !== undefined) && (() => {
+                  const fmt = (v: unknown): string => Array.isArray(v) ? v.join(" && ") : typeof v === "string" ? v : "";
+                  const checks = [
+                    fmt(p.verify?.lint) !== "" ? `lint: ${fmt(p.verify?.lint)}` : null,
+                    fmt(p.verify?.test) !== "" ? `test: ${fmt(p.verify?.test)}` : null,
+                  ].filter((x): x is string => x !== null);
+                  return checks.length > 0 ? (
+                    <div className="isp-plan-meta" style={{ marginTop: "6px", flexWrap: "wrap" }}>
+                      {checks.map((c, idx) => <span key={idx} className="vchip">{c}</span>)}
+                    </div>
+                  ) : null;
+                })()}
               </div>
             ))}
           </div>

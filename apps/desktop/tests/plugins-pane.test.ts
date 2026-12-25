@@ -21,8 +21,10 @@ describe("插件窗格", () => {
   it("窗格复用 PluginSurface，从 getState 取插件快照，失败可重试", () => {
     const dock = read("PaneDock.tsx");
     const surface = read("PluginSurface.tsx");
-    // 2026-10-25：单窗格改常驻挂载后，按 kind 渲染（只切可见性，不卸载内容）。
-    expect(dock).toContain("{kind === \"plugins\" && <PluginSurface />}");
+    // 插件标签已并入统一右栏并接通 onInvoke 填入 Composer。
+    expect(dock).toContain('kind === "plugins"');
+    expect(dock).toContain("<PluginSurface");
+    expect(dock).toContain("onInvoke: props.onInvokePlugin");
     expect(surface).toContain("window.agent.getState()");
     expect(surface).toContain("s.plugins === undefined");
     expect(surface).toContain("<PluginsPane snap={snap}");

@@ -1,0 +1,78 @@
+/* 右栏「环境」视图（2026-12-22 参考版式）：分段清单，段间一条发丝线，行高 44。 */
+
+.env-panel { display: flex; flex-direction: column; padding: 4px 2px 24px; }
+
+.env-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+.env-section:last-child { border-bottom: 0; }
+
+.env-section-title {
+  margin: 0 0 6px;
+  padding: 0 12px;
+  font-size: var(--fs-caption-md);
+  font-weight: var(--fw-medium);
+  color: hsl(var(--text-100));
+}
+
+.env-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+
+.env-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: hsl(var(--text-000));
+  font-size: var(--fs-body-md);
+  text-align: left;
+}
+.env-row > svg { flex: none; color: hsl(var(--text-300)); }
+.env-row-btn { cursor: pointer; }
+.env-row-btn:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.env-row-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.env-row-meta { flex: none; color: hsl(var(--text-400)); font-size: var(--fs-caption-md); font-variant-numeric: tabular-nums; }
+
+/* 连接器那一列的首字母方块（参照图的 C / E / F）。 */
+.env-tile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: hsl(var(--bg-300));
+  color: hsl(var(--text-200));
+  font-size: var(--fs-caption-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.env-empty { margin: 0; padding: 4px 12px 0; color: hsl(var(--text-400)); font-size: var(--fs-caption-md); line-height: 1.5; }
+
+.env-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-body-md);
+  cursor: pointer;
+}
+.env-more:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.env-more-chev { transition: transform var(--t-fast); }
+.env-more-chev.open { transform: rotate(180deg); }
+
+.env-warn { margin: 6px 12px 0; color: hsl(var(--color-risk)); font-size: var(--fs-caption-md); line-height: 1.5; }

@@ -80,9 +80,21 @@ export function splitArchived<T extends { archived?: boolean }>(
   return { active, archived };
 }
 
-/** 分组标题＝路径末段（注册工作区）；「其他」组显示固定名。 */
+/** 侧栏和标题栏给人看的名字：时间戳缺省名改成未命名作品，首条需求落下的标题原样用。 */
+export function sessionDisplayTitle(session: { id: string; title?: string }): string {
+  const title = (session.title ?? "").trim();
+  const shown = title !== "" ? title : session.id;
+  if (/^会话 \d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?(?: #\d+)?$/.test(shown)) {
+    return STR.sidebar.sessionEmptyTitle;
+  }
+  return shown;
+}
+
+/** 分组标题＝路径末段（注册工作区）；「其他」组显示固定名。默认作品目录显示「我的作品」。 */
 export function workspaceLabel(workspace: string): string {
   if (workspace === OTHER_WORKSPACE) return STR.sidebar.tempChats;
+  const normalized = workspace.replace(/\\/g, "/");
+  if (normalized.includes("/CairnWorks/") || normalized.includes("/temp-workspaces/")) return STR.sidebar.myWorks;
   return workspace.slice(workspace.lastIndexOf("/") + 1) || workspace;
 }
 

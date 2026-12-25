@@ -29,27 +29,27 @@ const base = {
   onCompact: () => undefined,
 };
 
-describe("＋附件菜单四入口（P2-2：零路径手输）", () => {
-  it("两枚选择器都给了 ⇒ 四入口齐、顺序= 上传文件… → 添加文件夹… → 粘贴截图 → 引用最近文件", () => {
+describe("＋菜单四入口（零路径手输 · 收编插件与权限模式）", () => {
+  it("给了文件选择器 ⇒ 四入口齐、顺序= 添加文件或图片 → 斜杠命令 → 插件 → 权限模式", () => {
     const html = renderToStaticMarkup(
       <Composer {...base} onPickFiles={() => Promise.resolve(null)} onPickDirectory={() => Promise.resolve(null)} />,
     );
-    expect(html).toContain(`>${STR.composer.attachUpload}<`);
-    expect(html).toContain(`>${STR.composer.attachFolder}<`);
-    expect(html).toContain(`>${STR.composer.attachPaste}<`);
-    expect(html).toContain(`>${STR.composer.attachRecent}<`);
+    expect(html).toContain(`>${STR.composer.attachFilesOrPhotos}<`);
+    expect(html).toContain(`>${STR.composer.slashCommands}<`);
+    expect(html).toContain(`>${STR.composer.plugins}<`);
+    expect(html).toContain(`>${STR.composer.permissionMode}<`);
     const at = (s: string): number => html.indexOf(`>${s}<`);
-    expect(at(STR.composer.attachUpload)).toBeLessThan(at(STR.composer.attachFolder));
-    expect(at(STR.composer.attachFolder)).toBeLessThan(at(STR.composer.attachPaste));
-    expect(at(STR.composer.attachPaste)).toBeLessThan(at(STR.composer.attachRecent));
+    expect(at(STR.composer.attachFilesOrPhotos)).toBeLessThan(at(STR.composer.slashCommands));
+    expect(at(STR.composer.slashCommands)).toBeLessThan(at(STR.composer.plugins));
+    expect(at(STR.composer.plugins)).toBeLessThan(at(STR.composer.permissionMode));
   });
 
-  it("不给选择器 ⇒ 两枚选择器入口不在；粘贴截图与引用最近文件恒在（不依赖系统选择器）", () => {
+  it("不给文件选择器 ⇒ 文件入口隐藏；斜杠命令 / 插件 / 权限模式恒在", () => {
     const html = renderToStaticMarkup(<Composer {...base} />);
-    expect(html).not.toContain(`>${STR.composer.attachUpload}<`);
-    expect(html).not.toContain(`>${STR.composer.attachFolder}<`);
-    expect(html).toContain(`>${STR.composer.attachPaste}<`);
-    expect(html).toContain(`>${STR.composer.attachRecent}<`);
+    expect(html).not.toContain(`>${STR.composer.attachFilesOrPhotos}<`);
+    expect(html).toContain(`>${STR.composer.slashCommands}<`);
+    expect(html).toContain(`>${STR.composer.plugins}<`);
+    expect(html).toContain(`>${STR.composer.permissionMode}<`);
   });
 
   it("main 侧 wired 行是真 dialog 多选（openFile + multiSelections；空选 ⇒ null 不假报空数组）", () => {

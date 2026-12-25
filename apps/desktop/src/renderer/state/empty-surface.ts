@@ -7,6 +7,7 @@ import type { WorkspaceSession } from "../sessions-view";
 interface EmptySurface {
   quickStarts: string[];
   branch: string | null;
+  isGitRepo?: boolean;
 }
 const NULL_QUICK_INPUT: QuickStartInput = {
   git: null,
@@ -45,13 +46,14 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
       if (!ws) return;
       let current = true;
       void window.agent.gitStatus(ws).then(result => {
-        if (current && result.ok) setEmptyData({ branch: result.branch, quickStarts: [] });
+        if (!current) return;
+        setEmptyData(result.ok ? { branch: result.branch, isGitRepo: true, quickStarts: [] } : { branch: null, isGitRepo: false, quickStarts: [] });
       }).catch(() => undefined);
       return () => { current = false; };
     }
     const recentTitle = sessionsLoaded ? latestSessionTitle(sessions, null) : null;
     if (ws === null) {
-      setEmptyData({ quickStarts: buildQuickStarts({ ...NULL_QUICK_INPUT, lastSessionTitle: recentTitle }), branch: null });
+      setEmptyData({ quickStarts: buildQuickStarts({ ...NULL_QUICK_INPUT, lastSessionTitle: recentTitle }), branch: null, isGitRepo: false });
       return;
     }
     const cached = emptyCache.current.get(ws);
@@ -60,11 +62,20 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
     if (!sessionsLoaded) return;
     let alive = true;
     void (async () => {
-      const [git, list, pkg] = await Promise.all([
-        window.agent.gitStatus(ws).catch(() => null),
-        window.agent.workspaceListDir("").catch(() => null),
-        window.agent.workspaceReadText("package.json").catch(() => null),
-      ]);
+      let git: Awaited<ReturnType<typeof window.agent.gitStatus>> | null = null;
+      let list: Awaited<ReturnType<typeof window.agent.workspaceListDir>> | null = null;
+      let pkg: Awaited<ReturnType<typeof window.agent.workspaceReadText>> | null = null;
+      // 选作品后窗口上下文还在路上：列目录失败就再问几次，不把「还没接上」缓存成空建议。
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        if (!alive) return;
+        [git, list, pkg] = await Promise.all([
+          window.agent.gitStatus(ws).catch(() => null),
+          window.agent.workspaceListDir("").catch(() => null),
+          window.agent.workspaceReadText("package.json").catch(() => null),
+        ]);
+        if (list !== null && list.ok) break;
+        await new Promise<void>((resolve) => { window.setTimeout(resolve, 50); });
+      }
       if (!alive) return;
       const scripts = ((): readonly string[] => {
         if (pkg === null || !pkg.ok) return [];
@@ -86,9 +97,12 @@ export function useEmptySurfaceEffects(deps: EmptySurfaceEffectsDeps) {
           lastSessionTitle: lastTitle,
         }),
         branch: git !== null && git.ok ? git.branch : null,
+        isGitRepo: git !== null && git.ok,
       };
-      emptyCache.current.set(ws, surface);
-      cachedRevRef.current.set(ws, sessionsRev);
+      if (list !== null && list.ok) {
+        emptyCache.current.set(ws, surface);
+        cachedRevRef.current.set(ws, sessionsRev);
+      }
       setEmptyData(surface);
     })();
     return () => { alive = false; };

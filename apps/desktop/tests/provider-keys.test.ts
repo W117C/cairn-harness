@@ -1,29 +1,22 @@
-// M4-1：BYOK 启动注入接线的桌面端判卷。
-// 勘定结论（task-1-report）：src/main/provider-keys.ts **electron-free**——safeStorage 依赖是
-// 注入式 SafeStorageIo 接口（installProviderKeyBackend(io, storePath)），存储落盘走 node:fs +
-// writeFileAtomic，与 electron 零耦合 ⇒ headless 直接测全链（fake safeStorage + 临时 storePath），
-// 无需借道 provider-key-inject 的 providers 形参缝（那缝留给「白名单扩家」判卷，core tests 已覆盖）。
-// 本文件判 desktop 侧两件事：
-//   ① 全链：fake safeStorage 落盘密文 → injectStoredProviderKey → provider env 生效 + fail-closed 面
-//     （safeStorage 不可用 ⇒ set 拒绝且零明文落盘——headless 未装配后端同判）；
-//   ② 装配接线守卫（index.ts 源文，channels.test wired 覆盖守卫同手法）：backend 装配先于注入调用、
-//     两者都在 app ready 之后（safeStorage 的平台前提，见用例内勘定注）、fire-and-forget 带拒绝留痕
-//     且日志零 key 值。
+// 真实加密往返、失败时拒绝保存，以及启动与首次使用的调用边界。
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PROVIDER_KEY_NO_BACKEND_ERROR,
+  deleteProviderKey,
+  installLocalFileKeyBackend,
   installProviderKeyBackend,
+  providerKeyStatus,
   putProviderKey,
   setProviderKeyBackend,
   type SafeStorageIo,
 } from "../../../src/main/provider-keys";
-import { injectStoredProviderKey } from "../../../src/main/provider-key-inject";
+import { ensureProviderKey, hasExternalProviderKey, injectStoredProviderKey } from "../../../src/main/provider-key-inject";
 
 /** AES-256-GCM 模拟 safeStorage（与 core tests/provider-keys.test.ts 同式：加解密真实不可逆）。 */
 function makeFakeSafeStorage(): SafeStorageIo {
@@ -66,13 +59,14 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe("BYOK 启动注入（desktop 全链，headless fake safeStorage）", () => {
+describe("BYOK 按需注入（desktop 全链，headless fake safeStorage）", () => {
   it("存 key → 密文落盘 → injectStoredProviderKey → provider env 生效；落盘零明文", async () => {
     expect(installProviderKeyBackend(makeFakeSafeStorage(), storePath)).toBe(true);
     expect(await putProviderKey("openai", FAKE_KEY)).toEqual({ ok: true });
     const raw = await readFile(storePath, "utf8");
     expect(raw.includes(FAKE_KEY)).toBe(false); // 落盘只含密文 base64，明文零落盘
     expect(await injectStoredProviderKey()).toBe(true);
+    expect(hasExternalProviderKey(ENV_NAME)).toBe(false);
     expect(process.env[ENV_NAME]).toBe(FAKE_KEY); // 进程内 env 生效：provider 层读得到
   });
 
@@ -81,6 +75,7 @@ describe("BYOK 启动注入（desktop 全链，headless fake safeStorage）", ()
     await putProviderKey("openai", FAKE_KEY);
     process.env[ENV_NAME] = "env-path-key";
     expect(await injectStoredProviderKey()).toBe(false);
+    expect(hasExternalProviderKey(ENV_NAME)).toBe(true);
     expect(process.env[ENV_NAME]).toBe("env-path-key"); // 用户自设 env 不被存储 key 覆盖
   });
 
@@ -105,32 +100,60 @@ describe("BYOK 启动注入（desktop 全链，headless fake safeStorage）", ()
 describe("BYOK 装配接线守卫（index.ts 源文——wired 覆盖守卫同手法）", () => {
   const indexTs = readFileSync(fileURLToPath(new URL("../src/main/index.ts", import.meta.url)), "utf8");
 
-  it("backend 装配（safeStorage→userData/provider-keys.json）与注入调用都在装配段，install 先于 inject 且在 ready 之后", () => {
-    // 装配必须消费真 safeStorage（不是又一个没人调的缝——勘定发现全仓此前零调用点）
-    expect(indexTs).toMatch(/import\s*\{[^}]*\bsafeStorage\b[^}]*\}\s*from\s*"electron"/);
-    expect(indexTs).toMatch(/installProviderKeyBackend\(/);
-    expect(indexTs).toMatch(/"provider-keys\.json"/); // 密文 store 落点钉在 userData
-    expect(indexTs).toMatch(/void injectStoredProviderKey\(\)\.then\(/); // fire-and-forget 注入调用
-    // 次序红线：install 先于 inject（否则注入恒读空后端）；两者都在 app.whenReady() 之后——
-    // Electron 文档钉死 Windows/Linux 的 isEncryptionAvailable() 以 ready 事件为前提（未 ready 恒
-    // false），顶层装配会让后端在那些平台永不注入（BYOK 静默全灭）。勘定偏差记录：brief 原文
-    // 「host 创建前」按字面落位即踩此坑，装配点据此改为 ready 回调内（host 不消费 provider key，
-    // 首场 run 又必晚于 renderer 加载 ⇒ 「先于一切 run」的实质约束不受影响）。
-    const at = (marker: string) => indexTs.indexOf(marker);
-    const readyAt = at("app.whenReady()");
-    const installAt = at("installProviderKeyBackend(");
-    const injectAt = at("injectStoredProviderKey(");
-    expect(readyAt).toBeGreaterThan(-1);
-    expect(installAt).toBeGreaterThan(readyAt);
-    expect(injectAt).toBeGreaterThan(installAt);
+  it("ready 后只装 local-file 密钥后端，设置写入也不能切回钥匙串；首窗前不探测也不批量读凭据", () => {
+    expect(indexTs).toMatch(/installLocalFileKeyBackend\(/);
+    expect(indexTs).toMatch(/"provider-keys\.local\.json"/);
+    expect(indexTs).not.toMatch(/installProviderKeyBackend\(/);
+    expect(indexTs).not.toMatch(/"provider-keys\.json"/);
+    expect(indexTs).not.toMatch(/keyStorageForLaunch\(/);
+    expect(indexTs).not.toContain('setSettings({ keyStorage: "keychain" })');
+    expect(indexTs).not.toMatch(/mode === "local-file"/);
+    const ready = indexTs.indexOf("app.whenReady()");
+    const install = indexTs.indexOf("installLocalFileKeyBackend(");
+    expect(ready).toBeGreaterThan(-1);
+    expect(install).toBeGreaterThan(ready);
+    expect(indexTs.indexOf("createWindow();", ready)).toBeGreaterThan(install);
+    // 插件密钥也走本机 0600 文件；启动不得装配 safeStorage，也不得探测 macOS 钥匙串。
+    expect(indexTs).toMatch(/installLocalFilePluginSecretBackend\(/);
+    expect(indexTs).toMatch(/"plugin-secrets\.local\.json"/);
+    expect(indexTs).not.toMatch(/installSafeStorageBackend\(/);
+    expect(indexTs).not.toMatch(/\bsafeStorage\b/);
+    expect(indexTs).not.toMatch(/(?:injectStoredProviderKey|reinjectSavedProviderKey|getProviderKey|ensureProviderKey)\s*\(/);
+    expect(indexTs).not.toMatch(/console\.\w+\([^\n]*(?:getProviderKey|decryptString|process\.env\.[A-Z_]*API_KEY)/);
   });
 
-  it("注入结果留痕一行且零 key 值：成功/失败两路都有 console 出口，正文不引用 env 或 key 源", () => {
-    expect(indexTs).toMatch(/console\.log\(`\[byok-inject\]/); // 成功路径：结果一行（boolean 文案，无值）
-    expect(indexTs).toMatch(/console\.error\("\[byok-inject\]/); // 拒绝被吞：fire-and-forget 必须带失败留痕
-    // 明文零落盘三处纪律的日志面：注入段不得把 env 值/key 串进 console（注入调用点到文件尾扫描）
-    const injectSegment = indexTs.slice(indexTs.indexOf("injectStoredProviderKey("));
-    expect(injectSegment).not.toMatch(/console\.\w+\([^\n]*process\.env/);
-    expect(injectSegment).not.toMatch(/console\.\w+\([^\n]*getProviderKey/);
+  it("重启读取状态不解密，首次使用只解密选中服务一次，拒绝访问也不输出密钥", async () => {
+    const io = makeFakeSafeStorage();
+    expect(installProviderKeyBackend(io, storePath)).toBe(true);
+    expect(await putProviderKey("openai", FAKE_KEY)).toEqual({ ok: true });
+    expect(await putProviderKey("gemini", "unrelated")).toEqual({ ok: true });
+    const decrypt = vi.spyOn(io, "decryptString");
+    expect(installProviderKeyBackend(io, storePath)).toBe(true);
+    expect(await providerKeyStatus()).toEqual({ available: true, stored: ["gemini", "openai"] });
+    await ensureProviderKey("demo");
+    expect(decrypt).not.toHaveBeenCalled();
+    decrypt.mockImplementationOnce(() => { throw new Error(FAKE_KEY); });
+    await ensureProviderKey("openai");
+    expect(process.env[ENV_NAME]).toBeUndefined();
+    await ensureProviderKey("openai");
+    await ensureProviderKey("openai");
+    expect(decrypt).toHaveBeenCalledTimes(2);
+    expect(process.env[ENV_NAME]).toBe(FAKE_KEY);
+  });
+
+  it("显式选择 local-file：以 0600 权限写入 provider-keys.local.json，全程不碰 safeStorage", async () => {
+    const localPath = join(dir, "provider-keys.local.json");
+    expect(installLocalFileKeyBackend(localPath)).toBe(true);
+    expect(await putProviderKey("openai", FAKE_KEY)).toEqual({ ok: true });
+    expect(await putProviderKey("openai", "   ")).toEqual({ ok: false, error: "key 为空（拒存）" });
+    if (process.platform !== "win32") {
+      expect((await stat(localPath)).mode & 0o777).toBe(0o600);
+    }
+    expect(JSON.parse(await readFile(localPath, "utf8")).keys.openai.key).toBe(FAKE_KEY);
+    expect(await providerKeyStatus()).toEqual({ available: true, stored: ["openai"] });
+    await ensureProviderKey("openai");
+    expect(process.env[ENV_NAME]).toBe(FAKE_KEY);
+    expect(await deleteProviderKey("openai")).toEqual({ ok: true });
+    expect(await providerKeyStatus()).toEqual({ available: true, stored: [] });
   });
 });

@@ -1,30 +1,20 @@
-// M4-6：BYOK fail-closed 全链路判卷（Task 6 收口）。
-// 勘定结论（task-6-report 落数）：brief 三例中例②（存入→注入→env 在场）与例③（env 优先零行为）
-// 与 T1 桌面 provider-keys.test.ts 用例 1/2 逐字同语义（putProviderKey 原语层 + injectStoredProviderKey
-// 双双已在），不重复建。本文件收敛为 brief 允许的「handleProviderKeySet 层 fail-closed + 注入链」
-// 两例行为 + 一例接线守卫，增量各不相重叠：
-//   ① fail-closed 走 handleProviderKeySet 层——IPC 通道 agent:provider-key-set 绑定的真函数
-//     （index.ts wired 表），T1 只测了 putProviderKey 原语层；fake userData **全目录递归 grep**
-//     断言零明文（T1 的顶层 readdir=[] 在空目录上恒真，这里预置无关文件让 grep 非空转）；
-//   ② handler 层注入链：handleProviderKeySet 成功 → 密文落盘零明文 → injectStoredProviderKey →
-//     对应 provider env 在场（env 名经 envKeyOf 唯一事实源解析，不手抄第二份）；
-//   ③ 接线守卫（index.ts 源文，T1 手法）：M4-5「保存成功 then 即时重注」链此前零测试守卫——
-//     wired providerKeySet 的 r.ok 分支必须调 reinjectSavedProviderKey，失败留痕不含 key 值。
+// 保存后只激活本次提交的服务商，失败时保持密文保护。
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PROVIDER_KEY_NO_BACKEND_ERROR,
+  installLocalFileKeyBackend,
   installProviderKeyBackend,
+  putProviderKey,
   setProviderKeyBackend,
   type SafeStorageIo,
 } from "../../../src/main/provider-keys";
 import { handleProviderKeySet } from "../../../src/main/settings-handlers";
-import { injectStoredProviderKey } from "../../../src/main/provider-key-inject";
 import { envKeyOf } from "../../../src/providers/env-keys";
 
 /** AES-256-GCM 模拟 safeStorage（与 T1 两面同式：加解密真实不可逆）。 */
@@ -101,34 +91,45 @@ describe("BYOK fail-closed 全链路（handleProviderKeySet 层，headless fake 
   });
 
   it("存入即注入（handler 层链）：set 成功 → 密文落盘零明文 → injectStoredProviderKey → 对应 provider env 在场", async () => {
-    expect(installProviderKeyBackend(makeFakeSafeStorage(), storePath)).toBe(true);
+    const io = makeFakeSafeStorage();
+    const decrypt = vi.spyOn(io, "decryptString");
+    expect(installProviderKeyBackend(io, storePath)).toBe(true);
+    expect(await putProviderKey("openai", "unrelated")).toEqual({ ok: true });
     // renderer 设置页 / 首启向导走的同一入口（wired providerKeySet → handleProviderKeySet）
     expect(await handleProviderKeySet(PROVIDER, FAKE_KEY)).toEqual({ ok: true });
     // 落盘只含密文 base64：明文零落盘（handler 层全链的第一段纪律）
     expect((await readFile(storePath, "utf8")).includes(FAKE_KEY)).toBe(false);
-    // 保存成功 → 即时重注语义（index.ts M4-5 链的 headless 等价步）：env 名经 envKeyOf 解析
-    expect(await injectStoredProviderKey()).toBe(true);
+    expect(decrypt).toHaveBeenCalledTimes(1);
     expect(process.env[ENV_NAME]).toBe(FAKE_KEY); // provider 层读得到
+  });
+
+  it("用户显式选择 local-file (0600) 模式：handleProviderKeySet 不依赖 safeStorage 即可保存并注入", async () => {
+    const localPath = join(dir, "provider-keys.local.json");
+    expect(installLocalFileKeyBackend(localPath)).toBe(true);
+    expect(await handleProviderKeySet(PROVIDER, FAKE_KEY)).toEqual({ ok: true });
+    if (process.platform !== "win32") {
+      expect((await stat(localPath)).mode & 0o777).toBe(0o600);
+    }
+    expect(JSON.parse(await readFile(localPath, "utf8")).keys[PROVIDER].key).toBe(FAKE_KEY);
+    expect(process.env[ENV_NAME]).toBe(FAKE_KEY);
   });
 });
 
 describe("BYOK 保存后重注接线守卫（index.ts 源文——T1 装配守卫同手法）", () => {
   const indexTs = readFileSync(fileURLToPath(new URL("../src/main/index.ts", import.meta.url)), "utf8");
 
-  it("M4-5 即时重注：wired providerKeySet 在 r.ok 分支调 reinjectSavedProviderKey（= injectStoredProviderKey 别名），失败留痕不含 key 值", () => {
-    // 次序：wired 行 → handleProviderKeySet 调用 → r.ok 分支 → 重注调用（保存失败不重注，也不该重注）
-    const at = (marker: string, from = 0) => indexTs.indexOf(marker, from);
-    const setAt = at("providerKeySet: (provider, key) =>");
-    const handleAt = at("handleProviderKeySet(", setAt);
-    const okAt = at("if (r.ok)", setAt);
-    const reinjectAt = at("void reinjectSavedProviderKey()", setAt);
-    expect(setAt).toBeGreaterThan(-1);
-    expect(handleAt).toBeGreaterThan(setAt);
-    expect(okAt).toBeGreaterThan(handleAt);
-    expect(reinjectAt).toBeGreaterThan(okAt);
-    // 别名恒等（同出口同语义；别名缘由见 index.ts 文件头注与 task-5-report §3.1）
-    expect(indexTs).toMatch(/const reinjectSavedProviderKey = injectStoredProviderKey;/);
-    // 重注失败留痕（fire-and-forget 不许吞错），正文不引用 env 值 / key 源（明文零落盘的日志面纪律）
-    expect(indexTs).toMatch(/console\.error\("\[byok-inject\] 保存后重注失败/);
+  it("IPC 直接等待保存和激活，避免额外的异步全量重注", () => {
+    expect(indexTs).toContain("providerKeySet: (provider, key) => handleProviderKeySet(provider as string, key as string)");
+    expect(indexTs).not.toContain("reinjectSavedProviderKey");
+  });
+
+  it("激活异常返回可见错误且不回显密钥", async () => {
+    setProviderKeyBackend({
+      name: "offline", isAvailable: () => true, set: async () => {},
+      get: async () => { throw new Error(FAKE_KEY); },
+      delete: async () => false, storedProviders: async () => [],
+    });
+    expect(await handleProviderKeySet(PROVIDER, FAKE_KEY)).toEqual({ ok: false, error: "密钥已保存，激活失败，请检查系统安全存储" });
+    expect(process.env[ENV_NAME]).toBeUndefined();
   });
 });

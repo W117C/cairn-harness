@@ -110,6 +110,22 @@ interface DiscoverState {
   matchedProviderId?: string;
 }
 
+function formatPriceUnit(value: number | undefined): string {
+  if (value === undefined) return "?";
+  if (Number.isInteger(value)) return `$${String(value)}`;
+  if (value < 0.1) return `$${value.toFixed(3).replace(/0+$/, "").replace(/\.$/, "")}`;
+  return `$${value.toFixed(2).replace(/\.00$/, "")}`;
+}
+
+function formatModelPrice(price: NonNullable<DiscoveredRow["price"]>): { text: string; title: string } {
+  const rawIn = price.inputPerMTok;
+  const rawOut = price.outputPerMTok;
+  return {
+    text: `${formatPriceUnit(rawIn)} / ${formatPriceUnit(rawOut)}`,
+    title: `价格 ${String(rawIn ?? "?")} / ${String(rawOut ?? "?")} USD / 百万 token（输入 / 输出）`,
+  };
+}
+
 function rowMeta(row: DiscoveredRow): string {
   return (
     `窗口 ${String(row.contextWindow ?? "—")}｜价 ` +
@@ -137,7 +153,15 @@ export function ModelPickModal(props: {
   thinking?: Record<string, ThinkingDraft>;
   /** 声明改动（唯一出口；表单持有这份状态）。不给 = 只读展示。 */
   onThinkingChange?: (id: string, next: ThinkingDraft) => void;
+  /** 若上游结果被截断，在弹窗内显式提示未列出的条数。 */
+  truncated?: number;
 }): React.JSX.Element {
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const doneRef = useRef<HTMLButtonElement | null>(null);
+  const showSearch = props.rows.length > 6;
+  const q = query.trim().toLowerCase();
+  const visibleRows = q === "" ? props.rows : props.rows.filter((row) => row.id.toLowerCase().includes(q));
   const picked = props.rows.filter((row) => props.selected[row.id] === true).length;
   const toggleLevel = (rowId: string, level: string): void => {
     const cur = props.thinking?.[rowId] ?? { levels: [], default: "off" };
@@ -152,25 +176,50 @@ export function ModelPickModal(props: {
         className="cp-modal"
         label="选择要启用的模型"
         onClose={props.onDone}
+        initialFocusRef={showSearch ? searchRef : doneRef}
         returnFocusRef={props.returnFocusRef}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="cp-modal-head">
           <span className="cp-modal-title">选择要启用的模型</span>
-          <span className="cp-count" role="status">已选 {String(picked)} / {String(props.rows.length)}</span>
+          <span className="cp-count num" role="status">
+            已选 {String(picked)} / {String(props.rows.length)}
+            {(props.truncated ?? 0) > 0 ? `（另有 ${String(props.truncated)} 条未列出）` : ""}
+          </span>
           <div className="cp-modal-actions">
-            <button className="mini-btn" disabled={props.busy === true} onClick={() => props.onChange(selectAllRows(props.rows, true))}>全选</button>
-            <button className="mini-btn" disabled={props.busy === true} onClick={() => props.onChange(selectAllRows(props.rows, false))}>全不选</button>
-            <button className="mini-btn primary" onClick={props.onDone}>完成</button>
+            <button type="button" className="mini-btn" disabled={props.busy === true} onClick={() => props.onChange(selectAllRows(props.rows, true))}>全选</button>
+            <button type="button" className="mini-btn" disabled={props.busy === true} onClick={() => props.onChange(selectAllRows(props.rows, false))}>全不选</button>
+            <button ref={doneRef} type="button" className="mini-btn primary" onClick={props.onDone}>完成</button>
           </div>
         </div>
+        {(showSearch || props.onThinkingChange !== undefined) && (
+          <div className="cp-modal-sub">
+            {showSearch && (
+              <input
+                ref={searchRef}
+                type="search"
+                className="cp-modal-search"
+                value={query}
+                aria-label="筛选模型"
+                placeholder="筛选模型…"
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            )}
+            {props.onThinkingChange !== undefined && (
+              <span className="cp-modal-hint">点击行下档位声明思考能力；未勾选档位 = 该模型不支持思考（选择器里整段禁用）</span>
+            )}
+          </div>
+        )}
         <div className="cp-modal-list">
           <div className="cp-card">
-            {props.rows.map((row) => {
+            {visibleRows.length === 0 ? (
+              <div className="cp-modal-empty">没有匹配「{query.trim()}」的模型</div>
+            ) : visibleRows.map((row) => {
               const on = props.selected[row.id] === true;
               const draft = props.thinking?.[row.id] ?? { levels: [], default: "off" };
+              const price = row.price !== undefined ? formatModelPrice(row.price) : null;
               return (
-                <div className="cp-model" key={row.id}>
+                <div className={"cp-model" + (on ? " on" : "")} key={row.id}>
                   <div className="cp-row" title={rowMeta(row)}>
                     <button
                       type="button"
@@ -185,19 +234,18 @@ export function ModelPickModal(props: {
                     {row.contextWindow !== undefined && (
                       <span className="cp-pill" title={`窗口 ${String(row.contextWindow)}`}>{formatTokens(row.contextWindow)}</span>
                     )}
-                    {row.price !== undefined && (
-                      <span className="cp-pill" title={`价 ${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")}（USD / 百万 token）`}>
-                        {`${String(row.price.inputPerMTok ?? "?")} / ${String(row.price.outputPerMTok ?? "?")}`}
-                      </span>
+                    {price !== null && (
+                      <span className="cp-pill" title={price.title}>{price.text}</span>
                     )}
                     <span className="cp-grow" aria-hidden="true" />
-                    <span className="cp-pill cp-think" title="点击行下方的档位勾选可声明思考能力">
+                    <span className={"cp-pill cp-think" + (draft.levels.length > 0 ? " on" : "")} title="点击行下方的档位勾选可声明思考能力">
                       思考 {draft.levels.length > 0 ? draft.levels.map((lv) => LEVEL_WORDS[lv]?.short ?? lv).join("/") : "不支持"}
                     </span>
                   </div>
                   {/* 声明只在勾选的行上摆出来（没启用的模型不需要声明），且只在可编辑时摆。 */}
                   {on && props.onThinkingChange !== undefined && (
                     <div className="cp-th" role="group" aria-label={`${row.id} 的思考档位`}>
+                      <span className="cp-th-label">思考档位</span>
                       {ACTIVE_REASONING_EFFORTS.map((lv) => {
                         const word = LEVEL_WORDS[lv];
                         const pickedLevel = draft.levels.includes(lv);
@@ -213,22 +261,22 @@ export function ModelPickModal(props: {
                           >{word?.short ?? lv}</button>
                         );
                       })}
-                      <label className="cp-th-def">
-                        <span>首选</span>
-                        <select
-                          aria-label={`${row.id} 的首选思考档`}
-                          value={draft.default}
-                          disabled={props.busy === true}
-                          onChange={(e) => props.onThinkingChange?.(row.id, { levels: draft.levels, default: e.target.value })}
-                        >
-                          <option value="off">{STR.modelPicker.thinkOff}</option>
-                          {ACTIVE_REASONING_EFFORTS.filter((lv) => draft.levels.includes(lv)).map((lv) => (
-                            <option key={lv} value={lv}>{LEVEL_WORDS[lv]?.short ?? lv}</option>
-                          ))}
-                        </select>
-                      </label>
-                      {/* 空档位 = 不支持思考：明说，别让用户以为「勾了才有档」是显示问题。 */}
-                      {draft.levels.length === 0 && <span className="cp-th-note">未勾选档位 = 该模型不支持思考（选择器里整段禁用）</span>}
+                      {draft.levels.length > 0 && (
+                        <label className="cp-th-def">
+                          <span>首选</span>
+                          <select
+                            aria-label={`${row.id} 的首选思考档`}
+                            value={draft.default}
+                            disabled={props.busy === true}
+                            onChange={(e) => props.onThinkingChange?.(row.id, { levels: draft.levels, default: e.target.value })}
+                          >
+                            <option value="off">{STR.modelPicker.thinkOff}</option>
+                            {ACTIVE_REASONING_EFFORTS.filter((lv) => draft.levels.includes(lv)).map((lv) => (
+                              <option key={lv} value={lv}>{LEVEL_WORDS[lv]?.short ?? lv}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     </div>
                   )}
                 </div>
@@ -377,6 +425,7 @@ export function CustomProviderForm(props: {
   }, [discovered, selected, thinking, props]);
 
   const localHint = baseURL.trim() !== "" && isLocalEndpointURL(baseURL.trim());
+  const envHint = baseURL.trim() !== "" ? suggestApiKeyEnv(suggestProviderId(baseURL.trim()).id) : null;
   // 2026-10-16（模型/通道页重做）：行改 SettingsRow（220px 标签列，卡内距与其余卡一致）、
   // 控件走 Field（36px/8px/统一宽 ≤420、select 自绘箭头）；顶部说明压一行、全文收进「帮助」。
   const step = (n: number, text: string): React.JSX.Element => (
@@ -393,7 +442,7 @@ export function CustomProviderForm(props: {
         <details className="ss-help">
           <summary>帮助</summary>
           <div className="ss-help-body">
-            支持兼容 OpenAI、Anthropic 和 Gemini 的模型服务。密钥通过系统安全存储保存，获取到模型后选择要启用的项目即可。
+            支持兼容 OpenAI、Anthropic 和 Gemini 的模型服务。密钥将写入本机 0600 权限文件（provider-keys.local.json），不会弹出钥匙串。
           </div>
         </details>
       </div>
@@ -424,7 +473,11 @@ export function CustomProviderForm(props: {
           <input ref={keyInput} type="password" aria-label="自定义接口 API key" placeholder="粘贴 API key（可选）" disabled={busy} />
         </Field>
         <button className="mini-btn" disabled={busy} onClick={() => void refresh()}>获取模型</button>
-        <span className="ss-hint">密钥只保存在本机安全存储中。本地免密服务可留空。</span>
+        <span className="ss-hint">
+          {envHint !== null
+            ? `留空时读取环境变量 ${envHint}；填写后明文存入本机 0600 文件（不弹钥匙串）。`
+            : "留空时读取环境变量或用于本地免密服务；填写后明文存入本机 0600 文件（不弹钥匙串）。"}
+        </span>
       </SettingsRow>
 
       {discovered !== null && (
@@ -494,6 +547,7 @@ export function CustomProviderForm(props: {
             <ModelPickModal
               rows={discovered.rows}
               selected={selected}
+              truncated={discovered.truncated}
               {...(busy ? { busy: true } : {})}
               onChange={setSelected}
               onDone={() => setPickerOpen(false)}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countRunSteps, deliveryTrail, deriveRunPhase, formatRevertNotice, hasAssistantTextThisRun, isMainSessionTerminalEvent, mergeSessionSnapshot, pendingClarifyOf, pendingPlanOf, projectStream, relativeTime, roundTimeline, turnChanges, usageAggregate } from "../src/renderer/projections";
+import { countRunSteps, deliveryTrail, formatRevertNotice, hasAssistantTextThisRun, isMainSessionTerminalEvent, mergeSessionSnapshot, pendingClarifyOf, pendingPlanOf, projectStream, relativeTime, roundTimeline, runStateOf, turnChanges, usageAggregate } from "../src/renderer/projections";
 import type { AgentEvent } from "../../../src/main/ipc-protocol";
 import type { TurnDelivery } from "../src/renderer/projections";
 
@@ -57,12 +57,13 @@ describe("hasAssistantTextThisRun", () => {
   });
 });
 
-describe("deriveRunPhase", () => {
-  it("空流=idle；delta 流=thinking；tool 在前=tool；待批=ask", () => {
-    expect(deriveRunPhase([], false)).toBe("idle");
-    expect(deriveRunPhase([ev({ type: "assistant_delta", callId: "c", text: "x" })], false)).toBe("thinking");
-    expect(deriveRunPhase([ev({ type: "tool_call", id: "t", name: "run_shell", args: {} })], false)).toBe("tool");
-    expect(deriveRunPhase([], true)).toBe("ask");
+describe("runStateOf（原 deriveRunPhase，收编到 src/agent/run-state）", () => {
+  const u = ev({ type: "user_message", content: "hi" });
+  it("空流=idle；delta 流=generating；tool 在前=executing；待批=waiting_approval", () => {
+    expect(runStateOf([]).phase).toBe("idle");
+    expect(runStateOf([u, ev({ type: "assistant_delta", callId: "c", text: "x" })]).phase).toBe("generating");
+    expect(runStateOf([u, ev({ type: "tool_call", id: "t", name: "run_shell", args: {} })])).toMatchObject({ phase: "executing", callId: "t" });
+    expect(runStateOf([u], { ask: { askId: "a", runId: "run:1" } }).phase).toBe("waiting_approval");
   });
 });
 
@@ -133,11 +134,12 @@ describe("投影 v2", () => {
     expect(pendingPlanOf([ev(p)])!.plan.goal).toBe("g");
     expect(pendingPlanOf([ev(p), ev({ type: "plan_approved", callId: "p1", approved: true })])).toBeNull();
   });
-  it("phase 修正：tool_result 收尾不再是 tool；delta 晚于 result 是 thinking", () => {
-    expect(deriveRunPhase([ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev({ type: "tool_result", callId: "t", ok: true, output: "" })], false, false, false)).toBe("idle");
-    expect(deriveRunPhase([ev({ type: "tool_result", callId: "t", ok: true, output: "" }), ev({ type: "assistant_delta", callId: "c", text: "x" })], false, false, false)).toBe("thinking");
-    expect(deriveRunPhase([], false, true, false)).toBe("clarify");
-    expect(deriveRunPhase([], true, true, false)).toBe("ask");
+  it("phase 修正：tool_result 收尾不再是 executing；delta 晚于 result 仍是 generating", () => {
+    const u = ev({ type: "user_message", content: "q" });
+    expect(runStateOf([u, ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev({ type: "tool_result", callId: "t", ok: true, output: "" })]).phase).toBe("generating");
+    expect(runStateOf([u, ev({ type: "tool_result", callId: "t", ok: true, output: "" }), ev({ type: "assistant_delta", callId: "c", text: "x" })]).phase).toBe("generating");
+    expect(runStateOf([u, ev({ type: "clarify_requested", callId: "q1", questions: [] })])).toMatchObject({ phase: "waiting_input", kind: "clarify" });
+    expect(runStateOf([u], { ask: { askId: "a", runId: "run:1" } }).phase).toBe("waiting_approval");
   });
   it("usageAggregate 与 relativeTime", () => {
     expect(usageAggregate([ev({ type: "usage", inputTokens: 10, outputTokens: 5 }), ev({ type: "usage", inputTokens: 1, outputTokens: 2 })]))
@@ -184,10 +186,11 @@ describe("投影 v2 补钉（钉死条款里任务书用例未直接覆盖的面
     expect(done.map((r) => r.kind)).toEqual(["tool", "assistant"]);
     expect(done[1]).toMatchObject({ text: "ab", live: false });
   });
-  it("phase 补钉：error 在尾=idle；delta 早于最后 tool_result 不判 thinking；pendingPlan", () => {
-    expect(deriveRunPhase([ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev({ type: "error", message: "e" })], false, false, false)).toBe("idle");
-    expect(deriveRunPhase([ev({ type: "assistant_delta", callId: "c", text: "x" }), ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev({ type: "tool_result", callId: "t", ok: true, output: "" })], false, false, false)).toBe("idle");
-    expect(deriveRunPhase([ev({ type: "plan_proposed", callId: "p", plan: { goal: "g", files: [] } })], false, false, true)).toBe("plan");
+  it("phase 补钉：error 不单独改状态（尾扫照旧）；delta 早于最后 tool_result 不判 generating；pendingPlan", () => {
+    const u = ev({ type: "user_message", content: "q" });
+    expect(runStateOf([u, ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev({ type: "error", message: "e" })]).phase).toBe("executing");
+    expect(runStateOf([u, ev({ type: "assistant_delta", callId: "c", text: "x" }), ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev({ type: "tool_result", callId: "t", ok: true, output: "" })]).phase).toBe("generating");
+    expect(runStateOf([u, ev({ type: "plan_proposed", callId: "p", plan: { goal: "g", files: [] } })])).toMatchObject({ phase: "waiting_input", kind: "plan" });
   });
   it("relativeTime 小时/天/本地日期分界；usage 缺字段当 0（防御旧日志）", () => {
     const min = 60_000;
@@ -228,11 +231,12 @@ describe("M3-4 agent 子流过滤（任务书裁定：带 agent_id 不进主流/
   });
 
   it("相位不被 worker 收口：未决 worker tool_call 不亮 tool；worker result 不吃父 delta 的 thinking 判据；父 tool 不被 worker result 收口", () => {
-    expect(deriveRunPhase([ev(workerCall)], false, false, false)).toBe("idle");
+    const u = ev({ type: "user_message", content: "q" });
+    expect(runStateOf([u, ev(workerCall)]).phase).toBe("generating");
     // worker 事件晚于父 delta：worker result 先把 seenResults 占上 ⇒ 无过滤时 thinking 判据被吃掉
-    expect(deriveRunPhase([ev({ type: "assistant_delta", callId: "c", text: "x" }), ev(workerCall), ev(workerResult)], false, false, false)).toBe("thinking");
-    expect(deriveRunPhase([ev(workerCall), ev(workerResult), ev({ type: "assistant_delta", callId: "c", text: "x" })], false, false, false)).toBe("thinking");
-    expect(deriveRunPhase([ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev(workerResult)], false, false, false)).toBe("tool");
+    expect(runStateOf([u, ev({ type: "assistant_delta", callId: "c", text: "x" }), ev(workerCall), ev(workerResult)]).phase).toBe("generating");
+    expect(runStateOf([u, ev(workerCall), ev(workerResult), ev({ type: "assistant_delta", callId: "c", text: "x" })]).phase).toBe("generating");
+    expect(runStateOf([u, ev({ type: "tool_call", id: "t", name: "x", args: {} }), ev(workerResult)])).toMatchObject({ phase: "executing", callId: "t" });
   });
 });
 

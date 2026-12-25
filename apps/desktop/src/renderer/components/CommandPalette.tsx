@@ -112,6 +112,8 @@ export interface PaletteContentProps {
   activeWorkspace?: string | null;
   /** 工作区技能/插件命令（与斜杠菜单同一份数据面；缺省 = 不摆空组）。 */
   skills?: readonly { invoke: string; description: string; trust: string }[];
+  /** 斜杠命令（与 Composer `/` 菜单同源；与插件技能分组展示）。 */
+  commands?: readonly { invoke: string; description: string; trust: string }[];
   /** 选中技能：App 关闭面板并把 `/invoke ` 填进输入框（不直接发送）。 */
   onUseSkill?: (invoke: string) => void;
   sessions: readonly WorkspaceSession[];
@@ -139,7 +141,11 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
   );
   const now = useNow();
   const sessionOpen = props.activeSessionId !== undefined && props.activeSessionId !== null;
-  const skillItems = useMemo(() => uniqueSkills(props.skills ?? []), [props.skills]);
+  const commandItems = useMemo(() => uniqueSkills(props.commands ?? []), [props.commands]);
+  const skillItems = useMemo(() => {
+    const cmdSet = new Set(commandItems.map((c) => c.invoke));
+    return uniqueSkills(props.skills ?? []).filter((s) => !cmdSet.has(s.invoke));
+  }, [commandItems, props.skills]);
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<PaletteAction[]>(loadRecentActions);
   const searchQuery = query.trim();
@@ -265,8 +271,30 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
             );
           })}
         </Command.Group>
+        {commandItems.length > 0 && props.onUseSkill !== undefined && (
+          <Command.Group heading="斜杠命令" className="cp-group">
+            {commandItems.map((cmd) => {
+              const pending = cmd.trust !== "trusted";
+              return (
+                <Command.Item
+                  key={`cmd-${cmd.invoke}`}
+                  value={`命令 ${cmd.invoke} ${cmd.description}`}
+                  className="cp-item cp-skill"
+                  onSelect={() => { props.onUseSkill?.(cmd.invoke); }}
+                >
+                  <span className="cp-ico" aria-hidden="true"><Wand2 size={14} /></span>
+                  <span className="cp-stack">
+                    <span className="cp-label">{cmd.invoke}</span>
+                    <span className="cp-sub" title={cmd.description}>{cmd.description}</span>
+                  </span>
+                  {pending && <span className="cp-trust">{cmd.trust === "declined" ? "已拒绝" : "待批准"}</span>}
+                </Command.Item>
+              );
+            })}
+          </Command.Group>
+        )}
         {skillItems.length > 0 && props.onUseSkill !== undefined && (
-          <Command.Group heading="技能" className="cp-group">
+          <Command.Group heading="插件技能" className="cp-group">
             {skillItems.map((sk) => {
               const pending = sk.trust !== "trusted";
               return (
@@ -370,7 +398,7 @@ export function PaletteContent(props: PaletteContentProps): React.JSX.Element {
             {props.projects.map((p) => (
               <Command.Item key={p.id} value={`${p.name} ${p.path}`} className="cp-item" onSelect={() => props.onSwitchWorkspace(p.path)}>
                 <span className="cp-ico" aria-hidden="true"><Folder size={14} /></span>
-                <span className="cp-label">{p.name}</span>
+                <span className="cp-label">{p.name || baseNameOf(p.path)}</span>
                 <span className="cp-at num">{p.path}</span>
               </Command.Item>
             ))}

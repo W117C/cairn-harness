@@ -1,0 +1,70 @@
+/* 右栏窗格启动器（2026-12-22 参考版式）：居中一列大字行，一行一个窗格。 */
+
+.launcher {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px 24px;
+}
+
+/* 参照图那块居中留白：纵向压在 42–50%，不是贴着顶。 */
+.launcher-list {
+  list-style: none;
+  margin: auto 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.launcher-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: hsl(var(--text-000));
+  font-size: var(--fs-body-lg);
+  text-align: left;
+  cursor: pointer;
+}
+.launcher-row:hover { background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+.launcher-row > svg { flex: none; color: hsl(var(--text-100)); }
+.launcher-label { flex: none; }
+.launcher-row .panel-diff-stats { flex: none; margin-left: -6px; font-size: var(--fs-body-md); }
+/* 键帽贴右缘、弱化：它只是绑定的提示，按下去由全局键门真落动作。 */
+.launcher-keys {
+  flex: none;
+  margin-left: auto;
+  padding-left: 16px;
+  color: hsl(var(--text-400));
+  font-size: var(--fs-caption-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.launcher-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  height: 30px;
+  margin: 12px 0 4px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: hsl(var(--text-300));
+  font-size: var(--fs-caption-md);
+  cursor: pointer;
+}
+.launcher-back:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+
+/* 后台任务页的空态（没有任务也给一句诚实的说明，不摆空表格）。 */
+.bg-empty { margin: 8px 8px 0; color: hsl(var(--text-300)); font-size: var(--fs-caption-md); line-height: 1.6; }
+.bg-empty p { margin: 0 0 4px; }
+.bg-empty-hint { color: hsl(var(--text-400)); }

@@ -211,8 +211,11 @@ export function filterModelOptions(options: readonly ModelOption[], query: strin
 }
 
 /** 触发条上的短名（规范：截断 140）。 */
-export function shortModelName(value: string | null, options: readonly ModelOption[]): string {
-  const raw = value === null ? STR.modelPicker.demo : (options.find((o) => o.registryId === value)?.label ?? value);
+export function shortModelName(value: string | null, options: readonly ModelOption[], plainMissing = false): string {
+  const hit = value === null ? undefined : options.find((o) => o.registryId === value);
+  const raw = value === null
+    ? STR.modelPicker.demo
+    : (hit?.label ?? (plainMissing ? STR.modelPicker.plainMissing : value));
   return raw.length > 140 ? `${raw.slice(0, 139)}…` : raw;
 }
 
@@ -225,10 +228,10 @@ export function pickerKeyNotice(info: ProviderInfo | null): string | null {
 }
 
 /** 选中项描述（触发条的 title 唯一事实源；三态都说人话）。 */
-export function describeSelection(value: string | null, options: readonly ModelOption[]): string {
+export function describeSelection(value: string | null, options: readonly ModelOption[], plainMissing = false): string {
   if (value === null) return STR.modelPicker.demoDesc;
   const hit = options.find((o) => o.registryId === value);
-  if (!hit) return STR.modelPicker.fallbackDesc.replace("{value}", value);
+  if (!hit) return plainMissing ? STR.modelPicker.plainMissingDesc : STR.modelPicker.fallbackDesc.replace("{value}", value);
   const provider = hit.provider ? STR.modelPicker.descProvider.replace("{provider}", hit.provider) : "";
   const tier = hit.tier !== undefined ? STR.modelPicker.descTier.replace("{tier}", tierBadge(hit.tier)) : "";
   const ctx = hit.ctxWindow !== undefined ? STR.modelPicker.descCtx.replace("{ctx}", formatCtxWindow(hit.ctxWindow)) : "";
@@ -299,6 +302,8 @@ export function ModelPicker(props: {
   open?: boolean;
   /** 请求开/关（受控件的唯一出口）：上层据此收口同带的其他浮层。 */
   onOpenChange?: (open: boolean) => void;
+  /** 普通模式：目录里没有的内部 id 不摆在芯片上。 */
+  plainMissing?: boolean;
 }) {
   const [internalOpen, setInternalOpen] = useState(false);
   // 受控优先：给了 `open` 就以外部为准；没给（嵌用面）退回内部态（旧行为不变）。
@@ -317,21 +322,48 @@ export function ModelPicker(props: {
   const [menuMax, setMenuMax] = useState<number | undefined>(undefined);
   const [menuUp, setMenuUp] = useState(true);
   // left 总会给（右沿夹取）；top 只在矮窗口的「窗口内浮层」档给，正常档仍吃 .pop.up/.down 的贴边。
-  const [menuPosition, setMenuPosition] = useState<{ top?: number; left: number }>();
+  const [menuPosition, setMenuPosition] = useState<{ top?: number; left: number; bottomOffset?: number }>();
   useLayoutEffect(() => {
     if (!open) { setMenuMax(undefined); return; }
     const update = (): void => {
       const rect = box.current?.getBoundingClientRect();
       if (rect === undefined) return;
       const layout = modelMenuLayout(rect.top, rect.bottom, window.innerHeight);
-      setMenuMax(layout.maxHeight);
-      setMenuUp(layout.up);
-      // 在裁剪祖先的坐标系里夹取，再换算回 `.mp` 的相对偏移。
+      const cardEl = box.current?.closest(".row3")?.parentElement?.querySelector<HTMLElement>("[data-composer-card]");
+      const compRect = cardEl?.getBoundingClientRect();
+      let up = layout.up;
+      let maxHeight = layout.maxHeight;
+      let viewportTop = layout.viewportTop;
+      let clearAbove: number | undefined;
+      if (compRect !== undefined) {
+        const below = Math.max(0, Math.min(560, Math.floor(window.innerHeight - rect.bottom - 8)));
+        const aboveCard = modelMenuMaxHeight(compRect.top);
+        const isHero = cardEl?.dataset.phase === "hero";
+        // 首页高输入卡下，只要下方放得下（>= 260，或 >= 180 且不小于输入卡上方）就紧贴触发条向下开，
+        // 避免整张菜单被高输入卡顶到标题上方；向上开时按输入卡上沿算可用高度并避开整个输入卡（含发送键）。
+        if (isHero ? below >= 260 || (below >= 180 && below >= aboveCard) : below > aboveCard) {
+          up = false;
+          maxHeight = below;
+          viewportTop = undefined;
+        } else if (Math.max(aboveCard, below) < 260) {
+          up = false;
+          maxHeight = Math.max(0, window.innerHeight - 56);
+          viewportTop = 44;
+        } else {
+          up = true;
+          maxHeight = aboveCard;
+          viewportTop = undefined;
+          clearAbove = Math.max(8, Math.round(rect.top - compRect.top) + 8);
+        }
+      }
+      setMenuMax(maxHeight);
+      setMenuUp(up);
+      // 在裁剪祖先的坐标系里夹取，再换算回 `.mp` 的相对偏移；向上开时避开整个输入卡（含发送键）。
       const bounds = menuBounds(box.current);
       const left = modelMenuLeft(rect.left - bounds.left, bounds.right - bounds.left) + bounds.left - rect.left;
-      setMenuPosition(layout.viewportTop === undefined
-        ? { left }
-        : { top: layout.viewportTop - rect.top, left });
+      setMenuPosition(viewportTop === undefined
+        ? { left, ...(clearAbove !== undefined ? { bottomOffset: clearAbove } : {}) }
+        : { top: viewportTop - rect.top, left });
     };
     update();
     window.addEventListener("resize", update);
@@ -411,7 +443,7 @@ export function ModelPicker(props: {
         aria-label={STR.modelPicker.triggerAria}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={describeSelection(props.value, options)}
+        title={describeSelection(props.value, options, props.plainMissing === true)}
         disabled={props.disabled}
         onClick={() => { props.onUserOpen?.(); setOpen(!open); }}
       >
@@ -419,7 +451,7 @@ export function ModelPicker(props: {
             cds-pill-pop：上冲 40% 时长到 1.32，再落回，overshoot 收尾）。
             key 变了 ⇒ React 重挂 ⇒ CSS 动画重播（不必手动重置动画状态）。 */}
         <span className="mp-name" key={`mp-name-${String(props.value)}`} data-pop={everPicked.current ? "true" : "false"}>
-          {shortModelName(props.value, options)}
+          {shortModelName(props.value, options, props.plainMissing === true)}
         </span>
         {props.onThinkingChange !== undefined && props.thinkingSupported === true && (
           <span className="mp-level" title={STR.modelPicker.thinkingChip.replace("{level}", levelLabel).trim()}>{level === "off" ? STR.modelPicker.thinkingChip.replace("{level}", shortEffort) : shortEffort}</span>
@@ -482,7 +514,7 @@ export function ModelMenu(props: {
    *  视觉上限照 DeepSeek 卡片 ≤360px（超出滚动；空间不足时取实际可用高度）。 */
   maxHeight?: number;
   /** 弹层落点（相对 `.mp`）：left 始终给（窗口右沿夹取）；top 只在矮窗口的窗口内浮层档给。 */
-  viewportPosition?: { top?: number; left?: number };
+  viewportPosition?: { top?: number; left?: number; bottomOffset?: number };
   up?: boolean;
   /** 当前思考档位（缺省 off）。 */
   thinking?: string;
@@ -694,8 +726,10 @@ export function ModelMenu(props: {
       style={{
         // DeepSeek 卡片视觉上限 360px：更高的列表在内部滚动（空间不足时仍取实际可用高度）。
         maxHeight: props.maxHeight === undefined ? undefined : Math.min(props.maxHeight, 360),
-        // top 只在窗口内浮层档出现；否则保留 .pop.up/.down 的 bottom/top 贴边。
-        ...(props.viewportPosition?.top === undefined ? {} : { top: props.viewportPosition.top, bottom: "auto" }),
+        // top 只在窗口内浮层档出现；向上开时用 bottomOffset 避开整个输入卡（含右侧发送键）。
+        ...(props.viewportPosition?.top === undefined
+          ? (props.viewportPosition?.bottomOffset === undefined ? {} : { bottom: `calc(100% + ${props.viewportPosition.bottomOffset}px)` })
+          : { top: props.viewportPosition.top, bottom: "auto" }),
         ...(props.viewportPosition?.left === undefined ? {} : { left: props.viewportPosition.left }),
       }}
     >

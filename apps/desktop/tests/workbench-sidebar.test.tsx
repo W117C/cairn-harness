@@ -38,12 +38,12 @@ function renderSidebar(destination: "chat" | "plugins", collapsed = false, focus
 }
 
 describe("WorkbenchSidebar", () => {
-  it("switches the context column but keeps the global rail", () => {
+  it("switches destination page while keeping the session sidebar persistent", () => {
     const html = renderSidebar("plugins");
 
     expect(html).toContain('aria-label="全局功能"');
-    expect(html).toContain('aria-label="插件上下文"');
-    expect(html).not.toContain('aria-label="demo-ws"');
+    expect(html).toContain('data-away-from-chat="true"');
+    expect(html).toContain('aria-label="会话列表"');
   });
 });
 

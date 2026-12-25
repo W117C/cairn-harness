@@ -113,7 +113,8 @@ function InstalledRow(props: {
               type="button"
               className="plugin-secondary plugin-feature-btn"
               aria-label={`${mcpEnabled ? "禁用 MCP" : "启用 MCP"} ${props.row.name}`}
-              disabled={disabled}
+              title={!enabled ? "请先启用插件后再调整子能力" : undefined}
+              disabled={disabled || !enabled}
               onClick={() => { updateToggles({ mcpEnabled: !mcpEnabled }); }}
             >
               {mcpEnabled ? "禁用 MCP" : "启用 MCP"}
@@ -122,7 +123,8 @@ function InstalledRow(props: {
               type="button"
               className="plugin-secondary plugin-feature-btn"
               aria-label={`${hooksEnabled ? "禁用 Hooks" : "启用 Hooks"} ${props.row.name}`}
-              disabled={disabled}
+              title={!enabled ? "请先启用插件后再调整子能力" : undefined}
+              disabled={disabled || !enabled}
               onClick={() => { updateToggles({ hooksEnabled: !hooksEnabled }); }}
             >
               {hooksEnabled ? "禁用 Hooks" : "启用 Hooks"}
@@ -221,7 +223,8 @@ export function PluginInstalled(props: PluginInstalledProps): React.JSX.Element 
           ))}
           {unmanaged.length > 0 && (
             <section className="plugin-operational-list" aria-labelledby="plugin-unmanaged-title">
-              <h2 id="plugin-unmanaged-title">未托管</h2>
+              <h2 id="plugin-unmanaged-title">未托管（{String(unmanaged.length)} · 不计入已安装）</h2>
+              <p className="plugin-muted" style={{ margin: "0 0 8px", fontSize: "var(--fs-caption-sm)" }}>手动放入的本地目录；点开该行并在详情里点击「导入为托管插件」，即可启停、更新或卸载。</p>
               {unmanaged.map((row) => (
                 <InstalledRow
                   key={row.id}

@@ -61,12 +61,12 @@ describe("MemoryPane governance UI (M3 Track B)", () => {
     expect(html).toContain('data-memory-tier="rule"');
     expect(html).toContain('data-memory-tier="candidate"');
     expect(html).toContain('data-memory-tier="preference"');
-    expect(html).toContain('data-memory-status="active"');
+    expect(html).not.toContain('data-memory-status="active"');
     expect(html).toContain('data-memory-status="paused"');
     expect(html).toContain('data-memory-status="revoked"');
-    expect(html).toContain(">生效中<");
+    expect(html).not.toContain(">生效中<");
     expect(html).toContain(">已暂停<");
-    expect(html).toContain(">已撤销<");
+    expect(html).toContain(">已停用<");
     expect(html).toContain("用户覆盖");
     expect(html).toContain("会话沉淀");
   });
@@ -81,14 +81,14 @@ describe("MemoryPane governance UI (M3 Track B)", () => {
     expect(activeHtml).toContain("旧规则：使用 2 个空格缩进");
     expect(activeHtml).toContain("确认时间：");
     expect(activeHtml).toContain(">暂停<");
-    expect(activeHtml).toContain(">撤销<");
-    expect(activeHtml).toContain(">删除主题<");
+    expect(activeHtml).toContain(">停用<");
+    expect(activeHtml).toContain(">删除这条记忆<");
 
     const pausedHtml = renderToStaticMarkup(
       <MemoryPane snap={snap} onError={() => {}} refresh={() => {}} initialSelected="project:paused-rule" />,
     );
     expect(pausedHtml).toContain(">恢复<");
-    expect(pausedHtml).toContain(">撤销<");
+    expect(pausedHtml).toContain(">停用<");
   });
 
   it("calls setMemoryStatus for Pause, Resume, and Revoke and reports errors cleanly", async () => {
@@ -104,7 +104,7 @@ describe("MemoryPane governance UI (M3 Track B)", () => {
       refresh,
     });
     expect(setMemoryStatus).toHaveBeenLastCalledWith("project", "indent-rule", "paused");
-    expect(onSuccess).toHaveBeenLastCalledWith("已暂停该记忆主题");
+    expect(onSuccess).toHaveBeenLastCalledWith("已暂停该记忆");
     expect(refresh).toHaveBeenCalledTimes(1);
 
     await updateMemoryTopicStatus("project", "indent-rule", "active", {
@@ -114,7 +114,7 @@ describe("MemoryPane governance UI (M3 Track B)", () => {
       refresh,
     });
     expect(setMemoryStatus).toHaveBeenLastCalledWith("project", "indent-rule", "active");
-    expect(onSuccess).toHaveBeenLastCalledWith("已恢复该记忆主题");
+    expect(onSuccess).toHaveBeenLastCalledWith("已恢复该记忆");
     expect(refresh).toHaveBeenCalledTimes(2);
 
     await updateMemoryTopicStatus("global", "revoked-pref", "revoked", {
@@ -124,7 +124,7 @@ describe("MemoryPane governance UI (M3 Track B)", () => {
       refresh,
     });
     expect(setMemoryStatus).toHaveBeenLastCalledWith("global", "revoked-pref", "revoked");
-    expect(onSuccess).toHaveBeenLastCalledWith("已撤销该记忆主题");
+    expect(onSuccess).toHaveBeenLastCalledWith("已停用该记忆");
     expect(refresh).toHaveBeenCalledTimes(3);
     expect(onError).not.toHaveBeenCalled();
 

@@ -18,6 +18,8 @@ import type { PreviewSnapshot } from "../../../../../src/main/project-preview";
 import { shouldReduceMotion } from "./motion-pref";
 import { initialInspectorOpen } from "../inspector-pref";
 import { previewFailureError } from "../preview-failure";
+import { previewInWorkspace } from "../preview-compare";
+import { PREVIEW_TARGETS_KEY, canAutoStartStaticPreview, planAutoPreview, parsePreviewTargets, type PreviewTargets } from "../preview-auto";
 import type { SurfaceError } from "../surface-error";
 import { lastOpenedPane, PANE_META, type PaneKind } from "../pane-registry";
 import { applyTheme, browserThemeEnv, type ThemePref } from "../theme";
@@ -38,6 +40,8 @@ export interface ChromeDeps {
   setPickSignal: React.Dispatch<React.SetStateAction<number>>;
   /** 当前工作区（预览快照按工作区缓存/推送）。 */
   activeWorkspace: string | null;
+  /** 当前会话 id（null = 首页）：预览常驻只在有对话时自动接回，不在首页起预览服务。 */
+  activeId: string | null;
   /** 当前工作区的镜像 ref（推送回调闭包只建一次 ⇒ 读 ref 避免过期值）。 */
   activeWorkspaceRef: React.MutableRefObject<string | null>;
 }
@@ -105,21 +109,13 @@ export interface ChromeState {
 }
 
 export function useChrome(deps: ChromeDeps): ChromeState {
-  const { setLastError, setLastNotice, setPickSignal, activeWorkspace, activeWorkspaceRef } = deps;
+  const { setLastError, setLastNotice, setPickSignal, activeWorkspace, activeId, activeWorkspaceRef } = deps;
+  const activeIdRef = useRef(activeId); activeIdRef.current = activeId;
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return window.localStorage.getItem("cairn.sidebar.collapsed") === "1"; } catch { return false; }
   });
-  const [pluginSidebarOpen, setPluginSidebarOpen] = useState<boolean>(() => {
-    try {
-      if (window.localStorage.getItem("cairn.pluginSidebar") === "1") return true;
-      const saved: unknown = JSON.parse(window.localStorage.getItem("cairn.panes.v1") ?? "[]");
-      return Array.isArray(saved) && saved.includes("plugins");
-    } catch { return false; }
-  });
-  useEffect(() => {
-    try { window.localStorage.setItem("cairn.pluginSidebar", pluginSidebarOpen ? "1" : "0"); } catch { /* current session still works */ }
-  }, [pluginSidebarOpen]);
+  const [pluginSidebarOpen, setPluginSidebarOpen] = useState<boolean>(false);
   const [pluginSidebarWidth, setPluginSidebarWidth] = useState<number>(() => {
     try {
       const n = Number(window.localStorage.getItem("cairn.pluginSidebarWidth"));
@@ -250,16 +246,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     setPluginSidebarWidth(next);
     try { window.localStorage.setItem("cairn.pluginSidebarWidth", String(next)); } catch { /* 存储不可用不阻拖动 */ }
   }, []);
-  const togglePluginSidebar = useCallback((): void => {
-    setPluginSidebarOpen((open) => !open);
-  }, []);
-  const closePluginSidebar = useCallback((): void => {
-    const active = document.activeElement;
-    const fromSidebar = active instanceof HTMLElement && active.closest(".mod-sidebar") !== null;
-    setPluginSidebarOpen(false);
-    // 从侧栏内部关闭时把焦点还给标题栏入口；点外部关闭不抢焦点。
-    if (fromSidebar) requestAnimationFrame(() => { document.querySelector<HTMLElement>('[aria-label="工作台工具"]')?.focus() });
-  }, []);
   const toggleSidebar = useCallback((): void => {
     exitFocusRef.current();
     setSidebarCollapsed(!sidebarCollapsed);
@@ -366,7 +352,7 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       const seen = new Set<string>();
       return list.filter((k): k is PaneKind => {
         // session 是「⌘+点击某个会话」的临时预览目标，目标本身不落盘；恢复一个空预览没有意义。
-        if (typeof k !== "string" || k === "session" || k === "plugins" || !valid.has(k) || seen.has(k)) return false;
+        if (typeof k !== "string" || k === "session" || !valid.has(k) || seen.has(k)) return false;
         seen.add(k);
         return true;
       });
@@ -376,6 +362,8 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   });
   useEffect(() => {
     try { window.localStorage.setItem("cairn.panes.v1", JSON.stringify(paneTabs)); } catch { /* 存不下则本会话内生效 */ }
+    setPluginSidebarOpen(paneTabs.includes("plugins"));
+    try { window.localStorage.setItem("cairn.pluginSidebar", paneTabs.includes("plugins") ? "1" : "0"); } catch { /* 忽略 */ }
   }, [paneTabs]);
   // 窗格打开顺序（2026-10-18）：只增不减（关掉的不删，lastOpenedPane 会跳过已不在场的）。
   // 为什么单记一份：paneTabs 的数组顺序是**渲染顺序**，会被拖拽/⌥↑⌥↓ 重排；
@@ -412,7 +400,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     if (!cur.includes(kind)) paneOpenOrder.current = [...cur, kind];
   }, []);
   const togglePane = useCallback((kind: PaneKind) => {
-    if (kind === "plugins") { togglePluginSidebar(); return; }
     if (activity && paneTabs.includes(kind)) { notePaneOpened(kind); revealInspector(); return; }
     const opening = !paneTabs.includes(kind);
     if (opening) {
@@ -424,17 +411,12 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       collapseInspectorIfForPanes(); // 最后一个窗格关掉：右栏是借来的 ⇒ 归还 = 收回
     }
     setPaneTabs((tabs) => (tabs.includes(kind) ? tabs.filter((k) => k !== kind) : [...tabs, kind]));
-  }, [activity, paneTabs, notePaneOpened, revealInspector, togglePluginSidebar, collapseInspectorIfForPanes]);
+  }, [activity, paneTabs, notePaneOpened, revealInspector, collapseInspectorIfForPanes]);
   const closePane = useCallback((kind: PaneKind) => {
     const remaining = paneTabsRef.current.filter((k) => k !== kind);
     setPaneTabs((tabs) => tabs.filter((k) => k !== kind));
     if (remaining.length === 0) collapseInspectorIfForPanes();
   }, [collapseInspectorIfForPanes]);
-  /** ⌘\ 「关闭最近打开的窗格」（2026-10-18 修）：从 paneOpenOrder 里找最后一位仍在场的窗格。
-   *  旧实现直接 slice(0,-1) 取数组尾项——数组顺序会被拖拽/⌥↑⌥↓ 重排，重排后关的就不再是
-   *  「最近打开」的那个；且空窗格时 slice 仍是空数组、键却被 preventDefault 吞掉，按了没反应。
-   *  返回 false = 无可关 ⇒ 调用方别 preventDefault（不吞键）。读 paneTabsRef 而非 paneTabs，
-   *  好让本回调保持稳定引用（ shortcuts 表每次渲染重建无谓）。 */
   const closeLastPane = useCallback((): boolean => {
     const target = lastOpenedPane(paneTabsRef.current, paneOpenOrder.current);
     if (target === null) return false;
@@ -445,10 +427,6 @@ export function useChrome(deps: ChromeDeps): ChromeState {
   }, [collapseInspectorIfForPanes]);
   /** 「＋」菜单/命令面板用：打开（幂等，不做 toggle）。 */
   const openPane = useCallback((kind: PaneKind): void => {
-    if (kind === "plugins") {
-      setPluginSidebarOpen(true);
-      return;
-    }
     // 与 togglePane 开启分支同一笔账：开窗格前右栏若收着，这整条右栏就是为窗格借出的。
     inspectorRevealedForPanes.current = (inspectorRef.current?.isCollapsed() ?? false) || inspectorRevealedForPanes.current;
     setPaneTabs((tabs) => (tabs.includes(kind) ? tabs : [...tabs, kind]));
@@ -456,27 +434,51 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     revealInspector();
     // 2026-10-24：reveal 保证右栏可见；栏内检查器内容让位（data-panes-open），窗格占满整条侧栏。
   }, [notePaneOpened, revealInspector]);
+  const togglePluginSidebar = useCallback((): void => {
+    togglePane("plugins");
+  }, [togglePane]);
+  const closePluginSidebar = useCallback((): void => {
+    closePane("plugins");
+  }, [closePane]);
 
   // v6 预览：先开浏览器窗格再起服务（就绪后由快照推着导航）；失败按分类文案落到错误条，
   // 不把「点过一次预览」说成「已经能看了」。
   // 传 HTML 文件路径也认（2026-10-15 修）：单文件交付物此前只会拿到 spec 阶段失败
   // 「不是 Cairn 模板项目 + 去用模板新建一个」，而那是错的方向——main 侧 PreviewRuntime
   // 对 .html/.htm 文件走静态服务，URL 直接指向那个文件。
-  const [preview, setPreview] = useState<PreviewSnapshot | null>(null);
+  // 预览快照连同它所属的工作区一起入 state：切工作区那一拍旧快照还在闭包里，
+  // 只靠 projectPath 前缀推断归属会被父子嵌套工作区骗到——用成对的 ws 判才稳。
+  const [previewEntry, setPreviewEntry] = useState<{ ws: string | null; snapshot: PreviewSnapshot } | null>(null);
+  const preview = previewEntry?.snapshot ?? null;
   const previewByPath = useRef(new Map<string, PreviewSnapshot>());
+  // 「点哪里改哪里」：⌘⇧S 在没有就绪预览时先起当前工作区的预览，就绪后再发选择信号
+  // （信号放 effect 里发：浏览器窗格可能这一拍才挂载，挂载时已带新信号会被当成旧信号吃掉）。
+  const [pickQueued, setPickQueued] = useState(false);
+  // 「预览常驻」：记住每个工作区上次的预览目标（工作区目录，或其中被直开的单个 HTML 文件），下次进入自动接回来。
+  const previewTargetsRef = useRef<PreviewTargets | null>(null);
+  if (previewTargetsRef.current === null) {
+    try { previewTargetsRef.current = parsePreviewTargets(window.localStorage.getItem(PREVIEW_TARGETS_KEY)); }
+    catch { previewTargetsRef.current = {}; }
+  }
   // v6 预览快照：按工作区缓存（切回工作区能看到上次的状态），推送只刷新当前工作区。
   useEffect(() => {
     activeWorkspaceRef.current = activeWorkspace;
-    setPreview(activeWorkspace === null ? null : (previewByPath.current.get(activeWorkspace) ?? null));
+    const cached = activeWorkspace === null ? undefined : previewByPath.current.get(activeWorkspace);
+    setPreviewEntry(activeWorkspace === null || cached === undefined ? null : { ws: activeWorkspace, snapshot: cached });
   }, [activeWorkspace]);
   useEffect(() => {
     const off = window.agent.onPreviewState((s) => {
       previewByPath.current.set(s.projectPath, s);
-      if (s.projectPath === activeWorkspaceRef.current) setPreview(s);
+      const ws = activeWorkspaceRef.current;
+      if (ws !== null && s.projectPath === ws) setPreviewEntry({ ws, snapshot: s });
     });
     return off;
   }, []);
   const openPreview = useCallback(async (target: string): Promise<void> => {
+    // 发起时的工作区：慢预览（Vite 首次装依赖）返回前用户可能已切走/回首页——
+    // 迟到的结果不许改写别人工作区的错误条、选择信号、窗格与焦点，只进缓存（切回来还能用）。
+    const ownerWs = activeWorkspaceRef.current;
+    const stillMine = (): boolean => activeWorkspaceRef.current === ownerWs;
     let snapshot: PreviewSnapshot;
     try {
       // 已有预览（preparing/starting/ready）就复用，重复点「预览」不重启服务；
@@ -486,11 +488,16 @@ export function useChrome(deps: ChromeDeps): ChromeState {
         ? existing
         : await window.agent.previewStart(target);
     } catch (err) {
+      if (!stillMine()) return;
       setLastError(`预览启动失败：${err instanceof Error ? err.message : String(err)}`);
+      setPickQueued(false); // 预览没起来：别把排队的选择信号留着，等以后意外起好预览时再突然触发
       return;
     }
-    setPreview(snapshot);
     previewByPath.current.set(snapshot.projectPath, snapshot);
+    if (!stillMine()) return;
+    if (previewInWorkspace(snapshot.projectPath, activeWorkspaceRef.current)) {
+      setPreviewEntry({ ws: activeWorkspaceRef.current, snapshot });
+    }
     if (snapshot.status === "failed") {
       // 失败不开窗格（2026-10-18）：先开再失败会留下一个空白浏览器页，用户还得手动关；
       // 错误条已经说清原因与下一步，窗格只在真有东西可看时出现。
@@ -499,11 +506,12 @@ export function useChrome(deps: ChromeDeps): ChromeState {
       setLastError(previewFailureError(snapshot));
       return;
     }
+    if (activeIdRef.current === null) return; // 已回首页：只留窗格标签，不展开右侧栏
     // 2026-10-24：reveal 保证右栏可见；栏内检查器内容让位（data-panes-open），浏览器窗格占满。
     setPaneTabs((tabs) => (tabs.includes("browser") ? tabs : [...tabs, "browser"]));
     notePaneOpened("browser");
     revealInspectorRef.current?.();
-  }, [setLastError, notePaneOpened]);
+  }, [setLastError, notePaneOpened, setPickQueued]);
 
   // v6 导出：用户取消不是错误（不弹失败条）。
   const exportActiveProject = useCallback(async (projectPath: string): Promise<void> => {
@@ -520,14 +528,110 @@ export function useChrome(deps: ChromeDeps): ChromeState {
     }
   }, [setLastError, setLastNotice]);
 
-  // v7 元素选择（§3.6 ⌘⇧S）：开浏览器窗格 + 递增选择信号 + 必须展开检查器。
+  // v7 元素选择（§3.6 ⌘⇧S）：开浏览器窗格 + 必须展开检查器。
+  // 「点哪里改哪里」：没有就绪预览时先起当前工作区的预览（可预览项目才有），就绪后再发选择信号。
   const requestPickElement = useCallback(() => {
     setPaneTabs((t) => (t.includes("browser") ? t : [...t, "browser"]));
     notePaneOpened("browser");
-    setPickSignal((s) => s + 1);
+    setPickQueued(true);
     // 2026-10-24：reveal 保证右栏可见；栏内检查器内容让位（data-panes-open），浏览器窗格占满。
     revealInspector();
   }, [notePaneOpened, revealInspector]);
+  const pickTriedForRef = useRef<string | null>(null); // 本轮排队为哪个工作区发起过预览尝试（防失败后无限重试）
+  useEffect(() => {
+    if (!pickQueued) { pickTriedForRef.current = null; return; }
+    const ws = activeWorkspace;
+    if (ws === null) { setPickQueued(false); return; }
+    // 只认属于当前工作区的预览快照（成对的 ws：切工作区时上一份快照还在闭包里也不会被认成自己的）。
+    const live = previewEntry !== null && previewEntry.ws === ws ? previewEntry.snapshot : null;
+    if (live !== null && live.status === "ready") {
+      setPickQueued(false);
+      if (live.url !== undefined) setPickSignal((s) => s + 1);
+      return;
+    }
+    // 预览在途中：等快照推到 ready 后再来一拍。
+    if (live !== null && (live.status === "preparing" || live.status === "starting")) return;
+    const triedThisWs = pickTriedForRef.current === ws;
+    // 本轮已试过且仍是 failed/stopped ⇒ 放弃（错误已由 openPreview 落到错误条），不无限重试。
+    if (live !== null && (live.status === "failed" || live.status === "stopped") && triedThisWs) { setPickQueued(false); return; }
+    if (triedThisWs) return;
+    pickTriedForRef.current = ws;
+    // 先诊断这个工作区能不能预览。可预览才起预览（之前的 failed/stopped 也会经 openPreview 重起）；
+    // 不可预览（普通代码项目）别报预览错，退回旧行为——直接发选择信号（浏览器里有网页就选它，没有就提示先打开网页）。
+    let cancelled = false;
+    const settleWithoutPreview = (): void => {
+      setPickQueued(false);
+      setPickSignal((s) => s + 1);
+    };
+    void window.agent.projectDiagnose(ws).then((d) => {
+      if (cancelled) return;
+      if (d.verdict === "supported") void openPreview(ws);
+      else settleWithoutPreview();
+    }, () => {
+      if (!cancelled) settleWithoutPreview();
+    });
+    return () => { cancelled = true; };
+  }, [pickQueued, previewEntry, activeWorkspace, openPreview, setPickSignal]);
+
+  // 「预览常驻」：预览就绪 ⇒ 记住这个工作区上次的预览目标（下次进入自动接回）。
+  useEffect(() => {
+    if (previewEntry === null || previewEntry.ws !== activeWorkspace) return;
+    const ws = previewEntry.ws;
+    const map = previewTargetsRef.current;
+    if (ws === null || map === null || previewEntry.snapshot.status !== "ready") return;
+    const target = previewEntry.snapshot.projectPath;
+    if (map[ws] === target) return;
+    map[ws] = target;
+    try { window.localStorage.setItem(PREVIEW_TARGETS_KEY, JSON.stringify(map)); } catch { /* 存不下则本次会话内仍生效 */ }
+  }, [previewEntry, activeWorkspace]);
+
+  // 预览常驻（2026-12-23）：进入/回到工作区时把预览接回对话旁（判据在 planAutoPreview，效果在这）——
+  //  每个工作区激活只接一次：切会话/快照刷新不反复抢右栏，专注模式与用户手动关掉的窗格不抢；
+  //  从没预览过 ⇒ 只有静态可预览目录（diagnose supported + static，零依赖、不装依赖不起子进程）才自动开；
+  //  Vite 首次不自动（要跑 pnpm install），手动预览过一次后走「记住的目标」常驻。
+  const autoPreviewRef = useRef<{ ws: string | null; handled: boolean }>({ ws: null, handled: false });
+  useEffect(() => {
+    const ws = activeWorkspace;
+    if (ws === null) { autoPreviewRef.current = { ws: null, handled: false }; return; }
+    if (autoPreviewRef.current.ws !== ws) autoPreviewRef.current = { ws, handled: false };
+    if (activeId === null) return; // 首页不自动起预览
+    const live = previewEntry !== null && previewEntry.ws === ws ? previewEntry.snapshot : null;
+    const action = planAutoPreview({
+      activeSession: activeId !== null,
+      handled: autoPreviewRef.current.handled,
+      liveStatus: live?.status ?? null,
+      rememberedTarget: previewTargetsRef.current?.[ws],
+    });
+    if (action.kind === "none") return;
+    if (action.kind === "forget") {
+      const map = previewTargetsRef.current;
+      if (map !== null && map[ws] !== undefined) {
+        delete map[ws];
+        try { window.localStorage.setItem(PREVIEW_TARGETS_KEY, JSON.stringify(map)); } catch { /* 忽略 */ }
+      }
+      autoPreviewRef.current.handled = true;
+      return;
+    }
+    autoPreviewRef.current.handled = true;
+    if (action.kind === "ensure-pane") {
+      if (!focusModeRef.current) openPane("browser"); // 与手动开窗格同一条路（右栏借出记账）；专注模式里不抢
+      return;
+    }
+    if (action.kind === "open") { void openPreview(action.target); return; }
+    // 从没预览过：只看静态可预览目录（项目诊断复用既有 IPC）。
+    let cancelled = false;
+    let settled = false;
+    void window.agent.projectDiagnose(ws).then((d) => {
+      settled = true;
+      if (cancelled) return;
+      if (canAutoStartStaticPreview(d)) void openPreview(ws);
+    }, () => { settled = true; });
+    return () => {
+      cancelled = true;
+      // 诊断还没回来就被下一次 effect 顶掉（例如快速切了会话）：把「已处理」还回去，下一拍还能接上。
+      if (!settled && autoPreviewRef.current.ws === ws) autoPreviewRef.current.handled = false;
+    };
+  }, [activeWorkspace, activeId, previewEntry, openPreview, openPane]);
 
   return {
     sidebarCollapsed,

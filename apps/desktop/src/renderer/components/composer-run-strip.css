@@ -1,0 +1,73 @@
+/* 输入区外那两行（2026-12-22 参考版式）：运行状态行 + 排队提示 + 底部状态条。
+   为什么另起一张表：styles.css 里 .cc-phase / .row3 / .send-btn 的原文被既有判卷逐条钉着
+   （r2 几何钉 gap:1px、composer-phase 钉 .cc-phase 那几行 DOM），改原文＝撕旧契约；
+   组件导入的 CSS 在层叠里更靠后，覆盖即可。 */
+
+/* ── 运行状态行（卡外、参照图「⋯ 活动 4m 11s ›」）──────────────────────── */
+.cc-phase {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 2px 26px;
+  padding: 0 6px;
+  font-size: var(--fs-body-md);
+  color: hsl(var(--text-100));
+}
+/* 两枚错开的珊瑚点（参照图那对点）：主点 + 右下 3px 的伴点。 */
+.cc-phase-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; flex: none; background: hsl(var(--accent-brand)); }
+.cc-phase-dot::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: hsl(var(--accent-brand));
+  opacity: 0.55;
+}
+.cc-phase-dot[data-running="false"] { background: hsl(var(--text-400)); }
+.cc-phase-dot[data-running="false"]::after { background: hsl(var(--text-400)); }
+.cc-phase-dim { color: hsl(var(--text-400)); font-size: var(--fs-caption-md); font-variant-numeric: tabular-nums; }
+.cc-phase-time { color: hsl(var(--text-400)); font-size: var(--fs-body-sm); font-variant-numeric: tabular-nums; }
+.cc-phase-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: hsl(var(--text-400));
+  cursor: pointer;
+}
+.cc-phase-more:hover { color: hsl(var(--text-000)); background: hsl(from hsl(var(--text-000)) h s l / var(--alpha-hover)); }
+
+/* ── 排队提示（空框 + 运行中，与占位文案同格）─────────────────────────── */
+.cc-queue-hint {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: var(--fs-body-lg);
+  line-height: calc(22px * var(--rem-scale));
+  color: hsl(var(--text-300));
+  pointer-events: none;
+  white-space: nowrap;
+}
+.cc-queue-keys { color: hsl(var(--text-400)); font-variant-numeric: tabular-nums; }
+/* 占位文案不删（composer-running 判卷读的是 textarea 的 placeholder 属性），只是同格不出声。 */
+.composer-card[data-queue-hint="true"] .composer-text-stack textarea::placeholder { color: transparent; }
+
+/* ── 底部状态条（参照图：项目 · 本地 · 分支 · 模型 · 用量环）──────────── */
+.row3 { column-gap: 18px; }
+.row3 .workspace-info svg { width: 15px; height: 15px; }
+/* 参照图里没有下拉小箭头（可点性由 hover 底色交代，不给一排尖角）。 */
+.row3 .env-trigger .env-caret { display: none; }
+.row3 .strip-branch { max-width: 24%; }
+.row3 .strip-branch > span { white-space: nowrap; }

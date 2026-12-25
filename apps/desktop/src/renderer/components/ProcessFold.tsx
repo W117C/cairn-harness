@@ -4,7 +4,7 @@
 // 思考行是「▸ 脑标 思考记录」、工具簇是「▸ 状态字形 N 次工具调用」，
 // 这一行是它们两个的**上一层**——「▸ 脑标 思考与工具 · N 次工具调用 · M 段思考」。
 // 点开 ⇒ 里面还是原来那些行（思考记录 / 工具簇 / 旁白），原样恢复。
-import { BrainCircuit, ChevronRight } from "lucide-react";
+import { ChevronRight, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
 import type { ProcessSummary } from "../derived/process-fold";
 import { STR } from "../strings";
@@ -23,7 +23,7 @@ export function ProcessFold(props: { children: React.ReactNode; summary: Process
         onClick={() => { setExpanded(!expanded); }}
       >
         <span className="chev" aria-hidden="true"><ChevronRight size={10} /></span>
-        <BrainCircuit className="process-fold-icon" size={14} aria-hidden="true" />
+        <Sparkles className="process-fold-icon" size={14} strokeWidth={1.6} aria-hidden="true" />
         <span className="process-fold-label">{STR.processFold.label}</span>
         {s.tools > 0 && <span className="process-fold-detail">{STR.processFold.toolCount.replace("{n}", String(s.tools))}</span>}
         {s.thinks > 0 && <span className="process-fold-detail">{STR.processFold.thinkCount.replace("{n}", String(s.thinks))}</span>}

@@ -174,6 +174,7 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
                 <>
                   <dt>类型</dt><dd>Git</dd>
                   <dt>仓库</dt><dd className="plugin-break">{installed.source.repositoryUrl}</dd>
+                  {installed.source.subdir && <><dt>子目录</dt><dd className="plugin-break">{installed.source.subdir}</dd></>}
                   <dt>Ref</dt><dd>{installed.source.ref}</dd>
                   <dt>Commit</dt><dd className="plugin-mono plugin-break">{installed.source.commit}</dd>
                 </>
@@ -183,7 +184,7 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
                 <>
                   <dt>类型</dt><dd>{installed?.source.kind === "catalog" || props.row.catalogEntry !== null ? "官方目录" : "手动"}</dd>
                   <dt>版本</dt><dd>{props.row.version ?? "未声明版本"}</dd>
-                  {props.row.catalogEntry !== null && <><dt>来源</dt><dd className="plugin-break">{props.row.catalogEntry.sourceUrl}</dd></>}
+                  {props.row.catalogEntry !== null && <><dt>地址</dt><dd className="plugin-break">{props.row.catalogEntry.sourceUrl}</dd></>}
                 </>
               )}
               {props.row.runtime !== null && <><dt>目录</dt><dd className="plugin-break">{props.row.runtime.root}</dd></>}
@@ -207,8 +208,26 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
             <h3>权限</h3>
             {props.row.catalogEntry !== null ? (
               props.row.catalogEntry.permissions.length === 0
-                ? <div className="plugin-muted">未声明额外权限</div>
-                : <ul className="plugin-plain-list">{props.row.catalogEntry.permissions.map((permission) => <li key={permission}>{permission}</li>)}</ul>
+                ? <div className="plugin-muted">无需额外权限，安装后即可使用</div>
+                : (
+                  <ul className="plugin-plain-list">
+                    {props.row.catalogEntry.permissions.map((permission) => {
+                      const human = permission === "filesystem:read" ? "读取项目文件（只读，不会修改或删除）"
+                        : permission === "filesystem:write" ? "修改或新建项目文件"
+                        : permission === "network" || permission === "network:outbound" ? "访问外部网络服务"
+                        : permission === "shell" || permission === "process:exec" ? "运行本地命令"
+                        : permission === "mcp" ? "接入外部工具连接（MCP）"
+                        : permission === "hooks" ? "监听并响应会话事件（自动触发）"
+                        : permission;
+                      return (
+                        <li key={permission}>
+                          <span>{human}</span>
+                          {human !== permission && <span className="plugin-muted" style={{ marginLeft: 6, fontSize: "var(--fs-caption-xs)" }}>({permission})</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
             ) : (
               /* 2026-11-05 业主裁「这个很丑」：目录外来源本就没有签名清单，这是常态不是告警。 */
               <div className="plugin-muted">未声明权限清单（目录外来源为常态）</div>
@@ -227,7 +246,8 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
                 <button
                   type="button"
                   className="plugin-secondary"
-                  disabled={disabled}
+                  disabled={disabled || installed.enabled !== true}
+                  title={installed.enabled !== true ? "请先启用插件后再调整子能力" : undefined}
                   onClick={() => { applyToggles({ mcpEnabled: !mcpEnabled }); }}
                 >
                   {mcpEnabled ? "禁用 MCP" : "启用 MCP"}
@@ -235,7 +255,8 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
                 <button
                   type="button"
                   className="plugin-secondary"
-                  disabled={disabled}
+                  disabled={disabled || installed.enabled !== true}
+                  title={installed.enabled !== true ? "请先启用插件后再调整子能力" : undefined}
                   onClick={() => { applyToggles({ hooksEnabled: !hooksEnabled }); }}
                 >
                   {hooksEnabled ? "禁用 Hooks" : "启用 Hooks"}
@@ -285,7 +306,7 @@ export function PluginDetail(props: PluginDetailProps): React.JSX.Element {
           <section className="plugin-review-section">
             <h3>配置</h3>
             {configFields.length === 0 ? (
-              <div className="plugin-muted">未声明配置</div>
+              <div className="plugin-muted">无需额外配置，安装后即可使用</div>
             ) : (
               <form
                 className="plugin-config-form"

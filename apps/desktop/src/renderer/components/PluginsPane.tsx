@@ -191,7 +191,7 @@ export function PluginsPane(props: {
                           placeholder={f.hasValue ? "已设置（留空保持不变）" : f.missing ? "未设置（必填）" : "未设置"}
                           onChange={(e) => setUcDraft((prev) => ({ ...prev, [key]: e.target.value }))}
                         />
-                        {f.sensitive && <span className="sub">值经 safeStorage 加密，界面不回显</span>}
+                        {f.sensitive && <span className="sub">值存在本机 0600 文件，界面不回显</span>}
                         {f.description !== undefined && <span className="sub">{f.description}</span>}
                       </div>
                     </div>

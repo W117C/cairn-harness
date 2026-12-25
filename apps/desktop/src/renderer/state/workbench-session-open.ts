@@ -65,9 +65,11 @@ export function useWorkbenchSessionOpen(deps: WorkbenchSessionOpenDeps) {
 
   // 工作区上下文上报（2026-10-17）：主进程侧的 diff / 文件窗格 / 回滚 / 快照还原 / 路径动作
   // 优先用「当前活动项目」，不再只认「最近一次 run 的工作区」。
+  const selectionSeq = useRef(0);
   const applyWorkspaceContext = useCallback((workspace: string | null): void => {
+    const selection = ++selectionSeq.current;
     void window.agent.setWorkspaceContext(workspace ?? "").then((r) => {
-      if (r.ok) return;
+      if (r.ok || selection !== selectionSeq.current) return;
       void window.agent.setWorkspaceContext("");
       toast.error(r.error ?? "工作区不可用，已清空窗口上下文");
     });

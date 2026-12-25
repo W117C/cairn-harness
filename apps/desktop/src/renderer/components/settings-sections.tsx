@@ -12,7 +12,8 @@
 // 状态走 StatusDot；旧 sp-key-row / sp-key-chip 一族随重做下架（判卷钉已同步改名点名）。
 import { useEffect, useState } from "react";
 import type { MutableRefObject } from "react";
-import { Plus, TriangleAlert } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Check, ChevronDown, Plus, TriangleAlert } from "lucide-react";
 import type { AppSettings, PermissionMode } from "../../../../../src/main/ipc-protocol";
 import { selectablePermissionMode } from "../../../../../src/permissions/modes";
 import type { TextSizeSetting, UiSizeSetting } from "../../../../../src/main/settings";
@@ -125,9 +126,10 @@ export function visionCapabilityLabel(cap: {
     return `${v.modelId ?? "当前模型"} 已声明支持图片输入；尚未验证实际效果。`;
   }
   if (v.state === "undeclared") {
-    return `${v.modelId ?? "当前模型"} 未声明支持图片输入，图片理解能力尚未确认。`;
+    const hasModelId = v.modelId !== undefined && v.modelId !== null && v.modelId !== "";
+    return `${hasModelId ? `${v.modelId} ` : "当前模型"}未声明支持图片输入，图片理解能力尚未确认。`;
   }
-  return "识图能力未验证：无法读取当前模型，暂时无法确认是否支持图片输入。";
+  return "未验证，暂时无法读取当前模型。";
 }
 
 // ── 通用段（外观 / 语言 / 快捷键）────────────────────────────────────────
@@ -265,7 +267,7 @@ export function GeneralSection(props: {
   );
 }
 
-// ── 模型与 Provider 三段（当前通道与密钥 / 联网搜索 / 自定义接口）──────────
+// ── 模型与服务商 三段（当前通道与密钥 / 联网搜索 / 自定义接口）──────────
 
 /** 供应商显示名（2026-10-24 参照 Codex 供应商页的左列表）：kind id 是机器名，界面上给人话。 */
 const PROVIDER_LABELS: Record<string, string> = {
@@ -277,13 +279,48 @@ const PROVIDER_LABELS: Record<string, string> = {
   deepseek: "DeepSeek",
 };
 
+export interface DefaultModelMenuGroup {
+  id: string;
+  label: string;
+  custom: boolean;
+  configured: boolean;
+  models: { id: string; provider: string; label: string }[];
+}
+
+export function defaultModelMenuGroups(
+  providers: readonly { id: string; label: string; custom: boolean }[],
+  models: readonly { id: string; provider: string; model?: string }[],
+  isConfigured: (providerId: string) => boolean,
+): { ready: DefaultModelMenuGroup[]; unconfigured: DefaultModelMenuGroup[] } {
+  const ready: DefaultModelMenuGroup[] = [];
+  const unconfigured: DefaultModelMenuGroup[] = [];
+  for (const p of providers) {
+    const list = models
+      .filter((m) => m.provider === p.id)
+      .map((m) => ({ id: m.id, provider: m.provider, label: m.model ?? m.id }));
+    if (list.length === 0) continue;
+    const group: DefaultModelMenuGroup = {
+      id: p.id,
+      label: PROVIDER_LABELS[p.id] ?? p.label,
+      custom: p.custom,
+      configured: isConfigured(p.id),
+      models: list,
+    };
+    if (group.configured) ready.push(group);
+    else unconfigured.push(group);
+  }
+  return { ready, unconfigured };
+}
+
 export function ProviderSection(props: {
   settings: AppSettings | null;
-  status: { available: boolean; stored: string[]; envActive: boolean };
+  status: { available: boolean; stored: string[]; envActive: boolean; envProviders?: string[] };
   /** 已知供应商清单（内置 + 已装自定义）——来自 getProviderInfo，不再写死四个。 */
   providers: readonly { id: string; label: string; custom: boolean }[];
   /** 全量真模型（按 provider 归数给自定义供应商的详情用）。 */
-  models: readonly { id: string; provider: string }[];
+  models: readonly { id: string; provider: string; model?: string }[];
+  modelId: string | null;
+  onModelChange: (provider: string, model: string) => void;
   /** 能力读数只消费 search/searchEndpoint/vision 三格（结构子集，同 searchCapabilityLabel 的口径）。
    *  vision 是 2026-10-16 加的：把「模型声明了图片输入」与「上游真的看得懂」分开——
      *  前者是配置事实，后者要带凭据实测，而后者今天一次都没有做过。 */
@@ -304,7 +341,13 @@ export function ProviderSection(props: {
   const provider = props.settings?.provider ?? "—";
   // 分区头给人话名字（DeepSeek），不印配置里的机器 id（deepseek）；未登记才回落原值。
   const providerLabel = props.providers.find((p) => p.id === provider)?.label ?? provider;
-  const statusParts = providerStatusParts(props.status);
+  const visionModel = props.models.find((m) => m.id === props.cap?.vision.modelId)?.model;
+  const configured = (id: string) => props.status.stored.includes(id) || props.status.envProviders?.includes(id) === true;
+  const statusParts = providerStatusParts({
+    ...props.status,
+    stored: props.status.stored.filter((id) => id === props.keyProvider),
+    envActive: props.status.envProviders?.includes(props.keyProvider) ?? props.status.envActive,
+  });
   // 换选中的供应商即清空 key 输入框：输入框里残留的是**上一个通道**的半截输入，留着必出错。
   useEffect(() => {
     if (props.keyInputRef.current !== null) props.keyInputRef.current.value = "";
@@ -322,26 +365,88 @@ export function ProviderSection(props: {
     void window.agent.providerCustomList().then((r) => { if (r.ok) setCustomEntries(r.entries); }).catch(() => undefined);
   }, [activeCustom, addMode, props.onCustomSaved]);
   const editingEntry = activeCustom !== null ? customEntries.find((e) => e.id === activeCustom) ?? null : null;
+  const modelGroups = defaultModelMenuGroups(props.providers, props.models, configured);
+  const currentModel = props.modelId !== null && props.modelId !== ""
+    ? props.models.find((m) => m.id === props.modelId) ?? null
+    : null;
+  const currentModelLabel = currentModel !== null ? (currentModel.model ?? currentModel.id) : "演示模式";
+  const currentModelProviderLabel = currentModel !== null
+    ? (PROVIDER_LABELS[currentModel.provider] ?? props.providers.find((p) => p.id === currentModel.provider)?.label ?? currentModel.provider)
+    : null;
   return (
     <>
-      {/* 摘要进分区头（第 892 页）：分区名已经写着「当前通道与密钥」，下面第一行又贴一次
-          「当前通道」⇒ 同一屏两处同词，而那一行的全部内容就是一枚值 + 六个字。
-          现在值与生效时机挂在分区标题右侧，读到的顺序不变（先结论、再列表/表单）。 */}
-      {/* 分区头只留结论：当前通道与其生效时机放一句人话，不再把名词、标签、短句挤成三截。 */}
-      <SettingsSection title="当前通道与密钥" hint={`${providerLabel} · 下次发送生效`}>
-        {/* 供应商管理（2026-10-24 参照 Codex 供应商页）：左列表（状态点=已存 key）选通道，
-            右侧详情 = 该通道的密钥表单（标签在上、字段整行）。换选中即清空 key 输入框。 */}
+      <SettingsSection title="当前通道与密钥" hint={`${provider === "demo" ? "演示模式" : providerLabel} · 下次发送生效`}>
+        <SettingsRow label="新对话的默认模型">
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                className="ss-model-trigger"
+                aria-label="默认模型"
+                aria-haspopup="menu"
+                disabled={props.busy || !props.settings || !props.models.length}
+              >
+                <span className="ss-model-trigger-name">{currentModelLabel}</span>
+                {currentModelProviderLabel !== null && <span className="ss-model-trigger-tag">{currentModelProviderLabel}</span>}
+                <ChevronDown size={14} className="ss-model-trigger-caret" aria-hidden="true" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className="pop-rd ss-model-pop" side="bottom" align="end" sideOffset={6} collisionPadding={12}>
+                <DropdownMenu.Item className="menu-item" onSelect={() => { props.onModelChange("demo", ""); }}>
+                  <span className="mi-label">演示模式</span>
+                  {currentModel === null && <Check size={14} className="mi-check" aria-hidden="true" />}
+                </DropdownMenu.Item>
+                {modelGroups.ready.map((group) => (
+                  <DropdownMenu.Group key={group.id}>
+                    <DropdownMenu.Separator className="menu-sep" />
+                    <DropdownMenu.Label className="pop-label">{group.label}</DropdownMenu.Label>
+                    {group.models.map((m) => (
+                      <DropdownMenu.Item
+                        key={m.id}
+                        className="menu-item"
+                        onSelect={() => { props.onModelChange(m.provider, m.id); }}
+                      >
+                        <span className="mi-label mono-k">{m.label}</span>
+                        {currentModel?.id === m.id && <Check size={14} className="mi-check" aria-hidden="true" />}
+                      </DropdownMenu.Item>
+                    ))}
+                  </DropdownMenu.Group>
+                ))}
+                {modelGroups.unconfigured.length > 0 && (
+                  <DropdownMenu.Group>
+                    <DropdownMenu.Separator className="menu-sep" />
+                    <DropdownMenu.Label className="pop-label">需配置密钥</DropdownMenu.Label>
+                    {modelGroups.unconfigured.map((group) => (
+                      <DropdownMenu.Item
+                        key={group.id}
+                        className="menu-item ss-model-unconf"
+                        onSelect={() => {
+                          if (group.custom) { setAddMode(false); setCustomSelId(group.id); }
+                          else { setCustomSelId(null); setAddMode(false); props.onKeyProviderChange(group.id); }
+                        }}
+                      >
+                        <span className="mi-label">{group.label}</span>
+                        <span className="sub num">{`${String(group.models.length)} 个 · 去配置`}</span>
+                      </DropdownMenu.Item>
+                    ))}
+                  </DropdownMenu.Group>
+                )}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </SettingsRow>
         <div className="pv-split">
-          <div className="pv-list" role="tablist" aria-label="供应商">
+          <div className="pv-list" role="group" aria-label="供应商">
             {(props.providers.filter((p) => !p.custom && providerNeedsKey(p.id))).map((p) => (
               <button
                 key={p.id}
-                className={"pv-item" + (activeCustom === null && props.keyProvider === p.id ? " on" : "")}
-                role="tab"
-                aria-selected={activeCustom === null && props.keyProvider === p.id}
+                className={"pv-item" + (!addMode && activeCustom === null && props.keyProvider === p.id ? " on" : "")}
+                disabled={props.busy || props.checkMsg?.tone === "wait"}
+                aria-pressed={!addMode && activeCustom === null && props.keyProvider === p.id}
                 onClick={() => { setCustomSelId(null); setAddMode(false); props.onKeyProviderChange(p.id); }}
               >
-                <StatusDot tone={props.status.stored.includes(p.id) ? "ok" : "off"} />
+                <StatusDot tone={configured(p.id) ? "ok" : "off"} />
                 <span className="pv-item-name">{PROVIDER_LABELS[p.id] ?? p.label}</span>
                 {props.settings?.provider === p.id && <span className="sp-tag">当前</span>}
               </button>
@@ -351,17 +456,18 @@ export function ProviderSection(props: {
               <button
                 key={p.id}
                 className={"pv-item" + (activeCustom === p.id ? " on" : "")}
-                role="tab"
-                aria-selected={activeCustom === p.id}
+                disabled={props.busy || props.checkMsg?.tone === "wait"}
+                aria-pressed={activeCustom === p.id}
                 onClick={() => { setAddMode(false); setCustomSelId(p.id); }}
               >
-                <StatusDot tone={props.status.stored.includes(p.id) ? "ok" : "off"} />
+                <StatusDot tone={configured(p.id) ? "ok" : "off"} />
                 <span className="pv-item-name">{p.label}</span>
                 {props.settings?.provider === p.id && <span className="sp-tag">当前</span>}
               </button>
             ))}
             <button
               className={"pv-add" + (addMode ? " on" : "")}
+              disabled={props.busy || props.checkMsg?.tone === "wait"}
               aria-pressed={addMode}
               onClick={() => { setCustomSelId(null); setAddMode(true); }}
             >
@@ -397,33 +503,36 @@ export function ProviderSection(props: {
                   <button
                     type="button"
                     className="mini-btn"
-                    disabled={props.checkMsg?.tone === "wait"}
+                    disabled={props.busy || !configured(props.keyProvider) || props.checkMsg?.tone === "wait"}
                     title={`向 ${props.keyProvider} 拉一次模型清单（不消耗模型额度）`}
                     onClick={props.onCheck}
                   >
                     检查连接
                   </button>
                 </div>
-                {/* key 只进系统钥匙串，不落明文文件。 */}
+                {/* key 写入本机 0600 文件，不走系统钥匙串。 */}
                 <div className="ss-field-block">
                   <label className="ss-flabel" htmlFor="provider-api-key">API Key</label>
                   <div className="ss-frow">
                     <Field width="full">
-                      <input id="provider-api-key" ref={props.keyInputRef} type="password" aria-label="API key" placeholder="粘贴 API Key" />
+                      <input id="provider-api-key" ref={props.keyInputRef} type="password" autoComplete="off" disabled={props.busy} aria-label="API key" placeholder={statusParts.stored.length ? "已保存，粘贴新密钥可替换" : "粘贴 API Key"} />
                     </Field>
-                    <button className="mini-btn primary" disabled={props.busy} onClick={props.onSaveKey}>
-                      {props.busy ? "保存中…" : "保存到钥匙串"}
+                    <button className="mini-btn primary" disabled={props.busy || !props.status.available || props.checkMsg?.tone === "wait"} onClick={props.onSaveKey}>
+                      {props.busy ? "保存中…" : "保存密钥"}
                     </button>
                   </div>
                 </div>
                 <div className="ss-key-status">
-                  {statusParts.stored.filter((p) => p === props.keyProvider).map((p) => (
-                    <Badge key={p} onRemove={() => props.onDeleteKey(p)} removeLabel={`删除 ${p} 的 key`}>{p}</Badge>
+                  {statusParts.stored.map((p) => (
+                    <Badge key={p} onRemove={() => props.onDeleteKey(p)} removeLabel={`删除 ${p} 的 key`}>密钥已保存</Badge>
                   ))}
-                  {statusParts.line !== "" && (
-                    <span className={"ss-hint" + (statusParts.tone === "warn" ? " err" : "")}>{props.status.available ? statusParts.line : "安全存储不可用，无法保存密钥。密钥不会写入明文文件。"}</span>
+                  {statusParts.line !== "" && !statusParts.envHint && (
+                    <span className={"ss-hint" + (statusParts.tone === "warn" ? " err" : "")}>{props.status.available ? "尚未配置密钥" : "安全存储不可用，无法保存密钥。密钥不会写入明文文件。"}</span>
                   )}
                   {statusParts.envHint !== null && <span className="ss-hint tip">{statusParts.envHint}</span>}
+                  {statusParts.envHint === null && (
+                    <span className="ss-hint">当前明文保存在本机 0600 文件（provider-keys.local.json），不弹钥匙串。</span>
+                  )}
                 </div>
                 {props.checkMsg !== null && (
                   <div className={`sp-note ${props.checkMsg.tone === "ok" ? "ok" : props.checkMsg.tone === "err" ? "err" : ""}`} role="status">
@@ -441,7 +550,7 @@ export function ProviderSection(props: {
         <SettingsRow label="联网搜索">
           <div className="ss-search">
             <StatusDot tone={props.cap?.search.kind === "ok" ? "ok" : "off"} />
-            <span className="ss-search-line">{props.cap === null ? "正在读取配置…" : props.cap.search.kind === "ok" ? "已配置联网搜索" : "尚未配置可用的搜索服务"}</span>
+            <span className="ss-search-line">{props.cap === null ? "正在读取配置…" : props.cap.search.kind === "ok" ? "已配置默认搜索服务" : "全局未配置默认搜索（可在「联网搜索」按工作区设置）"}</span>
             <button type="button" className="mini-btn" onClick={props.onOpenSearch}>配置联网搜索</button>
           </div>
         </SettingsRow>
@@ -454,7 +563,7 @@ export function ProviderSection(props: {
           <div className="ss-search">
             <StatusDot tone={props.cap === null ? "off" : props.cap.vision.state === "declared" ? "ok" : props.cap.vision.state === "undeclared" ? "warn" : "off"} />
             <span className="ss-search-line" data-warn={props.cap !== null && props.cap.vision.state !== "declared" ? "true" : undefined}>
-              {props.cap === null ? "正在读取模型能力…" : visionCapabilityLabel(props.cap)}
+              {props.cap === null ? "正在读取模型能力…" : visionCapabilityLabel({ vision: { ...props.cap.vision, modelId: visionModel ?? props.cap.vision.modelId } })}
             </span>
           </div>
         </SettingsRow>
@@ -491,7 +600,7 @@ export function PermissionsSection(props: {
   const confirmCopy = confirmMode === null ? null : permissionConfirmCopy(confirmMode);
   return (
     <>
-      <SettingsSection title="权限档" hint="下一轮派活生效">
+      <SettingsSection title="权限档" hint="修改后立即生效">
         <div className="ss-opt-list" role="radiogroup" aria-label="权限档">
           {MODE_OPTIONS.map((m) => (
             <OptionCard

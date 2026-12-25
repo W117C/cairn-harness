@@ -15,7 +15,7 @@ export const APP_DESTINATIONS: readonly AppDestination[] = [
 
 export const APP_DESTINATION_LABEL: Record<AppDestination, string> = {
   chat: "对话",
-  bots: "Bot",
+  bots: "智能体",
   plugins: "插件",
   memory: "记忆",
   automation: "自动化",
