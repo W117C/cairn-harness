@@ -18,6 +18,7 @@
  *   - 不判内容对不对（那是 verify 面的事），只判**在不在**。
  */
 import type { AgentEvent } from "../events";
+import { currentRunStartIndex } from "./run-state";
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 
@@ -141,30 +142,14 @@ export function eventsForCurrentRun(
   events: readonly AgentEvent[],
   options: { includeWorkers?: boolean } = {},
 ): AgentEvent[] {
-  let start = 0;
-  for (let i = 0; i < events.length; i++) {
-    const event = events[i]!;
-    if (
-      event.type === "user_message" &&
-      !isWorkerEvent(event) &&
-      !isSteeringMessage(event) &&
-      !isPausedBotDispatchMessage(event)
-    ) {
-      start = i;
-    }
-  }
-  const current = events.slice(start);
+  const start = currentRunStartIndex(events);
+  const current = events.slice(start < 0 ? 0 : start);
   return options.includeWorkers === true ? current : current.filter((event) => !isWorkerEvent(event));
 }
 
 /** 轮中插话的判定（单一出口）：消费端要问「这条开不开新轮」时只走这里，别各写一份 kind 比较。 */
 export function isSteeringMessage(event: AgentEvent): boolean {
   return event.type === "user_message" && event.origin?.kind === "steering";
-}
-
-/** 暂停拒绝的 bot_dispatch 留痕不是新轮次起点（审计记录不改写当前 run 边界）。 */
-function isPausedBotDispatchMessage(event: AgentEvent): boolean {
-  return event.type === "user_message" && event.origin?.kind === "bot_dispatch" && event.origin.paused === true;
 }
 
 function existsInWorkspace(workspace: string, path: string): boolean {
@@ -202,6 +187,27 @@ export function findPhantomDelivery(
       && (workspace === undefined ? !delivered.has(p) : !existsInWorkspace(workspace, p))))];
   if (missing.length === 0) return null;
   return { missing };
+}
+
+const PAGE_REQUEST = /网页|页面|网站|介绍自己/;
+
+export const UNSEEN_PAGE_DELIVERY =
+  "[delivery] 网页已经写出来，但还没有用 render_image 看过页面。请渲染刚写的 HTML，确认页面上的称呼和内容后再收尾。";
+
+/** 这一轮要做网页、也写出了 HTML，却还没用 render_image 看过。只看当前用户轮。 */
+export function findUnseenPage(events: readonly AgentEvent[]): { path: string } | null {
+  const current = eventsForCurrentRun(events);
+  const user = current.find((e) => e.type === "user_message");
+  if (user === undefined || user.type !== "user_message" || !PAGE_REQUEST.test(user.content)) return null;
+  const wroteHtml = [...deliveredPaths(current)].some((p) => p.endsWith(".html") || p.endsWith(".htm"));
+  if (!wroteHtml) return null;
+  const names = new Map<string, string>();
+  for (const e of current) {
+    if (e.type === "tool_call") names.set(e.id, e.name);
+    if (e.type === "tool_result" && e.ok === true && names.get(e.callId) === "render_image") return null;
+  }
+  const path = [...deliveredPaths(current)].find((p) => p.endsWith(".html") || p.endsWith(".htm"));
+  return { path: path ?? "index.html" };
 }
 
 export interface EmptyRun {

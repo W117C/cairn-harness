@@ -183,8 +183,8 @@ export class Orchestrator {
       ...opts,
       emit: async (e: AgentEvent) => {
         let event = e;
-        if (event.type === "agent_spawned" || event.type === "agent_status" ||
-            event.type === "agent_message" || event.type === "agent_result") {
+        if ((event.type === "agent_spawned" || event.type === "agent_status" ||
+            event.type === "agent_message" || event.type === "agent_result") && event.agent_id !== undefined) {
           const worker = this.workers.get(event.agent_id);
           if (worker !== undefined) {
             event = { ...workerThreadFields(worker), ...event } as AgentEvent;
@@ -758,6 +758,7 @@ export class Orchestrator {
     const routedSpec = !this.opts.modelFor && routeDecision ? resolveModel(effectiveModelTable(), routeDecision.picked) : null;
     const fallbackSpec = !this.opts.modelFor && !routedSpec ? (this.opts.defaultModelSpec ?? null) : null;
     const effectiveSpec = routedSpec ?? fallbackSpec;
+    if (!this.opts.modelFor) await this.opts.ensureProviderKey?.(effectiveSpec?.provider ?? "glm");
     const model = this.opts.modelFor
       ? this.opts.modelFor(args)
       : routedSpec
@@ -1228,6 +1229,11 @@ export class Orchestrator {
       else terminal.push(id); // 竞争窗口：刚被查过又落定了，不谎报成"撤掉了"
     }
     return { cancelled, terminal, unknown };
+  }
+
+  /** 权限档位热更新：更新父会话权限档，新派 worker 当场按新档钳位。 */
+  setParentMode(mode: OrchestratorOptions["parentMode"]): void {
+    this.opts.parentMode = mode;
   }
 
   /** 取消全树（主会话取消沿树全 abort，§4.4.2）。返回实际取消的 agent_id 清单。

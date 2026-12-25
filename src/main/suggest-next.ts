@@ -1,3 +1,4 @@
+import { ensureProviderKey } from "./provider-key-inject";
 // 第二十四遍「Tab 想下一条」（业主 2026-10-15 22.02 反馈 + 2026-10-16 裁 A②：建议按**上下文内容**
 // 生成、只在按 Tab 时出手）。旧「建议灰字」（自动常驻 + 规则凑字：继续 / 看一下失败原因…）整体下架。
 //
@@ -82,7 +83,7 @@ const fail = (reason: SuggestNextReason, message: string, hint: string): Suggest
   ({ ok: false, reason, message, hint });
 
 /** 单发取建议。绝不抛：demo / 缺 key / 超时 / 网络与上游错误各自分类带下一步文案。
- *  key 判定与适配器读 key 同源（process.env——byok 启动注入后的真实现场），不会出现
+ *  key 判定与适配器读 key 同源（process.env——按需加载后的真实现场），不会出现
  *  「断言说有、适配器说没有」的两本账。 */
 export async function suggestNextMessage(input: SuggestNextInput): Promise<SuggestNextResult> {
   const { selection } = input;
@@ -90,6 +91,7 @@ export async function suggestNextMessage(input: SuggestNextInput): Promise<Sugge
     return fail("demo", "演示通道不拨号", "演示回放不产生真实调用——切一个真模型再按 Tab。");
   }
   try {
+    await ensureProviderKey(selectionProviderId(selection));
     assertProviderKeyConfigured(selectionProviderId(selection));
   } catch (error) {
     return fail(

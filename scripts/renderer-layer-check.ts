@@ -34,6 +34,8 @@ export const APP_TSX_LINE_CAP = 900;
 const DERIVED_RUNTIME_ALLOWLIST = new Set([
   "src/main/usage-ledger.ts",
   "src/agent/subflow.ts",
+  // run 状态机的纯投影（docs/run-state-machine.md）：零 Node 依赖，派生层 run.ts 直接 import。
+  "src/agent/run-state.ts",
   // 运行时面的读侧解析器：零 Node 依赖、与 CLI `--replay` 共用同一份形状校验，
   // 派生层 `runtime-face.ts` 靠它把 `session_meta_update.runtimeFace` 解成视图。
   "src/agent/runtime-face-log.ts",

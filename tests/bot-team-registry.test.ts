@@ -56,6 +56,10 @@ describe("BotTeamRegistry & @BotName 解析", () => {
     expect(parseBotMention("@user@domain.com hi")).toBeNull();
     expect(parseBotMention("@")).toBeNull();
     expect(parseBotMention("@ invalid")).toBeNull();
+    expect(parseBotMention("@页面助手 改标题")).toEqual({
+      handle: "页面助手",
+      body: "改标题",
+    });
   });
 
   it("Bot 与 Team 跨 reload 持久化，且强制孤立的 memory namespace 与 modelLock", async () => {
@@ -185,6 +189,9 @@ describe("BotTeamRegistry & @BotName 解析", () => {
     const bare = await reg.upsertBot({ id: "bare", name: "Bare" });
     expect(bare.allowedProjects).toEqual([]);
     expect(bare.allowedTools).toEqual([]);
+    const named = await reg.upsertBot({ id: "page-helper", name: "页面助手" });
+    expect(named.handle).toBe("页面助手");
+    expect(await reg.findBotByHandle("页面助手")).toMatchObject({ id: "page-helper" });
     const bareDispatch = await resolveBotOrTeamDispatch({
       registry: reg,
       message: "@Bare hi",

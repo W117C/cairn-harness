@@ -1,14 +1,16 @@
-// BYOK key 启动注入（M4b §2.1）：从 agent-runner 抽出为独立轻模块——
-// 原实现放在 agent-runner.ts（静态依赖链含 MCP SDK/LSP，测试环境动态导入约 20s），
-// provider-keys 单测为测本函数被迫导入整条重链而确定性超时（5s）。
-// 本模块只依赖 provider-keys 与轻量 provider 注册表：启动注入与测试两侧都不必为重依赖付导入成本。
+// 共享密钥激活逻辑，避免导入整个 agent-runner。
 import { customProviderKeyRoute, getProviderKey, PROVIDER_IDS } from "./provider-keys";
-import { customEnvKeyedProviders, envKeyOf } from "../providers/env-keys";
+import { customEnvKeyedProviders, envKeyOf, providerApiKey, loadScopedProviderKey } from "../providers/env-keys";
 import { customProviderById } from "../providers/registry";
 import type { DerivedCustomProvider } from "../providers/provider-config";
 
 // Only values injected by Cairn may be refreshed or removed. External env remains authoritative.
 const injectedValues = new Map<string, { provider: string; value: string; route: string | undefined }>();
+
+export function hasExternalProviderKey(envName: string): boolean {
+  const value = process.env[envName];
+  return !!value && injectedValues.get(envName)?.value !== value;
+}
 
 /** An app-injected key belongs to the route that activated it. External env values stay explicit. */
 export function customProviderKeyForRun(provider: DerivedCustomProvider): string | undefined {
@@ -30,6 +32,15 @@ export function revokeInjectedProviderKey(provider: string, keepEnv?: string): b
     }
   }
   return revoked;
+}
+
+/** 只为本次选中的服务读取凭据。自定义端点的密钥不得泄漏到其他工作区。 */
+export async function ensureProviderKey(provider: string): Promise<void> {
+  const name = envKeyOf(provider);
+  if (!name || providerApiKey(provider) || process.env[name]) return;
+  const custom = customProviderById(provider);
+  if (custom && await loadScopedProviderKey(provider, () => getProviderKey(provider, customProviderKeyRoute(custom)))) return;
+  await injectStoredProviderKey([provider]);
 }
 
 /** 把已存 key 注入各自 provider 的 env；外部 env 优先，Cairn 自己的旧注入可刷新/撤销。

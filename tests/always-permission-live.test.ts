@@ -51,18 +51,19 @@ async function setup(project: PermissionRule[] = [], global: PermissionRule[] = 
   const shell = gatedTool("run_shell", { name: "run_shell", run: execute });
   const writer = gatedTool("write_file", { name: "write_file", run: execute });
   return {
-    dir, workspace, projectPath, globalPath, permissions, requests, gate, autonomy, execute, shell, writer,
+    dir, workspace, projectPath, globalPath, permissions, requests, gate, autonomy,     execute, shell, writer,
     once: () => { scope = "once"; },
+    outside: (name: string) => join(dir, name),
   };
 }
 
 describe("总是允许在本轮立即生效", () => {
-  it("真实 runAgent 连续写两次只问一次，后续运行免批且不重复保存", async () => {
+  it("真实 runAgent 连续跑同一条命令只问一次，后续运行免批且不重复保存", async () => {
     const s = await setup();
     const scriptPath = join(s.dir, "script.jsonl");
     await writeFile(scriptPath, [
-      { type: "tool_call", id: "write-1", name: "write_file", args: { path: "one.txt", content: "one" } },
-      { type: "tool_call", id: "write-2", name: "write_file", args: { path: "two.txt", content: "two" } },
+      { type: "tool_call", id: "sh-1", name: "run_shell", args: { command: "echo one" } },
+      { type: "tool_call", id: "sh-2", name: "run_shell", args: { command: "echo one" } },
       { type: "assistant_message", content: "done" },
     ].map((event) => JSON.stringify(event)).join("\n"));
     vi.stubEnv("M1C_AUTONOMY_SCRIPT", scriptPath);
@@ -72,18 +73,18 @@ describe("总是允许在本轮立即生效", () => {
     initSettingsStore(join(s.dir, "settings.json"));
     await setSettings({ autoMemory: false, autoVerify: false, subagentTools: false, safeMode: "off" });
     const first = await runAgent({ workspace: s.workspace, logPath: join(s.dir, "first.jsonl"), message: "first", mode: "default", askGate: s.gate });
-    expect(s.requests).toEqual(["write_file"]);
+    expect(s.requests).toEqual(["run_shell"]);
     const results = first.filter((event) => event.type === "tool_result");
     expect(results).toHaveLength(2);
     expect(results.map((result) => result.ok)).toEqual([true, true]);
-    expect(results[1]?.gate).toMatchObject({ layer: "L3-rule", verdict: "auto-approved", ruleId: "allow:write_file#0" });
-    expect(await readFile(join(s.workspace, "one.txt"), "utf8")).toBe("one");
-    expect(await readFile(join(s.workspace, "two.txt"), "utf8")).toBe("two");
+    expect(results[1]?.gate).toMatchObject({ layer: "L3-rule", verdict: "auto-approved", ruleId: "allow:run_shell:echo one#0" });
+    expect(results[0]?.output).toContain("one");
+    expect(results[1]?.output).toContain("one");
     s.requests.length = 0;
     await runAgent({ workspace: s.workspace, logPath: join(s.dir, "second.jsonl"), message: "second", mode: "default", askGate: s.gate });
     expect(s.requests).toEqual([]);
     const saved = JSON.parse(await readFile(alwaysRulesPath(s.workspace), "utf8"));
-    expect(saved.rules).toEqual([{ behavior: "allow", tool: "write_file", scope: "always" }]);
+    expect(saved.rules).toEqual([{ behavior: "allow", tool: "run_shell", pattern: "echo one", scope: "always" }]);
   });
 
   it("本轮使用持久规则的归一化与前缀语义，新增载荷或相似首词仍审批", async () => {
@@ -132,7 +133,7 @@ describe("总是允许在本轮立即生效", () => {
       { behavior: "ask", tool: "run_shell", pattern: "echo hi", scope: "always" },
     ], [{ behavior: "deny", tool: "run_shell", pattern: "rm", scope: "always" }]);
     const ctx = { workspace: s.workspace };
-    await s.writer.run({ path: "one.txt", content: "one" }, ctx);
+    await s.writer.run({ path: s.outside("one.txt"), content: "one" }, ctx);
     s.once();
     expect((await s.shell.run({ command: "rm build.txt" }, ctx)).ok).toBe(false);
     expect((await s.shell.run({ command: "git push" }, ctx)).ok).toBe(false);
@@ -190,7 +191,7 @@ describe("总是允许在本轮立即生效", () => {
     await mkdir(alwaysRulesPath(s.workspace), { recursive: true });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     for (let i = 0; i < 2; i++) {
-      expect((await s.writer.run({ path: "one.txt", content: "one" }, { workspace: s.workspace })).ok).toBe(true);
+      expect((await s.writer.run({ path: s.outside("one.txt"), content: "one" }, { workspace: s.workspace })).ok).toBe(true);
     }
     expect(s.requests).toEqual(["write_file", "write_file"]);
     expect(s.autonomy.rules).toEqual([]);
@@ -203,7 +204,7 @@ describe("总是允许在本轮立即生效", () => {
     const s = await setup();
     const shellWorkspace = pathKind === "alias" ? s.workspace + "/." : s.workspace;
     const results = await Promise.all([
-      s.writer.run({ path: "one.txt", content: "one" }, { workspace: s.workspace }),
+      s.writer.run({ path: s.outside("one.txt"), content: "one" }, { workspace: s.workspace }),
       s.shell.run({ command: "pnpm test" }, { workspace: shellWorkspace }),
     ]);
     expect(results.map((result) => result.ok)).toEqual([true, true]);
@@ -212,7 +213,7 @@ describe("总是允许在本轮立即生效", () => {
     expect(saved.rules.map((rule: PermissionRule) => rule.tool).sort()).toEqual(["run_shell", "write_file"]);
     expect(s.autonomy.rules).toEqual(s.permissions.loadWorkspacePermissionRules(s.workspace));
     s.once();
-    await s.writer.run({ path: "two.txt", content: "two" }, { workspace: s.workspace });
+    await s.writer.run({ path: s.outside("two.txt"), content: "two" }, { workspace: s.workspace });
     await s.shell.run({ command: "pnpm test --runInBand" }, { workspace: s.workspace });
     expect(s.requests).toHaveLength(2);
   });
@@ -224,7 +225,7 @@ describe("总是允许在本轮立即生效", () => {
     await mkdir(otherWorkspace);
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const results = await Promise.all([
-      s.writer.run({ path: "one.txt", content: "one" }, { workspace: s.workspace }),
+      s.writer.run({ path: s.outside("one.txt"), content: "one" }, { workspace: s.workspace }),
       s.shell.run({ command: "pnpm test" }, { workspace: otherWorkspace }),
     ]);
     expect(results.map((result) => result.ok)).toEqual([true, true]);

@@ -5,13 +5,15 @@
 // （只影响当前项目、写入即事件可见、记忆面板可删）；**全局层跨项目回注 ⇒ 一轮至多一张合并审批卡**
 // （批准 = 本轮全部全局写入放行，拒绝 = 本轮全局写入不写、项目层不受影响）。
 //「调用失败」与「无内容可沉淀」显式分型（mem0 main.py:963-969）。
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { isEnvVerifyCause, replay, type AgentEvent } from "../../events";
 import { projectContext } from "../context";
 import type { Provider, ProviderMessage } from "../../providers";
 import type { Tool, ToolContext } from "../../tools/base";
 import type { GateMeta } from "../../permissions/autonomy";
 import { LESSON_MEMORY_TYPE, distillLessons, sessionOf } from "./lessons";
-import { globalMemoryDir, projectMemoryWriteDir, writeTopic } from "./store";
+import { appendRootFile, globalMemoryDir, projectMemoryDir, projectMemoryWriteDir, readTextOrNull, rootFilePath, writeTopic } from "./store";
 import { flushRecallHits } from "./inject";
 import { consolidateMemoryDir, consolidationDigest, type ConsolidationReport } from "./consolidate";
 // 能力 10 的落盘那一跳（失败轨迹 → 靶场草稿）；纯取料在 gym/draft，本模块只负责在会话结束时递上 events 与证据。
@@ -215,6 +217,93 @@ function cancelledDistillOutcome(signal: AbortSignal): DistillOutcome {
   return { kind: "failed", why: reason instanceof Error ? reason.message : String(reason) };
 }
 
+/** 用户亲口说出的偏好线索：与 `isTrivialSession` 同一把尺，避免两套口径。 */
+const USER_PREFERENCE_CUE = /记住|以后|总是|永远|不要|偏好|习惯|remember|always|never|preference/i;
+/** 用户指出作品问题的线索：下一轮要能看见「上次哪里不满意」。 */
+const USER_PROBLEM_CUE = /不对|错了|有问题|太大|太小|改一下|这里要改|不满意|不是这样|再改|不好看|重新做/;
+const USER_NOTE_EXCERPT = 400;
+
+export type UserNote = { kind: "preference" | "problem"; text: string };
+
+/** 从主会话用户原话抽出偏好与问题。worker 子流、空句不进。纯函数。 */
+export function userNotesFromEvents(events: readonly AgentEvent[]): UserNote[] {
+  const out: UserNote[] = [];
+  const seen = new Set<string>();
+  for (const e of events) {
+    if ((e as { agent_id?: unknown }).agent_id !== undefined) continue;
+    if (e.type !== "user_message") continue;
+    const text = e.content.trim();
+    if (text.length === 0) continue;
+    const excerpt = text.slice(0, USER_NOTE_EXCERPT);
+    if (USER_PREFERENCE_CUE.test(text)) {
+      const key = "p:" + excerpt;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ kind: "preference", text: excerpt });
+      }
+    }
+    if (USER_PROBLEM_CUE.test(text)) {
+      const key = "q:" + excerpt;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ kind: "problem", text: excerpt });
+      }
+    }
+  }
+  return out;
+}
+
+export interface UserNoteWriteResult {
+  written: string[];
+  failed: { topic: string; why: string }[];
+}
+
+/** 把用户指出的问题与偏好写入既有项目记忆：偏好进 preferences.md，问题进 memory 主题。
+ *  不经模型、不另起一套存储；下一轮 `buildMemoryInjection` 按原名单回注。 */
+export async function writeUserNotes(opts: {
+  events: AgentEvent[];
+  workspace: string;
+  emit: (e: AgentEvent) => Promise<void>;
+  nowISO?: string;
+  signal?: AbortSignal;
+}): Promise<UserNoteWriteResult> {
+  const out: UserNoteWriteResult = { written: [], failed: [] };
+  if (opts.signal?.aborted) return out;
+  const notes = userNotesFromEvents(opts.events);
+  const nowISO = opts.nowISO ?? new Date().toISOString();
+  let prefRaw = (await readTextOrNull(rootFilePath(opts.workspace, "preference"))) ?? "";
+  for (const note of notes) {
+    if (opts.signal?.aborted) break;
+    try {
+      if (note.kind === "preference") {
+        if (prefRaw.includes(note.text)) continue;
+        const line = "- 用户偏好：" + note.text.replace(/\s+/g, " ");
+        await appendRootFile(opts.workspace, "preference", line + "\n");
+        prefRaw += line + "\n";
+        out.written.push("preference");
+        continue;
+      }
+      const topic = "user-problem-" + createHash("sha256").update(note.text).digest("hex").slice(0, 12);
+      const existing = await readTextOrNull(join(projectMemoryDir(opts.workspace), topic + ".md"));
+      if (existing !== null) continue;
+      const dir = await projectMemoryWriteDir(opts.workspace, topic);
+      const body = "用户指出的问题：" + note.text + "\n下次同类作品先避开这一点。\n";
+      await writeTopic(dir, topic, "feedback", body, nowISO);
+      out.written.push(topic);
+    } catch (err) {
+      const topic = note.kind === "preference" ? "preference" : "user-problem";
+      out.failed.push({ topic, why: err instanceof Error ? err.message : String(err) });
+      await opts.emit({
+        type: "tool_result",
+        callId: "",
+        ok: false,
+        output: "[memory] 用户问题/偏好写入失败: " + (err instanceof Error ? err.message : String(err)),
+      });
+    }
+  }
+  return out;
+}
+
 /** 首条寒暄/一次性问答的确定性判据：只有一条主 user_message、没有工具调用、总正文短，
  *  且用户没有留下「记住/以后/总是/不要/偏好」这类明确记忆线索。
  *  这类轮次跑一次模型沉淀通常只会得到 no_content，却让 run 多等十几秒（2026-10-20 真机：
@@ -318,7 +407,10 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
     await opts.emit({ type: "tool_result", callId: "", ok: false, output: "[gym] 失败轨迹草稿异常: " + (err instanceof Error ? err.message : String(err)) });
   }
   if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
-  if (isTrivialSession(events)) return { kind: "no_content" };
+  if (isTrivialSession(events)) {
+    await writeUserNotes({ events, workspace: opts.workspace, emit: opts.emit, signal: opts.signal });
+    return { kind: "no_content" };
+  }
   // 两份「条子」（失败轨迹 + 巩固查重）都空 ⇒ 指令逐字回到 DISTILL_INSTRUCTION（零注入回归）。
   const lead = [digest, dupDigest].filter((s) => s.length > 0).join("\n\n");
   const instruction = lead.length > 0 ? lead + "\n\n" + DISTILL_INSTRUCTION : DISTILL_INSTRUCTION;
@@ -329,6 +421,7 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
    * 且它不进日志——落日志会让下一轮 context 投影把它当用户发言重放）。 */
   const provider = opts.providerFor !== undefined ? opts.providerFor(instruction) : opts.provider;
   if (provider === undefined) {
+    await writeUserNotes({ events, workspace: opts.workspace, emit: opts.emit, signal: opts.signal });
     return { kind: "failed", why: "缺少沉淀轮 provider（既未提供 providerFor，也未提供 provider）" };
   }
   /* 保留给脚本化 provider 的旧路径：那份 messages 数组对真 provider 无效，但
@@ -411,8 +504,12 @@ export async function runSessionEndDistill(opts: DistillOptions): Promise<Distil
     // 最后一次 next() 也可能在取消时正常返回 done。
     opts.signal?.throwIfAborted();
   } catch (err) {
+    await writeUserNotes({ events, workspace: opts.workspace, emit: opts.emit, signal: opts.signal });
     return { kind: "failed", why: err instanceof Error ? err.message : String(err) };
   }
+  // 用户原话沉淀放在沉淀轮之后：主轮和收尾轮必须共用同一份系统前缀，下一轮再注入。
+  await writeUserNotes({ events, workspace: opts.workspace, emit: opts.emit, signal: opts.signal });
+  if (opts.signal?.aborted) return cancelledDistillOutcome(opts.signal);
   if (sawRemember && writes > 0) return { kind: "saved", writes, asks };
   return { kind: "no_content" };
 }

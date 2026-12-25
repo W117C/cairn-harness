@@ -8,6 +8,7 @@ import {
   type BotDefinition,
   type TeamDefinition,
 } from "../agent/bots";
+import { botHandleFromName, isBotHandle } from "../agent/bot-handle";
 import { writeFileAtomic } from "../atomic-write";
 import { isIsoTimestamp as isTimestamp, isSafeRegistryId as isSafeId } from "../is-iso-timestamp";
 import { isRecord } from "../is-record";
@@ -71,7 +72,7 @@ function assertNonEmptyText(value: unknown, field: string): asserts value is str
 function assertHandle(value: unknown): asserts value is string {
   if (
     typeof value !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/.test(value) ||
+    !isBotHandle(value) ||
     value.length > MAX_NAME_LENGTH
   ) {
     throw new Error(`Bot/Team handle 非法: ${JSON.stringify(value)}`);
@@ -193,9 +194,7 @@ function cloneTeam(team: TeamDefinition): TeamDefinition {
 }
 
 function defaultHandleFromName(name: string, fallbackId: string): string {
-  const cleaned = name.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[._-]+|[._-]+$/g, "");
-  if (cleaned.length > 0 && /^[A-Za-z0-9]/.test(cleaned)) return cleaned;
-  return sanitizeBotId(fallbackId);
+  return botHandleFromName(name, sanitizeBotId(fallbackId));
 }
 
 /**

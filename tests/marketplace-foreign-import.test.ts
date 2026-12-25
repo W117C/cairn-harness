@@ -31,9 +31,11 @@ import {
   type InstalledPluginRecord,
 } from "../src/main/plugin-install-registry";
 import {
+  loadAnthropicPlugins,
   loadMarketplaceWithCuratedFallback,
   marketplaceSourceConfigFromEnv,
 } from "../src/main/plugin-marketplace-store";
+import { ANTHROPIC_PLUGINS_REPO, parsePluginSource, samePluginSourceIdentity } from "../src/main/plugin-source";
 import { pluginDirectorySha256 } from "../src/main/plugin-local-stage";
 
 const NOW = Date.parse("2026-12-16T02:00:00.000Z");
@@ -225,6 +227,38 @@ describe("unified GitHub HTTPS normalization & staging", () => {
         lookup: async () => ["140.82.114.4"],
       })).rejects.toThrow();
     }
+  });
+});
+
+describe("Anthropic GitHub discovery", () => {
+  it("keeps only direct official children and rejects an invalid feed", async () => {
+    const plugin = { name: "code-review", source: "./plugins/code-review", description: "Review" };
+    const plugins = [plugin, plugin, { ...plugin, source: "../escape" },
+      { ...plugin, name: "external", source: { source: "url", url: "https://example.com" } },
+      { ...plugin, name: "../escape", source: "./plugins/../escape" }];
+    expect(await loadAnthropicPlugins(async () => Response.json({ name: "claude-plugins-official", plugins })))
+      .toEqual([{ name: "code-review", description: "Review" }]);
+    await expect(loadAnthropicPlugins(async () => Response.json({ plugins }))).rejects.toThrow();
+  });
+
+  it("stages and fingerprints only the selected directory, keeping source identity on reload", async () => {
+    const staged = await stageGitPlugin({
+      repositoryUrl: ANTHROPIC_PLUGINS_REPO, ref: "main", subdir: "plugins/code-review",
+      destination: join(scratch(), "clone"), lookup: async () => ["140.82.114.4"],
+      runGit: async (args) => {
+        if (!args.includes("clone")) return COMMIT;
+        writeFileTree(args.at(-1)!, "plugins/code-review/.claude-plugin/plugin.json", '{"name":"code-review"}');
+        writeFileTree(args.at(-1)!, "plugins/other/file.txt", "unrelated");
+        return "";
+      },
+    });
+    expect(staged.root).toMatch(/plugins\/code-review$/);
+    expect(staged.packageSha256).toBe(await pluginDirectorySha256(staged.root));
+    expect(parsePluginSource(staged.source)).toEqual(staged.source);
+    const other = parsePluginSource({ ...staged.source, subdir: "plugins/other" });
+    expect(samePluginSourceIdentity(other, staged.source)).toBe(false);
+    expect(() => parsePluginSource({ ...staged.source, subdir: "plugins/../escape" })).toThrow();
+    expect(() => parsePluginSource({ ...staged.source, repositoryUrl: "https://example.com/other" })).toThrow();
   });
 });
 

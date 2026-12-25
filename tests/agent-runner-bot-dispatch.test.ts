@@ -86,6 +86,7 @@ it("runtime：@BotName 派发按 body 运行、锁模型、摘工具、写唯一
   expect(toolNames).not.toContain("write_file");
   expect(toolNames).not.toContain("run_shell");
   expect(JSON.stringify(body.messages)).toContain("检查 src 目录");
+  expect(JSON.stringify(body.messages)).toContain("角色：implement");
   expect(JSON.stringify(body.messages)).not.toContain("@Coder 检查 src 目录");
 
   const events = await replay(logPath);
@@ -103,6 +104,40 @@ it("runtime：@BotName 派发按 body 运行、锁模型、摘工具、写唯一
   };
   expect(spend.version).toBe(1);
   expect(spend.spent[`bot:${bot.id}`]).toBeGreaterThan(0);
+});
+
+it("runtime：中文句柄 @页面助手 派发并注入该 Bot 的记忆", async () => {
+  const env = await setup("cairn-agent-bot-zh-");
+  const bot = await env.registry.upsertBot({
+    id: "page-helper",
+    name: "页面助手",
+    role: "research",
+    allowedProjects: [env.workspace],
+    allowedTools: ["read_file"],
+    memoryNamespace: "page-ns",
+  });
+  expect(bot.handle).toBe("页面助手");
+  await mkdir(join(env.memoryRoot, "bots", "page-ns"), { recursive: true });
+  await writeFile(join(env.memoryRoot, "bots", "page-ns", "MEMORY.md"), "- ZH_BOT_MEMORY_CANARY 只在页面助手作用域\n", "utf8");
+  await writeFile(join(env.memoryRoot, "MEMORY.md"), "- GLOBAL_MEMORY_CANARY 不应进 Bot 上下文\n", "utf8");
+
+  const logPath = join(env.root!, "zh-session.jsonl");
+  const result = await handleAgentRun(
+    { message: "@页面助手 改标题", mode: "auto", requestId: "req-zh-1" },
+    { workspace: env.workspace, logPath },
+  );
+  expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
+  expect(env.requests).toHaveLength(1);
+  const all = JSON.stringify(env.requests[0]!.messages);
+  expect(all).toContain("改标题");
+  expect(all).toContain("ZH_BOT_MEMORY_CANARY");
+  expect(all).not.toContain("GLOBAL_MEMORY_CANARY");
+  const events = await replay(logPath);
+  const userEvents = events.filter((e) => e.type === "user_message");
+  expect(userEvents[0]).toMatchObject({
+    type: "user_message",
+    origin: { kind: "bot_dispatch", requestId: "req-zh-1", botId: bot.id, handle: "页面助手" },
+  });
 });
 
 it("runtime：记忆根按 Bot namespace 隔离，全局层 canary 不泄漏", async () => {
@@ -296,6 +331,8 @@ it("runtime：@TeamName 派发落到 leadBot，并记录 teamId 与 team 花费�
     content: "出方案",
     origin: { kind: "bot_dispatch", requestId: "req-team-1", botId: lead.id, teamId: team.id, handle: "AlphaTeam" },
   });
+  expect(JSON.stringify(env.requests[0]!.messages)).toContain("Alpha Team");
+  expect(JSON.stringify(env.requests[0]!.messages)).toContain("TeamMember");
   const spend = JSON.parse(await readFile(join(env.appData, "bot-spend.json"), "utf8")) as {
     spent: Record<string, number>;
   };

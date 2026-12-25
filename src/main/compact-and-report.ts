@@ -1,3 +1,4 @@
+import { ensureProviderKey } from "./provider-key-inject";
 // 会话收束面的两类产物 + 安全模式解析——拆分面（同 provider-key-inject 先例）：实现从
 // agent-runner.ts 搬来本轻模块，装配根按原路径继续导出，调用方零改动。
 //   · M1d 手动压缩：摘要器 CAIRN_API_KEY → GLM；缺 key 且 M1D_COMPACTION_DEMO=1 → 冻结 mock；
@@ -13,7 +14,8 @@ import { buildSecurityReport } from "../agent/security/scan";
 import { store } from "./settings-handlers";
 import { acquireSessionRunLock } from "./session-lock";
 import { sessionSummarizerFor } from "./provider-assembly";
-import { providerKindFromEnv, resolveMainModel } from "./provider-runtime";
+import { scriptedMainModelPath } from "./demo-scripted";
+import { providerKindFromEnv, resolveMainModel, selectionProviderId } from "./provider-runtime";
 import { readSessionPreferences } from "./session-preferences";
 
 // ---- M1d：/compact 手动入口（压缩必出卡，走 BUILTIN_PROMPTS 内置模板）----
@@ -92,6 +94,7 @@ async function compactSessionLogLocked(
     legacyEnvModel: process.env.CAIRN_MODEL,
     ...(prefs?.model !== undefined ? { requestModel: prefs.model } : {}),
   });
+  if (selection.kind !== "demo" && scriptedMainModelPath() === null) await ensureProviderKey(selectionProviderId(selection));
   const summarizer = selection.kind !== "demo"
     ? (sessionSummarizerFor(selection) ?? (demo ? createMockSummarizer(DEMO_SUMMARY) : undefined))
     : process.env.CAIRN_API_KEY

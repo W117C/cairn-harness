@@ -45,7 +45,7 @@ export function parseBotMention(message: string): ParsedBotMention | null {
   const trimmed = message.trimStart();
   if (!trimmed.startsWith("@")) return null;
   const match = trimmed.match(
-    /^@([A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)(?:[:：,]?(?=\s|$))([\s\S]*)$/,
+    /^@([\p{L}\p{N}][\p{L}\p{N}_-]*(?:\.[\p{L}\p{N}_-]+)*)(?:[:：,]?(?=\s|$))([\s\S]*)$/u,
   );
   if (!match) return null;
   const handle = match[1]!;

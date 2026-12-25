@@ -148,6 +148,11 @@ export const CRITICAL_DENIAL_LIMIT = 3;
 export interface ModePolicy {
   /** 写向是否逐笔审批（default/read-only 是；guided/auto 否）。 */
   readonly writeAsk: boolean;
+  /** 工作区内的**文件写**（write_file / edit_file / apply_patch）是否免逐次审批。
+   *  只有 default 档开：改工作区内的文件有覆盖前快照兜底（tool_result.snapshotId → file_restored 可撤回），
+   *  逐次审批对「判断不了 edit 该不该批」的用户只是无脑点允许；shell / 网络 / 工作区外
+   *  照旧走 writeAsk 与风险层。2026-12-23 业主裁决。 */
+  readonly workspaceWriteAuto: boolean;
   /** 是否吃「本会话允许这类」的记忆快捷（auto 不吃：它本来就没有逐笔卡可跳，断路器因此零计数）。 */
   readonly scopeMemory: boolean;
   /** 风险层送审线。 */
@@ -161,11 +166,11 @@ export interface ModePolicy {
 
 const MODE_POLICY: Record<PermissionMode, ModePolicy> = {
   // 只读档的写向在 L0 就被摘除，这一行只兜住"写向漏到 L3"的路径（同默认档口径，不静默放行）。
-  "read-only": { writeAsk: true, scopeMemory: true, riskAskAt: "high", askNothing: false, label: "只读档" },
-  default: { writeAsk: true, scopeMemory: true, riskAskAt: "high", askNothing: false, label: "默认档" },
-  guided: { writeAsk: false, scopeMemory: true, riskAskAt: "medium", askNothing: false, label: "引导档" },
-  auto: { writeAsk: false, scopeMemory: false, riskAskAt: "high", askNothing: false, label: "自主档" },
-  "full-access": { writeAsk: false, scopeMemory: false, riskAskAt: "critical", askNothing: true, label: "完全允许档" },
+  "read-only": { writeAsk: true, workspaceWriteAuto: false, scopeMemory: true, riskAskAt: "high", askNothing: false, label: "只读档" },
+  default: { writeAsk: true, workspaceWriteAuto: true, scopeMemory: true, riskAskAt: "high", askNothing: false, label: "默认档" },
+  guided: { writeAsk: false, workspaceWriteAuto: false, scopeMemory: true, riskAskAt: "medium", askNothing: false, label: "引导档" },
+  auto: { writeAsk: false, workspaceWriteAuto: false, scopeMemory: false, riskAskAt: "high", askNothing: false, label: "自主档" },
+  "full-access": { writeAsk: false, workspaceWriteAuto: false, scopeMemory: false, riskAskAt: "critical", askNothing: true, label: "完全允许档" },
 };
 
 /** 导出给对账判卷：表必须**恰好**覆盖 `PERMISSION_MODES`（少一档 = 编译不过 + 判卷红）。 */
@@ -312,6 +317,47 @@ export { isMcpScopedName };
 /** 这次调用算不算写向：MCP 只有 server 自己标了 readOnlyHint 才算读（fail-closed），
  *  其余（写注解 / 无注解 / 注解里根本没有 readOnly 字段）都按写管；非 MCP 走静态写向表。
  *  入参是 `string` 而非 `ToolName`：MCP 的 scoped 名不在那个联合里，规格面按名判时也拿的是裸名。 */
+/** 免逐次审批的文件写三件套（default 档工作区内写）：
+ *  只有这三把的目标可以静态归位到工作区；shell / MCP / 未登记名字不在其列，照旧走逐次审批。 */
+const WORKSPACE_FILE_WRITE_TOOLS: ReadonlySet<string> = new Set(["write_file", "edit_file", "apply_patch"]);
+
+/** 这次文件写调用的目标是否**全部**落在工作区内（default 档免逐次审批的判据）。
+ *  取料复用与冻结闸同一套口径：`args.path`（write_file / edit_file）与补丁逐段路径（apply_patch）。
+ *  返回 false = 不能确认全在工作区 ⇒ 照旧逐次审批（fail-closed）：
+ *  ① 相对路径归一后仍在工作区内（`relTargetKeyOf` 非 null）——绝对路径里的 `..` 逃逸也被它挡住；
+ *  ② 绝对路径必须落在 `workspace` 前缀内；workspace 未接线时绝对路径一律不免批；
+ *  ③ 取不出目标（路径缺失 / 畸形补丁）不算「安全」，退回逐次审批。
+ *  高风险目标（`.env`、`.git/hooks` 等 pathRisk=high）不在这里挡——风险层先于此分支出卡。 */
+function workspaceFileWriteTargets(tool: string, args: Record<string, unknown>, workspace?: string): boolean {
+  if (!WORKSPACE_FILE_WRITE_TOOLS.has(tool)) return false;
+  const raws: string[] = [];
+  if (tool === "apply_patch") {
+    if (typeof args.patch !== "string") return false;
+    let files: PatchFile[];
+    try {
+      files = parsePatch(args.patch);
+    } catch {
+      return false;
+    }
+    for (const f of files) raws.push(f.path);
+  } else if (typeof args.path === "string" && args.path !== "") {
+    raws.push(args.path);
+  }
+  if (raws.length === 0) return false;
+  const wsPrefix = workspace !== undefined ? posix.normalize(workspace) : undefined;
+  for (const raw of raws) {
+    if (relTargetKeyOf(raw) !== null) continue;
+    // 归一失败 = 绝对路径（`..` 逃逸返回 null 的两条路已在下面统一处理为不免批——
+    // 绝对路径要靠 workspace 前缀判，`..` 相对路径直接不配）。
+    if (typeof raw === "string" && raw.startsWith("/") && wsPrefix !== undefined) {
+      const norm = posix.normalize(raw);
+      if (norm === wsPrefix || norm.startsWith(wsPrefix.endsWith("/") ? wsPrefix : wsPrefix + "/")) continue;
+    }
+    return false;
+  }
+  return true;
+}
+
 export function isWriteCall(tool: string, mcp?: McpGrade): boolean {
   if (mcp === undefined) return isSideEffectTool(tool);
   return !(mcp.annotated && mcp.readOnly === true);
@@ -733,6 +779,26 @@ export function evaluate(
     const scopeAllowed = policy.scopeMemory && risk !== "high" && risk !== "critical" && !s.breakerTripped && !isNetworkCommandCall(tool, args) && s.sessionScopes.has(key);
     if (scopeAllowed) {
       return { verdict: "approve", layer: "L3-scope", risk, auto: { source: "session_scope", ruleId: key } };
+    }
+    // default 档的工作区内文件写免逐次审批（2026-12-23 业主裁决）：改工作区内的文件有覆盖前
+    // 快照兜底（snapshotId → file_restored 可撤回），逐次审批对判断不了 edit 内容的用户只是
+    // 无脑点允许。安全网不在这里的四处：
+    //  · 风险层先于此分支：敏感路径（.env / .git/hooks）、模型 requires_approval、沙箱降级
+    //    都把 risk 抬到 high/critical ⇒ 走不到这里，照旧出卡；
+    //  · 目标不全在工作区（绝对路径出界 / `..` 逃逸 / 补丁读不出）⇒ 退回逐次审批；
+    //  · 断路器触发 ⇒ 整档退回逐次审批（与 scope 记忆同一闸）；
+    //  · 方案门（L0）与冻结判卷面（L0）在这之前已经各自拦过一遍。
+    //  · 无人值守不免批：审批门在管道/CI/--unattended 下当场按拒绝收束的契约不因免批被绕开
+    //    ——免批省的是「人点允许」这一步，无人值守本来就没有人可问，维持 fail-closed。
+    if (
+      policy.workspaceWriteAuto
+      && s.unattended !== true
+      && !s.breakerTripped
+      && risk !== "high"
+      && risk !== "critical"
+      && workspaceFileWriteTargets(tool, args, s.workspace)
+    ) {
+      return { verdict: "approve", layer: "L3-mode", risk, auto: { source: "mode" } };
     }
     if (askEachWrite) {
       return {

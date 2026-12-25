@@ -24,7 +24,7 @@ function statusOf(value: string): AgentRuntimeStatus {
 }
 
 function eventThreadId(event: Extract<AgentEvent, { type: "agent_spawned" | "agent_status" | "agent_message" | "agent_result" }>): string {
-  return event.thread_id ?? event.agent_id;
+  return event.thread_id ?? event.agent_id ?? "";
 }
 
 function timestamp(event: AgentEvent): number {
@@ -89,6 +89,7 @@ export function projectAgentThreads(
     }
 
     if (event.type === "agent_status") {
+      if (event.agent_id === undefined || event.agent_id === "") continue; // 主会话终态（run-state §5）不是 worker 线程
       const threadId = eventThreadId(event);
       const record = ensure(threadId, event.agent_id, timestamp(event));
       const next = statusOf(event.status);

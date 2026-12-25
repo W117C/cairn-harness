@@ -100,8 +100,12 @@ describe("接线：两道闸共用同一份派生，且不许再抄第三份解�
     // 原写法把**整个实参表**钉死，于是加一个与本断言无关的参数就红。
     // 原意是「runModel 这一档必须递进编排器」⇒ 前两个实参仍逐字钉住，尾部允许追加。
     expect(t, "run 的解析没递进编排器 ⇒ 同上").toMatch(/orchestratorExtras\(a\.sandbox, a\.runModel[^)]*\)/);
-    expect(t, "逐请求指定的模型没进 buildSessionOrchestrator ⇒ 会话闸看不到本 run 真拨的档").toMatch(
-      /\.\.\.\(opts\.modelSelection \? \{ runModel: opts\.modelSelection \} : \{\}\)/);
+    expect(t, "本次请求的模型必须优先于设置盘").toContain(
+      "const resolvedRunModel = opts.modelSelection ?? resolveRunModel(await store().get());");
+    expect(t, "按需取密钥与会话预算必须使用同一次解析的模型").toContain(
+      "await ensureProviderKey(selectionProviderId(resolvedRunModel));");
+    const assembly = t.slice(t.indexOf("orchestrator = await buildSessionOrchestrator({"), t.indexOf("const runOrchestrator = orchestrator!"));
+    expect(assembly, "会话闸必须拿到本次请求的模型").toContain("runModel: resolvedRunModel,");
     // 反向：把闸的键退回设置盘字段（旧写法）必须当场红，而不是靠人记得。
     expect(t).not.toMatch(/priceModel: s\.model/);
     expect(g).not.toMatch(/const model = \(await store\(\)\.get\(\)\)\.model/);

@@ -19,6 +19,7 @@ import {
   NO_BACKEND_ERROR,
   SECRET_PLACEHOLDER,
   getPluginSecret,
+  installLocalFilePluginSecretBackend,
   installSafeStorageBackend,
   putPluginSecret,
   secretKey,
@@ -155,5 +156,15 @@ describe("插件敏感值（safeStorage）", () => {
     expect(cfg.includes(SECRET)).toBe(false);
     expect(cfg.includes(SECRET_PLACEHOLDER)).toBe(true);
     expect(cfg.includes("https://example.test")).toBe(true);
+  });
+
+  it("local-file 后端以 0600 落盘并可往返，不碰 safeStorage", async () => {
+    const localPath = join(dir, "plugin-secrets.local.json");
+    expect(installLocalFilePluginSecretBackend(localPath)).toBe(true);
+    expect(await putPluginSecret("office", "token", SECRET)).toEqual({ ok: true });
+    expect(await getPluginSecret("office", "token")).toBe(SECRET);
+    const raw = await readFile(localPath, "utf8");
+    expect(raw.includes(SECRET)).toBe(true);
+    expect((await stat(localPath)).mode & 0o777).toBe(0o600);
   });
 });

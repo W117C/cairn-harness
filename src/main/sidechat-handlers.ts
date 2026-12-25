@@ -1,3 +1,4 @@
+import { ensureProviderKey } from "./provider-key-inject";
 // M2f 辅助对话（sidechat）IPC 面——拆分面（同 provider-key-inject 先例）：实现从 agent-runner.ts
 // 搬来本轻模块，装配根按原路径继续导出，调用方零改动。
 // 独立会话：own JSONL 文件组 + own loop + own 上下文；写向工具从工具表摘除（只读白名单硬闸）。
@@ -98,6 +99,7 @@ export async function handleSidechatAsk(
   try {
     const dir = requireSessionsDir();
     const parentId = over.parentSessionId ?? (await store().get()).currentSession ?? "";
+    if (!over.model) await ensureProviderKey("glm");
     const picked = resolveSidechatModel(over.model);
     if (picked.error) return { ok: false, error: picked.error };
     // 旁路的工作区必须跟**父会话**走。旧实现用 `currentWorkspace()`（= 最近一次 run 的工作区）：

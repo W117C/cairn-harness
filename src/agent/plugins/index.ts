@@ -59,6 +59,7 @@ export {
   type UserConfigField,
 } from "./manifest";
 export {
+  installLocalFilePluginSecretBackend,
   installSafeStorageBackend,
   setPluginSecretBackend,
   pluginSecretBackend,

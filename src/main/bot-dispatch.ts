@@ -47,6 +47,26 @@ export interface ResolvedBotDispatch {
   memoryDir: string;
 }
 
+/** 派发给模型的身份说明：日志仍只记用户原话，避免把内部角色说明写进转录。 */
+export function botDispatchPreamble(resolved: ResolvedBotDispatch): string {
+  const bot = resolved.bot;
+  const lines = [
+    `你现在是智能体「${bot.name}」（@${bot.handle}）。角色：${bot.role}。`,
+  ];
+  if (resolved.team !== undefined) {
+    lines.push(`你是团队「${resolved.team.name}」的负责人，先分工再动手。成员：`);
+    if (resolved.members.length === 0) {
+      lines.push("- （当前没有可调用的成员）");
+    } else {
+      for (const member of resolved.members) {
+        lines.push(`- ${member.name}（@${member.handle}）：${member.role}`);
+      }
+    }
+    lines.push("需要成员动手时用 spawn_agent 把任务交出去，并用 wait_for_agents 收回结果。用户拍板前不要宣称作品已经完成。");
+  }
+  return lines.join("\n");
+}
+
 export type BotDispatchBlockReason =
   | "not-found"
   | "no-mention"

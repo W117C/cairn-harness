@@ -80,7 +80,10 @@ const LAYER_CASES: readonly {
   { name: "ask 规则命中", expected: "L2-ask-rule", cause: { verdict: "ask", risk: "none" }, reasonContains: "ask 规则命中", run: () => evaluate("run_shell", { command: "git push origin" }, session({ mode: "auto", rules: [rule({ behavior: "ask", pattern: "git push" })] })) },
   { name: "allow 规则放行", expected: "L3-rule", cause: { verdict: "approve", risk: "none", auto: { source: "rule", ruleId: "allow:run_shell:pnpm lint#1" } }, run: () => evaluate("run_shell", { command: "pnpm lint" }, session({ mode: "auto", rules: [rule({ behavior: "allow", pattern: "pnpm lint", id: "allow:run_shell:pnpm lint#1" })] })) },
   { name: "session_kind 记忆放行", expected: "L3-scope", cause: { verdict: "approve", risk: "none", auto: { source: "session_scope", ruleId: scopeKey("run_shell", { command: "pnpm test" }) } }, run: () => evaluate("run_shell", { command: "pnpm test" }, session({ mode: "default", sessionScopes: new Set([scopeKey("run_shell", { command: "pnpm test" })]) })) },
-  { name: "默认档写向逐次审批", expected: "L3-mode", cause: { verdict: "ask", risk: "none" }, reasonEquals: "默认档逐次审批", run: () => evaluate("write_file", { path: "a.ts" }, session({ mode: "default" })) },
+  // 2026-12-23 裁决：default 档工作区内文件写免逐次审批（快照可撤回）——write_file 在此层
+  // 直接 approve，auto 来源是 mode；逐次审批的 L3-mode 出口由命令那格继续钉住。
+  { name: "默认档工作区内文件写免批", expected: "L3-mode", cause: { verdict: "approve", risk: "none", auto: { source: "mode" } }, run: () => evaluate("write_file", { path: "a.ts" }, session({ mode: "default" })) },
+  { name: "默认档命令逐次审批", expected: "L3-mode", cause: { verdict: "ask", risk: "none" }, reasonEquals: "默认档逐次审批", run: () => evaluate("run_shell", { command: "echo hi" }, session({ mode: "default" })) },
   // ★ 断路器那一因（原来没有用例）：连续自动放行达上限后降级为逐次审批。
   // 与上面那条**同层同 verdict**，只靠层分不出来 ⇒ 分它的是那句「断路器触发」。
   { name: "断路器触发：连续自动放行达上限 ⇒ 降级为逐次审批", expected: "L3-mode", cause: { verdict: "ask", risk: "none" }, reasonContains: "断路器触发", run: () => evaluate("write_file", { path: "a.ts" }, session({ mode: "default", breakerTripped: true })) },

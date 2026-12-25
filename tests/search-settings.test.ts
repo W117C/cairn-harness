@@ -59,9 +59,11 @@ describe("search settings form service", () => {
     expect(await readFile(secrets, "utf8")).not.toContain(draft.apiKey);
     expect(await readFile(config, "utf8")).not.toContain(draft.apiKey);
     setPluginSecretBackend(null);
-    installSafeStorageBackend(safe, secrets);
+    const decryptString = vi.fn(safe.decryptString);
+    installSafeStorageBackend({ ...safe, decryptString }, secrets);
     expect(await getSearchSettings(dir)).toMatchObject({ hasKey: true, keySource: "stored" });
     expect(JSON.stringify(await getSearchSettings(dir))).not.toContain(draft.apiKey);
+    expect(decryptString).not.toHaveBeenCalled();
     let auth = "";
     const tested = await testSearchSettings(dir, undefined, {
       resolveHost: async () => ["8.8.8.8"],
@@ -72,6 +74,7 @@ describe("search settings form service", () => {
     });
     expect(tested).toMatchObject({ ok: true, resultCount: 0 });
     expect(auth).toBe(draft.apiKey);
+    expect(decryptString).toHaveBeenCalledTimes(1);
     expect((await saveSearchSettings(dir, { ...draft, endpoint: "https://different.example/search", apiKey: undefined })).ok).toBe(true);
     expect(await getSearchSettings(dir)).toMatchObject({ hasKey: false, keySource: "none" });
   });

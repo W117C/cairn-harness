@@ -44,6 +44,7 @@ const DELTA_READ_LIMIT_BYTES = 256 * 1024;
 
 export const write_file: Tool = {
   name: "write_file",
+  workspaceRelativePath: true,
   async run(args, ctx): Promise<ToolResult> {
     const rel = typeof args.path === "string" ? args.path : "";
     const content = args.content;

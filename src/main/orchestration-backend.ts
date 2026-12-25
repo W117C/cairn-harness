@@ -1,3 +1,4 @@
+import { ensureProviderKey } from "./provider-key-inject";
 import type { ExecutionBackend } from "../orchestration/types";
 import { createLocalBackend, type LocalProviderConfig, type TrustedCommandSandbox } from "../orchestration/local-backend";
 import type { Provider } from "../providers";
@@ -5,6 +6,7 @@ import { DEFAULT_MODEL_TABLE } from "../providers/registry";
 import { toWorkerModel } from "../providers/worker-adapters";
 import { effectivePriceTable, type ModelPrice } from "../routing/pricing";
 import { providerKeyConfigured, providerKindFromEnv, resolveMainModel, selectionProviderId, type MainModelSelection } from "./provider-runtime";
+import { providerKeyStatus } from "./provider-keys";
 import { store } from "./settings-handlers";
 
 const MAX_REQUEST_BYTES = 32 * 1024;
@@ -52,7 +54,9 @@ export async function createWorkspaceOrchestrationBackend(
   const spec = { ...selection.spec };
   // A custom OpenAI-compatible endpoint does not establish the selected model's token/cap semantics.
   if (!ENDPOINTS[providerId] || spec.provider !== providerId || !DEFAULT_MODEL_TABLE.some((row) => row.id === spec.id && row.model === spec.model && row.provider === providerId)) return null;
-  try { if (!providerKeyConfigured(providerId)) return null; } catch { return null; }
+  try {
+    if (!providerKeyConfigured(providerId) && !(await providerKeyStatus()).stored.includes(providerId)) return null;
+  } catch { return null; }
   const price = options.price === undefined ? effectivePriceTable()[spec.id] : options.price;
   if (!completeTariff(price)) return null;
   const maxCallUsd = (MAX_REQUEST_BYTES * Math.max(price.inputPerMTok, price.cacheReadPerMTok!, price.cacheWritePerMTok!) + MAX_OUTPUT_TOKENS * price.outputPerMTok) / 1_000_000;
@@ -88,6 +92,7 @@ export async function createWorkspaceOrchestrationBackend(
           signal.throwIfAborted();
           return rawFetch(input, { ...init, body: serialized, redirect: "error" });
         };
+        await ensureProviderKey(providerId);
         const transport = toWorkerModel(spec, { fetchImpl: gatedFetch, reasoningEffort: "off", promptCache: false });
         const wireTools = (tools ?? []).map((tool) => ({ type: "function" as const, function: { name: tool.name, ...(tool.description !== undefined ? { description: tool.description } : {}), parameters: tool.parameters } }));
         yield* transport(messages, wireTools, { call: { signal } });

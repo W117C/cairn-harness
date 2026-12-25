@@ -1,9 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { readdir, realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
 export const TEMP_WORKSPACES_DIR = "temp-workspaces";
 export const TEMP_WORKSPACE_MARKER = "temp-workspace.json";
+export const DEFAULT_WORKS_DIRNAME = "CairnWorks";
+
+/** 默认作品根：用户家目录下的 CairnWorks，Finder 找得到、打得开。 */
+export function defaultWorksRoot(home: string = homedir()): string {
+  if (typeof home !== "string" || home.trim() === "") {
+    throw new Error("defaultWorksRoot home 不能为空");
+  }
+  return join(home, DEFAULT_WORKS_DIRNAME);
+}
+
+/** 路径是否落在默认作品目录或旧版 userData 临时对话目录。 */
+export function isDefaultWorkPath(workspacePath: string): boolean {
+  if (typeof workspacePath !== "string" || workspacePath.trim() === "") return false;
+  const normalized = workspacePath.replace(/\\/g, "/");
+  return normalized.includes("/CairnWorks/") || normalized.includes("/temp-workspaces/");
+}
 
 export interface TempWorkspaceResult {
   readonly workspace: string;
@@ -92,4 +110,24 @@ export function isTempWorkspace(workspacePath: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Reopen only Cairn-owned session roots. Never follow links into another project. */
+export async function listTempWorkspaces(baseDir: string): Promise<string[]> {
+  const root = tempWorkspacesRoot(baseDir);
+  const result: string[] = [];
+  try {
+    if (await realpath(root) !== root) return [];
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const workspace = join(root, entry.name);
+      const marker = join(workspace, ".agent", TEMP_WORKSPACE_MARKER);
+      const sessions = join(workspace, ".agent", "sessions");
+      if (await realpath(marker).catch(() => null) !== marker || !isTempWorkspace(workspace)) continue;
+      if (await realpath(sessions).catch(() => null) === sessions) result.push(workspace);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return result;
 }

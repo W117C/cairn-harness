@@ -101,6 +101,8 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   browserClearData: "agent:browser-clear-data",
   browserSetAllowedHosts: "agent:browser-set-allowed-hosts",
   browserPickElement: "agent:browser-pick-element",
+  // v60：改前/改后对比的页面截图（PNG data URL）。
+  browserCapture: "agent:browser-capture",
   // v6：产品第一批（模板建项 / 预览运行时 / 项目导出 / 连接自检）。
   projectTemplates: "agent:project-templates",
   projectCreateFromTemplate: "agent:project-create-from-template",
@@ -219,6 +221,8 @@ export const INVOKE_CHANNELS: { [K in InvokeChannel]: string } = {
   revokeBotProject: "agent:bot-revoke-project",
   revokeBotTool: "agent:bot-revoke-tool",
   setTeamPaused: "agent:team-set-paused",
+  upsertBot: "agent:bot-upsert",
+  upsertTeam: "agent:team-upsert",
   listGraduatedSkills: "agent:graduated-skills-list",
   setGraduatedSkillEnabled: "agent:graduated-skill-enabled",
   rollbackGraduatedSkill: "agent:graduated-skill-rollback",

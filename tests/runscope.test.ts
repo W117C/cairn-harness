@@ -22,8 +22,8 @@ afterEach(async () => {
 
 const SCRIPT = [
   { type: "assistant_message", content: "开始写入" },
-  { type: "tool_call", id: "w1", name: "write_file", args: { path: "out1.txt", content: "one" } },
-  { type: "tool_call", id: "w2", name: "write_file", args: { path: "out2.txt", content: "two" } },
+  { type: "tool_call", id: "w1", name: "run_shell", args: { command: "printf one > out1.txt" } },
+  { type: "tool_call", id: "w2", name: "run_shell", args: { command: "printf two > out2.txt" } },
   { type: "assistant_message", content: "写完了" },
 ];
 

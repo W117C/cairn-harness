@@ -302,6 +302,8 @@ export interface ClarifyQuestion {
   header?: string;
   options?: { label: string; description?: string }[];
   multiSelect?: boolean;
+  /** 产品开工澄清把自由项标成必答。缺省仍可留空，模型自己发的澄清不受影响。 */
+  required?: boolean;
 }
 /** 表单提交值：key = 问题原文，value = 选中项（单选 string / 多选 string[]）或自由补充文本。 */
 export type ClarifyAnswerMap = Record<string, string | string[]>;
@@ -601,7 +603,8 @@ export interface AgentSpawnedEvent {
 export interface AgentStatusEvent {
   type: "agent_status";
   orchestration?: import("../orchestration/types").OrchestrationStamp;
-  agent_id: string;
+  /** 缺席/空串 = 主会话终态（run-state §5 的终态记录）；带非空 agent_id = worker 子流（isWorkerSubflowEvent）。 */
+  agent_id?: string;
   thread_id?: string;
   fence?: string;
   status: AgentStatus;

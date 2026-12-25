@@ -11,7 +11,10 @@ export interface CatalogPluginSource {
   readonly revision: string;
 }
 
+export const ANTHROPIC_PLUGINS_REPO = "https://github.com/anthropics/claude-plugins-official";
+
 export interface GitPluginSource {
+  readonly subdir?: string;
   readonly kind: "git";
   readonly repositoryUrl: string;
   readonly ref: string;
@@ -33,7 +36,7 @@ export interface StagedPluginSource {
 
 export type PluginImportRequest =
   | { readonly kind: "catalog"; readonly entryId: string }
-  | { readonly kind: "git"; readonly repositoryUrl: string; readonly ref?: string }
+  | { readonly kind: "git"; readonly repositoryUrl: string; readonly ref?: string; readonly subdir?: string }
   | { readonly kind: "local"; readonly sourcePath: string };
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -110,6 +113,16 @@ function httpsRepositoryUrl(value: unknown): string {
   return url.href;
 }
 
+function gitLocation(raw: Record<string, unknown>): { repositoryUrl: string; subdir?: string } {
+  const repositoryUrl = httpsRepositoryUrl(raw.repositoryUrl);
+  if (raw.subdir === undefined) return { repositoryUrl };
+  if (repositoryUrl !== ANTHROPIC_PLUGINS_REPO || typeof raw.subdir !== "string"
+    || !/^plugins\/[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(raw.subdir) || raw.subdir.length > 72) {
+    throw new Error("Invalid Anthropic plugin directory");
+  }
+  return { repositoryUrl, subdir: raw.subdir };
+}
+
 function absoluteLocalPath(value: unknown): string {
   const raw = text(value, "local plugin source", 4_096);
   if (!isAbsolute(raw)) throw new Error("local plugin source must be an absolute path");
@@ -147,12 +160,12 @@ export function parsePluginSource(value: unknown): PluginSource {
     };
   }
   if (kind === "git") {
-    const raw = record(value, "Git plugin source", ["kind", "repositoryUrl", "ref", "commit"]);
+    const raw = record(value, "Git plugin source", ["kind", "repositoryUrl", "subdir", "ref", "commit"]);
     const commit = text(raw.commit, "Git commit", 64).toLowerCase();
     if (!GIT_COMMIT.test(commit)) throw new Error("Git commit must be a lowercase 40-character SHA-1");
     return {
       kind: "git",
-      repositoryUrl: httpsRepositoryUrl(raw.repositoryUrl),
+      ...gitLocation(raw),
       ref: gitRef(raw.ref),
       commit,
     };
@@ -174,11 +187,11 @@ export function parsePluginImportRequest(value: unknown): PluginImportRequest {
     return { kind: "catalog", entryId: id(raw.entryId, "entryId") };
   }
   if (kind === "git") {
-    const raw = record(value, "Git plugin import", ["kind", "repositoryUrl", "ref"]);
+    const raw = record(value, "Git plugin import", ["kind", "repositoryUrl", "subdir", "ref"]);
     const ref = raw.ref === undefined ? undefined : gitRef(raw.ref);
     return {
       kind: "git",
-      repositoryUrl: httpsRepositoryUrl(raw.repositoryUrl),
+      ...gitLocation(raw),
       ...(ref === undefined ? {} : { ref }),
     };
   }
@@ -195,7 +208,7 @@ export function samePluginSourceIdentity(left: PluginSource, right: PluginSource
     return left.catalogId === right.catalogId && left.entryId === right.entryId;
   }
   if (left.kind === "git" && right.kind === "git") {
-    return left.repositoryUrl === right.repositoryUrl && left.ref === right.ref;
+    return left.repositoryUrl === right.repositoryUrl && left.ref === right.ref && left.subdir === right.subdir;
   }
   if (left.kind === "local" && right.kind === "local") {
     return left.sourcePath === right.sourcePath;

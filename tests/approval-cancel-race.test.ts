@@ -54,17 +54,36 @@ async function setup(mode: "default" | "auto" = "default", scope: AskScope = "on
   });
   const autonomy = newAutonomySession(mode, { planBlocked: () => false });
   gates.setToolGateDeps({ currentSession: () => ({ askGate: gate, autonomy, sandbox: null }) });
+  // 2026-12-23 裁决后，default 档工作区内的普通文件写已免逐次审批；这条判卷面要的是
+  // 「批准/取消竞态」仍然可达的探针——敏感路径（.env）在任何档位都抬到 high 送审，
+  // auto 档的用例（本就免批）继续用普通路径。
+  const probePath = mode === "default" ? ".env" : "result.txt";
   return {
     dir, workspace, controller, asked, gate, gates, autonomy,
     writer: gates.gatedTool("write_file", write_file),
     ctx: { workspace, signal: controller.signal },
-    args: { path: "result.txt", content: "approved write" },
+    args: { path: probePath, content: "approved write" },
   };
 }
 
-async function expectNoWrite(workspace: string) {
-  await expect(readFile(join(workspace, "result.txt"))).rejects.toMatchObject({ code: "ENOENT" });
+async function expectNoWrite(workspace: string, probePath: string) {
+  await expect(readFile(join(workspace, probePath))).rejects.toMatchObject({ code: "ENOENT" });
 }
+
+it("内置写工具在审批前退回无效路径，改用相对路径后正常落盘", async () => {
+  const s = await setup();
+  const { edit_file } = await import("../src/tools/edit_file");
+  const editor = s.gates.gatedTool("edit_file", edit_file);
+  const outside = join(s.dir, "report.md");
+  const edit = { old_string: "before", new_string: "after" };
+  await expect(s.writer.run({ path: outside, content: "before" }, s.ctx)).rejects.toThrow("相对路径");
+  await expect(editor.run({ path: "../report.md", ...edit }, s.ctx)).rejects.toThrow("越出");
+  expect(s.asked).toEqual([]);
+  await expectNoWrite(s.dir, "report.md");
+  expect((await s.writer.run({ path: "report.md", content: "before" }, s.ctx)).ok).toBe(true);
+  expect((await editor.run({ path: "report.md", ...edit }, s.ctx)).ok).toBe(true);
+  expect(await readFile(join(s.workspace, "report.md"), "utf8")).toBe("after");
+});
 
 describe("批准与实际执行之间的取消不能丢失", () => {
   it("真实 runAgent 在批准后取消，不再写盘或返回写入成功", async () => {
@@ -86,7 +105,7 @@ describe("批准与实际执行之间的取消不能丢失", () => {
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ ok: false, gate: { verdict: "approved", scope: "once" } });
     expect(results[0]?.output).toContain("cancelled");
-    await expectNoWrite(s.workspace);
+    await expectNoWrite(s.workspace, s.args.path);
   });
 
   it.each(["once", "session_kind", "always"] as const)("主会话 %s 批准后取消：保留批准审计，工具没有执行", async (scope) => {
@@ -94,7 +113,7 @@ describe("批准与实际执行之间的取消不能丢失", () => {
     const result = await s.writer.run(s.args, s.ctx) as ToolResultWithAudit;
     expect(result).toMatchObject({ ok: false, gate: { verdict: "approved", scope } });
     expect(result.output).toContain("cancelled");
-    await expectNoWrite(s.workspace);
+    await expectNoWrite(s.workspace, s.args.path);
   });
 
   it("自动放行的调用开始前已取消，同样不执行", async () => {
@@ -103,7 +122,7 @@ describe("批准与实际执行之间的取消不能丢失", () => {
     const result = await s.writer.run(s.args, s.ctx) as ToolResultWithAudit;
     expect(result).toMatchObject({ ok: false, gate: { verdict: "auto-approved" } });
     expect(s.asked).toEqual([]);
-    await expectNoWrite(s.workspace);
+    await expectNoWrite(s.workspace, s.args.path);
   });
 
   it("等待授权落盘期间取消，也不继续执行已批准的文件写入", async () => {
@@ -113,7 +132,7 @@ describe("批准与实际执行之间的取消不能丢失", () => {
     const result = await s.writer.run(s.args, s.ctx) as ToolResultWithAudit;
     expect(s.controller.signal.aborted).toBe(true);
     expect(result).toMatchObject({ ok: false, gate: { verdict: "approved", scope: "always" } });
-    await expectNoWrite(s.workspace);
+    await expectNoWrite(s.workspace, s.args.path);
     // 运行取消不撤回用户刚刚明确选择的持久授权。
     expect(JSON.parse(await readFile(alwaysPath, "utf8")).rules).toHaveLength(1);
   });
@@ -164,7 +183,7 @@ describe("批准与实际执行之间的取消不能丢失", () => {
     const result = await table.write_file!.run(s.args, s.ctx) as ToolResultWithAudit;
     expect(requestWorkerApproval).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ ok: !cancel, gate: { verdict: "approved", scope: "once" } });
-    if (cancel) await expectNoWrite(s.workspace);
-    else expect(await readFile(join(s.workspace, "result.txt"), "utf8")).toBe(s.args.content);
+    if (cancel) await expectNoWrite(s.workspace, s.args.path);
+    else expect(await readFile(join(s.workspace, s.args.path), "utf8")).toBe(s.args.content);
   });
 });

@@ -24,6 +24,12 @@ export interface AskRequest {
    *  人话随卡下发，渲染层据此摆一键降档。**门只管转发、不置一字**——档位词汇属 permissions，
    *  在这里再写一遍就是第二份口径。 */
   tierWarning?: string;
+  /** 这张卡属于哪一次 run（runId = 起轮 user_message 的 1-based 事件 id，"run:<id>"）。
+   *  状态机只在 runId 对得上时把状态判 waiting_approval；对不上 = 旧卡，不得进状态（§6 R4）。
+   *  缺席 = 不属于任何 run（尾工沉淀 / 发送前附件）。 */
+  runId?: string;
+  /** 这次审批为哪一次 tool_call 而发（ToolContext.callId）。缺席 = 非工具审批。 */
+  callId?: string;
 }
 export type AskOutcome = "approved" | "rejected";
 /** 决议结果：批准时携带用户选择的 scope（缺省 once）；拒绝时携带拒绝原因（unattended/timeout）。 */
@@ -32,7 +38,7 @@ export interface AskOutcomeResult {
   scope: AskScope;
   reason?: AskOutcomeReason;
 }
-export type AskOutcomeReason = "user" | "timeout" | "unattended";
+export type AskOutcomeReason = "user" | "timeout" | "unattended" | "run_ended";
 
 export interface AskGateOptions {
   /** 询问 UI（渲染批准/拒绝行）。 */
@@ -49,11 +55,14 @@ export interface AskGateOptions {
    *   于是「等人答」变成「等一个永远不会来的答案」，写向工具的回执挂在卡上，整场 run 停在那一格。
    *   拒绝理由沿用既有的 `unattended`，不新增词汇（`layer × verdict` 的分母不许多一档）。 */
   hasAnswerer?: () => boolean;
+  /** §6 R2 可选归属校验：decide 时问一句「这个 runId 还是该会话当前 run 吗」。
+   *  缺省 undefined = 不做额外校验（现有调用方行为不变；run 结束仍靠 invalidateRun 收表）。 */
+  isRunCurrent?: (runId: string, sessionId?: string) => boolean;
 }
 
 export class AskGate {
   private seq = 0;
-  private readonly pending = new Map<string, { resolve: (r: AskOutcomeResult) => void }>();
+  private readonly pending = new Map<string, { resolve: (r: AskOutcomeResult) => void; runId?: string; sessionId?: string }>();
   private readonly timeoutMs: number;
 
   constructor(private readonly opts: AskGateOptions = {}) {
@@ -70,7 +79,7 @@ export class AskGate {
   request(
     tool: ToolName | string,
     args: Record<string, unknown>,
-    ctx: { reason?: string; risk?: RiskLevel; riskReasons?: string[]; signal?: AbortSignal; sessionId?: string; tierWarning?: string } = {},
+    ctx: { reason?: string; risk?: RiskLevel; riskReasons?: string[]; signal?: AbortSignal; sessionId?: string; tierWarning?: string; runId?: string; callId?: string } = {},
   ): Promise<AskOutcomeResult> {
     const askId = "ask-" + String(++this.seq);
     if (this.opts.unattended || (this.opts.hasAnswerer && !this.opts.hasAnswerer())) {
@@ -106,7 +115,11 @@ export class AskGate {
         this.opts.notifyOutcome?.(askId, outcome, "user");
         finish({ outcome, scope: "once", reason: "user" });
       };
-      this.pending.set(askId, { resolve: finish });
+      this.pending.set(askId, {
+        resolve: finish,
+        ...(ctx.runId !== undefined ? { runId: ctx.runId } : {}),
+        ...(ctx.sessionId !== undefined ? { sessionId: ctx.sessionId } : {}),
+      });
       if (signal) {
         if (signal.aborted) {
           onAbort();
@@ -121,6 +134,39 @@ export class AskGate {
     });
   }
 
+  /** §6 R3：run 结束即作废——该 run 的全部 pending 立刻按 rejected/run_ended 收束并出表。
+   *  runId 只在会话内唯一（"run:<事件 id>"），跨会话会撞号 ⇒ 传 sessionId 时只碰该会话的条目。
+   *  之后 decide(askId) 拿不到条目 ⇒ false。返回被作废的条数。 */
+  invalidateRun(runId: string, sessionId?: string): number {
+    let n = 0;
+    for (const [askId, entry] of [...this.pending]) {
+      if (entry.runId !== runId) continue;
+      // 严格配对：undefined 只匹配 undefined，缺 sessionId 不得当作「谁都能杀」。
+      if (entry.sessionId !== sessionId) continue;
+      this.pending.delete(askId);
+      this.opts.notifyOutcome?.(askId, "rejected", "run_ended");
+      entry.resolve({ outcome: "rejected", scope: "once", reason: "run_ended" });
+      n += 1;
+    }
+    return n;
+  }
+
+  /** §6 R4：新 run 一开，旧 run 的 pending 全部作废（哪怕上一 run 没留终态记录）。
+   *  只作废带 runId 且对不上的条目；没有 runId 的（尾工 / 发送前附件）不在此列。
+   *  传 sessionId 时只清该会话自己的旧 run（并行会话互不误杀）。 */
+  invalidateOtherRuns(currentRunId: string, sessionId?: string): number {
+    let n = 0;
+    for (const [askId, entry] of [...this.pending]) {
+      if (entry.runId === undefined || entry.runId === currentRunId) continue;
+      if (entry.sessionId !== sessionId) continue;
+      this.pending.delete(askId);
+      this.opts.notifyOutcome?.(askId, "rejected", "run_ended");
+      entry.resolve({ outcome: "rejected", scope: "once", reason: "run_ended" });
+      n += 1;
+    }
+    return n;
+  }
+
   /** 决议一次审批；未知或已决议的 askId 返回 false（幂等，不误伤）。
    * scope 仅在批准时有意义（once / session_kind / always，§11.7.5）。 */
   decide(
@@ -131,6 +177,7 @@ export class AskGate {
   ): boolean {
     const entry = this.pending.get(askId);
     if (!entry) return false;
+    if (entry.runId !== undefined && this.opts.isRunCurrent !== undefined && !this.opts.isRunCurrent(entry.runId, entry.sessionId)) return false;
     this.pending.delete(askId);
     const outcome: AskOutcome = approved ? "approved" : "rejected";
     entry.resolve({ outcome, scope: approved ? scope : "once", reason });

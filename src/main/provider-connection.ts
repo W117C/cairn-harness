@@ -1,3 +1,4 @@
+import { ensureProviderKey } from "./provider-key-inject";
 // 「检查连接」：把「key 存进去了」与「服务真的能用」分成两个事实。
 //
 // 产品验收（第一批第 4 条）：保存凭据、发现模型、实际连接成功要分别显示状态——
@@ -121,6 +122,10 @@ export async function checkProviderConnection(input: CheckProviderInput): Promis
   const keyEnv = envKeyOf(provider);
   if (keyEnv === null) {
     return { ok: false, provider, reason: "unknown-provider", message: `provider ${provider} 没有登记 key 环境变量`, hint: hintFor("unknown-provider", provider) };
+  }
+  if (env === process.env) {
+    try { await ensureProviderKey(provider); }
+    catch { return { ok: false, provider, reason: "no-key", message: "无法读取已保存的密钥", hint: "请检查系统安全存储" }; }
   }
   const found = await discoverModels({
     baseURL: target.baseURL,

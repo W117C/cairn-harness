@@ -38,7 +38,7 @@ import {
 } from "../permissions";
 import { alwaysRulesPath, readPermissionFile, savePermissionRules, splitCommandChain } from "../permissions/rules";
 import type { GlmToolSpec } from "../providers/glm";
-import { TOOLS, type Tool, type ToolResult } from "../tools";
+import { resolveInWorkspace, TOOLS, type Tool, type ToolResult } from "../tools";
 import type { ToolContext, ToolName } from "../tools/base";
 import type { AskGate } from "./ask-gate";
 import { annotateNetworkDenial, buildSandboxProfile, networkProfileFor, runInSandbox, sandboxEnv, type SandboxStatus } from "./sandbox";
@@ -51,6 +51,11 @@ export interface GateSession {
   autonomy: ReturnType<typeof newAutonomySession>;
   sandbox: SandboxStatus | null;
   actionFusion?: ReturnType<typeof createActionFusion>;
+  /** docs/run-state-machine.md §6 R1：该会话当前 run 的 id（agent-runner 的 Session.runId 透出）。
+   *  缺席 = 无 run 上下文；审批卡按无归属处理（不进 waiting_approval）。 */
+  runId?: string;
+  /** 会话 id：runId 只在会话内唯一，作废要按 (sessionId, runId) 配对。 */
+  sessionId?: string;
 }
 
 export interface ToolGateDeps {
@@ -71,6 +76,16 @@ export function setToolGateDeps(d: ToolGateDeps): void {
 function D(): ToolGateDeps {
   if (!deps) throw new Error("tool-gates: 装配根未注入依赖（唯一入口 setToolGateDeps）");
   return deps;
+}
+
+/** §6 R1：审批 ctx 的 run 归属（runId ← 当前会话的 run；callId ← ToolContext.callId）。
+ *  两个都缺席 = 无归属的旧调用，AskGate 照旧工作，只是状态机不把它当 waiting_approval。 */
+function runBound(s: GateSession, ctx: { callId?: string }): { runId?: string; callId?: string; sessionId?: string } {
+  return {
+    ...(s.runId !== undefined ? { runId: s.runId } : {}),
+    ...(ctx.callId !== undefined ? { callId: ctx.callId } : {}),
+    ...(s.sessionId !== undefined ? { sessionId: s.sessionId } : {}),
+  };
 }
 
 /** 当前安全模式：注入了解析器就用它（env 优先 + 设置回退），否则退回旧的纯 env 读法。
@@ -100,8 +115,12 @@ export function denied(name: ToolName | string, mode: PermissionMode, why: strin
  *  ② **这个工具没有执行**（否则模型会以为写了没报成功，再去覆盖一次）；
  *  ③ 下一步允许做什么（等审批变化 / 换合规路径 / 先提方案），不然它只能靠猜。
  *  统一出口：`verdict` 已经落在 gate 结构里，这句话是它的**同源文字面**，不是第二份判据。 */
-export function askDenialText(reason: "user" | "timeout" | "unattended" | undefined): string {
+export function askDenialText(reason: "user" | "timeout" | "unattended" | "run_ended" | undefined): string {
   switch (reason) {
+    case "run_ended":
+      return "这次审批所属的 run 已经结束，审批作废——该工具没有执行。"
+        + "下一步：在新的一轮里重新发起这个调用，由新的审批卡重新决定。"
+        + "不要用相同参数重发同一次旧审批。";
     case "timeout":
       return "审批等待超时（无人应答即按拒绝收束）——该工具没有执行。"
         + "这是授权状态尚未变化，不是本档位禁止这个工具：等用户回应审批卡、或提高权限档位/显式放行后再试，"
@@ -123,7 +142,7 @@ export function askDenialText(reason: "user" | "timeout" | "unattended" | undefi
 export function deniedByAsk(
   name: ToolName | string,
   mode: PermissionMode,
-  reason: "user" | "timeout" | "unattended" | undefined,
+  reason: "user" | "timeout" | "unattended" | "run_ended" | undefined,
   gate?: GateMeta,
 ): ToolResult {
   return denied(name, mode, askDenialText(reason), gate);
@@ -175,6 +194,9 @@ export function gatedTool(
     async run(args, ctx) {
       const s = fixedSession ?? D().currentSession();
       if (!s) return denied(name, "default", "工具门未接线（fail-closed）");
+      if (original.workspaceRelativePath) {
+        resolveInWorkspace(ctx.workspace, typeof args.path === "string" ? args.path : "", name);
+      }
       // 方案门不再每次刷进 session 入参：权限会话里那份是**活委托**（permissions/plan-state），
       // worker 与主会话读同一份——上一版只在这三处主会话路径刷新镜像，worker 那条路从不刷 ⇒ 先批后写可绕。
       // M1e 设置页「产出代码安全模式」最小语义（§11.6）：gate = 写向工具在管线之前强制审批
@@ -193,7 +215,7 @@ export function gatedTool(
         // gateBase）；留痕直接构造，layer 用 L3-mode——它就是"档位规定要问人"的那一层。
         const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
         if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
-        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：写工具强制审批", risk: "none", signal: ctx.signal });
+        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：写工具强制审批", risk: "none", signal: ctx.signal, ...runBound(s, ctx) });
         // 与下面那条审批分支同一个出口：三种结局（拒绝/超时/无人值守）各自说清，并**带上 verdict**。
         // 少了 verdict，`lessons.ts` 的 neverExecutedResult 判不出"工具没执行"，这次超时就会被
         // 记成"执行了但失败"⇒ 得出「这个工具用不了」的错误结论——与 askDenialText 修的是同一族。
@@ -234,6 +256,7 @@ export function gatedTool(
           // gatedMcpTool 两处同形，一并接线。
           signal: ctx.signal,
           ...(breakerTip !== null ? { tierWarning: breakerTip } : {}),
+          ...runBound(s, ctx),
         });
         if (r.outcome !== "approved") {
           if (d.risk === "critical") {
@@ -380,7 +403,7 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
       if ((await safeModeNow()) === "gate" && isWriteCall(name, info.grade)) {
         const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
         if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
-        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：MCP 写工具强制审批", risk: "none", signal: ctx.signal });
+        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：MCP 写工具强制审批", risk: "none", signal: ctx.signal, ...runBound(s, ctx) });
         if (gateR.outcome !== "approved") {
           return deniedByAsk(name, s.autonomy.mode, gateR.reason,
             modeGate(gateR.reason === "unattended" ? "unattended" : gateR.reason === "timeout" ? "timeout" : "rejected"));
@@ -403,6 +426,7 @@ function gatedMcpTool(name: string, rt: PluginRuntime): Tool {
           // gatedMcpTool 两处同形，一并接线。
           signal: ctx.signal,
           ...(breakerTip !== null ? { tierWarning: breakerTip } : {}),
+          ...runBound(s, ctx),
         });
         if (r.outcome !== "approved") {
           // 连拦计数不认出口（2026-10-20）：计数此前只长在 gatedTool 那一侧，同一个会话里
@@ -464,7 +488,7 @@ export function gatedBundleTool(original: Tool): Tool {
       if ((await safeModeNow()) === "gate") {
         const modeGate = (verdict: GateVerdict): GateMeta => ({ layer: "L3-mode", mode: s.autonomy.mode, verdict });
         if (!s.askGate) return denied(name, s.autonomy.mode, "安全模式 gate 非交互（fail-closed）", modeGate("unattended"));
-        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：模块包工具强制审批", risk: "none", signal: ctx.signal });
+        const gateR = await s.askGate.request(name, args, { reason: "安全模式 gate：模块包工具强制审批", risk: "none", signal: ctx.signal, ...runBound(s, ctx) });
         if (gateR.outcome !== "approved") {
           return deniedByAsk(name, s.autonomy.mode, gateR.reason,
             modeGate(gateR.reason === "unattended" ? "unattended" : gateR.reason === "timeout" ? "timeout" : "rejected"));
@@ -484,6 +508,7 @@ export function gatedBundleTool(original: Tool): Tool {
           riskReasons: d.riskReasons,
           signal: ctx.signal,
           ...(breakerTip !== null ? { tierWarning: breakerTip } : {}),
+          ...runBound(s, ctx),
         });
         if (r.outcome !== "approved") {
           if (d.risk === "critical") noteCriticalDenial(s.autonomy);

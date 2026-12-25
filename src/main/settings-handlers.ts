@@ -19,7 +19,8 @@ import {
   type ProviderInfo,
 } from "./provider-runtime";
 import { ONBOARDING_GROUPS, type OnboardingGroup } from "./onboarding-groups";
-import { injectStoredProviderKey, revokeInjectedProviderKey } from "./provider-key-inject";
+import type { PermissionMode } from "../permissions";
+import { hasExternalProviderKey, injectStoredProviderKey, revokeInjectedProviderKey } from "./provider-key-inject";
 
 // ---- M1e：settings 存储 + 会话目录 + Provider 只读信息 ----
 // settings 文件与会话目录由 shell（index.ts）按环境初始化：M1E_SETTINGS_PATH / M1E_SESSIONS_DIR
@@ -33,6 +34,8 @@ export interface SettingsHostDeps {
   onScheduleCapChange: (cap: number) => void;
   /** 自动化保唤（2026-11-04）：keepAwake 变更 → 桌面主进程即时 start/stop powerSaveBlocker。 */
   onKeepAwakeChange: (on: boolean) => void;
+  /** 权限档变更（2026-12-21）：立即热更新当前交互会话与编排器，不必等下一轮。 */
+  onModeChange?: (mode: PermissionMode) => void;
 }
 const UNWIRED: SettingsHostDeps = {
   resolveProviderKind: async () => "demo",
@@ -111,6 +114,8 @@ export async function setSettings(patch: Partial<AppSettings>): Promise<AppSetti
   if (patch.scheduleConcurrencyCap !== undefined) host.onScheduleCapChange(next.scheduleConcurrencyCap);
   // 自动化保唤：keepAwake 变更 → powerSaveBlocker 即时开/关（桌面主进程实现，headless 是 noop）
   if (patch.keepAwake !== undefined) host.onKeepAwakeChange(next.keepAwake);
+  // 权限档热更新：修改即刻写入当前交互会话（tool-gates / loop / requestFace / orchestrator）
+  if (patch.mode !== undefined) host.onModeChange?.(next.mode);
   return next;
 }
 
@@ -129,7 +134,10 @@ export async function providerInfo(): Promise<ProviderInfo> {
     settingsModel: settings.model,
     legacyEnvModel: process.env.CAIRN_MODEL,
   });
-  return buildProviderInfo(selection);
+  const info = buildProviderInfo(selection);
+  if (info.kind === "demo" || info.keyConfigured) return info;
+  const status = await providerKeyStatus();
+  return { ...info, keyConfigured: status.stored.includes(info.kind) };
 }
 
 // ---- M4b：BYOK key（safeStorage）+ license V1 + 更新检查（§2.1/§2.2/§2.3）----
@@ -141,7 +149,13 @@ export { injectStoredProviderKey } from "./provider-key-inject";
 
 export async function handleProviderKeySet(provider: string, key: string): Promise<{ ok: boolean; error?: string }> {
   const result = await putProviderKey(provider, key);
-  if (result.ok) await injectStoredProviderKey([provider]);
+  if (result.ok) {
+    try { await injectStoredProviderKey([provider]); }
+    catch {
+      revokeInjectedProviderKey(provider);
+      return { ok: false, error: "密钥已保存，激活失败，请检查系统安全存储" };
+    }
+  }
   return result;
 }
 
@@ -158,7 +172,7 @@ export async function handleProviderKeyStatus(): Promise<{ available: boolean; s
   // envActive 是 any 粒度，无法区分是哪一家（注入面会把已存 key 写进 process.env，env 优先）。
   const envProviders = [...ENV_KEYED_PROVIDERS, ...customEnvKeyedProviders()].filter((provider) => {
     const envName = envKeyOf(provider);
-    return envName !== null && !!process.env[envName];
+    return envName !== null && hasExternalProviderKey(envName);
   });
   return {
     ...st,

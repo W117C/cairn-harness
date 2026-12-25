@@ -62,6 +62,7 @@ describe("IPC 协议版本（§3.5/§12）", () => {
     // v56 → v57：＋sharePreview / shareExport / shareImportPreview / shareImport / shareGrants /
     //            shareRevokeGrant（脱敏分享导出/导入与访问授权撤销）。
     // v57 → v58：＋onSettingsChanged 推送（SettingsStore.subscribe 的写路径通知 → 各窗口；只带 changed 键名）。
-    expect(IPC_PROTOCOL_VERSION).toBe(59);
+    // v59 → v60：＋browserCapture（改前/改后对比的页面截图 data URL）。
+    expect(IPC_PROTOCOL_VERSION).toBe(62);
   });
 });

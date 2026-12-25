@@ -72,7 +72,7 @@ function automationDescription(name: string): string {
   switch (name) {
     case "automation_create":
       return "新建定时任务（周期或一次性）。" +
-        "何时用：用户要求以后自动重复做某件事。" + UNATTENDED;
+        "何时用：用户要求以后自动重复做某件事。Bot 也可自建。" + UNATTENDED;
     case "automation_update":
       return "按 id 改一个定时任务（只改你申报的字段，其余保留；无人值守口径同 create）。" +
         "改前先 automation_list 拿准 id。";

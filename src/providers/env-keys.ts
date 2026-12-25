@@ -41,6 +41,14 @@ export function withCustomProviderEnv<T>(entries: ReadonlyMap<string, CustomCred
   return customEnvScope.run(entries, fn);
 }
 
+/** Resolve a missing key only inside this run's endpoint snapshot. */
+export async function loadScopedProviderKey(provider: string, read: () => Promise<string | null>): Promise<boolean> {
+  const entry = customEnvScope.getStore()?.get(provider);
+  if (!entry) return false;
+  if (!entry.key) entry.key = (await read()) ?? undefined;
+  return true;
+}
+
 /** In a run, use the credentials captured for its custom endpoints at admission. */
 export function providerApiKey(provider: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const scoped = env === process.env ? customEnvScope.getStore()?.get(provider) : undefined;

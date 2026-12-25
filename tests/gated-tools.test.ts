@@ -85,7 +85,7 @@ afterAll(async () => {
 
 describe("工具门接线（runAgent + AskGate）", () => {
   it(
-    "default 档 + 批准 → write_file 与 run_shell 真实执行，靶子修复",
+    "default 档：工作区内文件写免批直接执行，跑命令批准后执行，靶子修复",
     { timeout: 120_000 },
     async () => {
       await resetTarget();
@@ -98,7 +98,9 @@ describe("工具门接线（runAgent + AskGate）", () => {
         askGate: autoGate("approved", asked),
         sandbox: null,
       });
-      expect(asked).toEqual(["write_file", "run_shell"]); // 两个副作用工具都被询问过
+      // 2026-12-23 裁决：default 档工作区内文件写免逐次审批（快照可撤回），
+      // 审批卡只留给 run_shell。写工具直接执行，命令批准后执行。
+      expect(asked).toEqual(["run_shell"]); // 只剩命令那格被询问过
       const writes = resultsFor(events, "write_file");
       const shells = resultsFor(events, "run_shell");
       expect(writes[0]?.ok).toBe(true);
@@ -110,7 +112,7 @@ describe("工具门接线（runAgent + AskGate）", () => {
   );
 
   it(
-    "default 档 + 拒绝 → 工具不执行，靶子保持带 bug 状态",
+    "default 档 + 拒绝 → 跑命令被拒不执行；文件写免批直接落盘",
     { timeout: 120_000 },
     async () => {
       await resetTarget();
@@ -123,19 +125,23 @@ describe("工具门接线（runAgent + AskGate）", () => {
         askGate: autoGate("rejected", asked),
         sandbox: null,
       });
-      expect(asked).toEqual(["write_file", "run_shell"]);
+      // 2026-12-23 裁决后，default 档的拒绝语义钉在 run_shell 那格：
+      // 文件写免批直接执行，审批卡只在命令上弹，人拒绝 ⇒ 命令不执行。
+      expect(asked).toEqual(["run_shell"]);
       const writes = resultsFor(events, "write_file");
       const shells = resultsFor(events, "run_shell");
-      expect(writes[0]?.ok).toBe(false);
-      expect(writes[0]?.output).toContain("[permission denied]");
+      expect(writes[0]?.ok).toBe(true);
+      expect(shells[0]?.ok).toBe(false);
+      expect(shells[0]?.output).toContain("[permission denied]");
       // 「未获批准」那句一律文案拆成了三种结局各说各的（拒绝 / 超时 / 无人值守，见 tool-gates 的
       // askDenialText）：实测一次审批超时被读成「auto 档禁止写文件」，然后沉淀成跨会话错误经验。
       // 这里改钉**这一格到底是哪种结局**，而不是一句可以同时匹配三种的糊话。
-      expect(writes[0]?.output).toContain("用户明确拒绝了这次审批");
-      expect(writes[0]?.output).toContain("该工具没有执行");
-      expect(shells[0]?.ok).toBe(false);
-      const buggy = await readFile(TARGET, "utf8");
-      expect(buggy).toContain("return todos.length;"); // bug 原样保留，未被改写
+      expect(shells[0]?.output).toContain("用户明确拒绝了这次审批");
+      expect(shells[0]?.output).toContain("该工具没有执行");
+      // 被拒的命令没有产出：修复落盘靠的是免批的文件写，不是被拒的那次测试命令。
+      expect(shells[0]?.output).not.toContain("3 passed");
+      const fixed = await readFile(TARGET, "utf8");
+      expect(fixed).toContain("filter((t) => t.done)"); // 文件写免批，修复真的落盘
     },
   );
 
@@ -267,8 +273,9 @@ describe("出网工具门接线（web_fetch + AskGate）", () => {
   // 授权已经成立，却因为一次重载失败把它吃掉，且要等到下个会话才生效。
   // 判据反过来钉这件事：规则库坏 ⇒ 工具照旧执行（授权优先），而不是把已批准的执行赔进去。
   //
-  // 为什么用 write_file 而不是 web_fetch：`effScope = wantsNetwork ? "once" : r.scope`
-  // （tool-gates:176）把出网类的 scope 钉死成 once，web_fetch/web_search **永远走不到**
+  // 为什么用 run_shell 而不是 write_file / web_fetch：write_file 在 default 档工作区内写已免逐次
+  // 审批（2026-12-23 裁决），走不到 always 那一格；`effScope = wantsNetwork ? "once" : r.scope`
+  // （tool-gates:176）又把出网类的 scope 钉死成 once，web_fetch/web_search **也永远走不到**
   // always 那一格——拿它们写这条用例是空绿（判据有洞，见仓库自己的判卷纪律）。
   //
   // 形状要点：启动时规则库必须合法（runAgent 入口就 load 一次，坏的在那里就炸，走不到要测的
@@ -283,7 +290,7 @@ describe("出网工具门接线（web_fetch + AskGate）", () => {
     // 授权"，靠模型自己挑工具就等于把判据交给模型的随机性。
     // 不共用上面那个 writeScript：它闭包的是另一个 describe 的 dir。
     const scriptPath = join(dir, `script-always-${String(seq++)}.jsonl`);
-    await writeFile(scriptPath, JSON.stringify({ type: "tool_call", id: "w1", name: "write_file", args: { path: "note.txt", content: "hello" } }), "utf8");
+    await writeFile(scriptPath, JSON.stringify({ type: "tool_call", id: "w1", name: "run_shell", args: { command: "echo always-reload-probe" } }), "utf8");
     vi.stubEnv("M3A_MAIN_SCRIPT", scriptPath);
     try {
       const asked: string[] = [];
@@ -305,12 +312,12 @@ describe("出网工具门接线（web_fetch + AskGate）", () => {
         askGate: gate,
         sandbox: null,
       });
-      expect(asked).toEqual(["write_file"]);
-      const ok = resultsFor(events, "write_file").filter((r) => r.ok);
-      expect(ok, "规则库重载失败时，这次已批准的 write_file 仍必须真的执行").toHaveLength(1);
+      expect(asked).toEqual(["run_shell"]);
+      const ok = resultsFor(events, "run_shell").filter((r) => r.ok);
+      expect(ok, "规则库重载失败时，这次已批准的 run_shell 仍必须真的执行").toHaveLength(1);
       // 授权记录确实落了盘（重载失败与落库失败是两件事，不许互相顶包）
       const always = await readFile(alwaysRulesPath(dir), "utf8");
-      expect(always).toContain("write_file");
+      expect(always).toContain("run_shell");
     } finally {
       vi.unstubAllEnvs();
       await rm(temp, { recursive: true, force: true });

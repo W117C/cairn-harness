@@ -1,9 +1,9 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import type { MarketplaceEntry } from "../agent/plugins/marketplace";
 import type { InstalledPluginRecord } from "./plugin-install-registry";
-import { hardenedGitEnvironment, hardenedGitRunner } from "./plugin-git-stage";
+import { hardenedGitEnvironment, hardenedGitRunner, isAllowedGitRepositoryAddress } from "./plugin-git-stage";
 import { pluginDirectorySha256 } from "./plugin-local-stage";
-import { isPublicPluginAddress, type PluginAddressLookup } from "./plugin-package-download";
+import type { PluginAddressLookup } from "./plugin-package-download";
 import type { PluginSource } from "./plugin-source";
 import { compareSemver } from "./updater";
 
@@ -50,7 +50,7 @@ async function remoteGitHead(
   const addresses = await lookup(url.hostname);
   if (addresses.length === 0) throw new Error("Git repository host has no public address");
   for (const address of addresses) {
-    if (!isPublicPluginAddress(address)) {
+    if (!isAllowedGitRepositoryAddress(url, address)) {
       throw new Error(`Git repository host resolved to a non-public address: ${address}`);
     }
   }

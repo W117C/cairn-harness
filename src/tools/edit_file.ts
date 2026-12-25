@@ -57,6 +57,7 @@ function nearestHint(content: string, oldString: string, rel: string): string {
 
 export const edit_file: Tool = {
   name: "edit_file",
+  workspaceRelativePath: true,
   async run(args, ctx): Promise<ToolResult> {
     const rel = typeof args.path === "string" ? args.path : "";
     const oldString = args.old_string;

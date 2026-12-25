@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, SettingsStore, validateSettings } from "../src/main/settings";
+import { DEFAULT_SETTINGS, SettingsStore, keyStorageForLaunch, validateSettings } from "../src/main/settings";
 
 let dir: string;
 
@@ -327,5 +327,23 @@ describe("未知 provider/model 不被 layout 写照回默认", () => {
     await s.set({ provider: "openai" });
     const disk = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
     expect(disk.provider).toBe("openai");
+  });
+});
+
+describe("keyStorage 设置校验", () => {
+  it("默认回退 local-file；旧 keychain 选择强制为 local-file；非法值回退 local-file", () => {
+    expect(DEFAULT_SETTINGS.keyStorage).toBe("local-file");
+    expect(validateSettings({}).keyStorage).toBe("local-file");
+    expect(validateSettings({ keyStorage: "keychain" }).keyStorage).toBe("local-file");
+    expect(validateSettings({ keyStorage: "local-file" }).keyStorage).toBe("local-file");
+    expect(validateSettings({ keyStorage: "plaintext" }).keyStorage).toBe("local-file");
+  });
+
+  it("启动一律走 local-file，不因旧钥匙串密文回到 keychain", () => {
+    expect(keyStorageForLaunch(undefined, false)).toBe("local-file");
+    expect(keyStorageForLaunch(undefined, true)).toBe("local-file");
+    expect(keyStorageForLaunch("local-file", true)).toBe("local-file");
+    expect(keyStorageForLaunch("keychain", false)).toBe("local-file");
+    expect(keyStorageForLaunch("keychain", true)).toBe("local-file");
   });
 });

@@ -44,6 +44,8 @@ export type TextSizeSetting = "sm" | "md" | "lg";
 export type UiSizeSetting = "1" | "2" | "3" | "4" | "5";
 /** v2.14：界面语言（i18n 偏好）——V1 只做持久化与校验（先让偏好可存可回读），渲染层文案翻译逐段接线。 */
 export type LocaleSetting = "zh-CN" | "en-US";
+export const KEY_STORAGE_MODES = ["keychain", "local-file"] as const;
+export type KeyStorageMode = (typeof KEY_STORAGE_MODES)[number];
 /** 主对话模型通道：demo 是冻结剧本；内置家与 worker registry / env-key 表同源；
  *  自定义 provider（`.agent/providers.json` 里声明的）是**运行时**才知道的 id —— 静态枚举不出来，
  *  所以用 `(string & {})` 保留内置字面量的编辑器提示、同时允许任意 id。
@@ -170,6 +172,8 @@ export interface AppSettings {
    *  生效边界是**下一个 run 起点**：在途 run 不换档，否则同一轮的行为不可归因。
    *  它只覆盖一组有界参数（步数帽/思考档/返修/压缩线），不动 loop 语义、事件模型与权限层。 */
   kernelProfile: KernelProfilePreference;
+  /** API Key 存储后端：桌面产品路径固定 "local-file"（0600 本机文件，不弹钥匙串）。旧档里的 "keychain" 读入时强制改回。 */
+  keyStorage: KeyStorageMode;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -229,7 +233,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   textSize: "md",
   uiSize: "2",
   kernelProfile: "auto",
+  keyStorage: "local-file",
 };
+
+/** 桌面启动一律走 local-file。旧档写过 keychain、或盘上还有钥匙串密文，都不回到 safeStorage。 */
+export function keyStorageForLaunch(_stored: unknown, _hasKeychainFile: boolean): KeyStorageMode {
+  return "local-file";
+}
 
 export const SAFE_MODES = ["off", "report", "gate"] as const;
 export const THEMES = ["system", "light", "dark"] as const;
@@ -361,6 +371,7 @@ export function validateSettings(raw: unknown): AppSettings {
     // 2026-12-17 内核档位：白名单外（含旧档案没这个键）回退 auto = 按任务形状选，
     // 与引入档位前的行为边界一致（standard 是缺省，只有任务形状明确时才换档）。
     kernelProfile: isKernelProfilePreference(r.kernelProfile) ? r.kernelProfile : d.kernelProfile,
+    keyStorage: "local-file",
     provider: isPersistableProvider(r.provider) ? (r.provider as ProviderKind) : d.provider,
     model,
     // 工作区：非空字符串取原值（越界长度回退默认，避免把畸形路径带进 run 装配）；其余回退 null

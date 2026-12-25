@@ -249,6 +249,7 @@ export interface OrchestratorOptions {
   modelFor?: (args: SpawnArgs) => WorkerModel | undefined;
   /** 父会话选定的真实模型档位（未开路由且无 modelFor 注入时 worker 沿用父会话同家同档，不偷切 GLM）。 */
   defaultModelSpec?: ModelSpec;
+  ensureProviderKey?: (provider: string) => Promise<void>;
   /** A1 写侧 prompt 缓存断点（路由分支合成的真实 provider 模型才吃）。
    *  目前只有 Anthropic 有语义（显式 cache_control 打在静态段：末个 tool + system 首块）；
    *  GLM/OpenAI 是自动前缀缓存、Gemini 需另建 cachedContent 资源 ⇒ 传了也是零行为。

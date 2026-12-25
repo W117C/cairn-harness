@@ -147,7 +147,7 @@ export function formatReplay(events: readonly AgentEvent[]): string {
         detail = `${e.agent_id}（${e.mode}·${e.permission_mode}）${clip(firstLine(e.task, 120), 120)}`;
         break;
       case "agent_status":
-        detail = `${e.agent_id} → ${e.status}${e.reason === undefined ? "" : "（" + clip(e.reason, 80) + "）"}`;
+        detail = `${e.agent_id ?? "主会话"} → ${e.status}${e.reason === undefined ? "" : "（" + clip(e.reason, 80) + "）"}`;
         break;
       case "agent_message":
         detail = `[${e.agent_id}/${e.kind}] ${clip(firstLine(e.text, 160), 160)}`;

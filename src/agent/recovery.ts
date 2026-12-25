@@ -72,7 +72,7 @@ export function interruptedWorkers(events: readonly AgentEvent[]): InterruptedWo
   const dead = new Set<string>();
   for (const e of events) {
     if (e.type === "agent_spawned") spawned.set(e.agent_id, e);
-    else if (e.type === "agent_status" && TERMINAL_STATUSES.has(e.status)) dead.add(e.agent_id);
+    else if (e.type === "agent_status" && e.agent_id !== undefined && TERMINAL_STATUSES.has(e.status)) dead.add(e.agent_id);
     // agent_result 是终态载荷；崩溃窗口可能只落 result、status 未落，漏认会让已交付 worker 被重派。
     else if (e.type === "agent_result" && (e.status === "done" || e.status === "failed")) dead.add(e.agent_id);
   }

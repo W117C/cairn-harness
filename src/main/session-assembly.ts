@@ -41,7 +41,7 @@ export type OrchestratorExtras = (
   trust: { trustedRepo: boolean; verifyTrust: VerifyTrustResolver | null },
   over: RoutingFlagOverrides,
 ) => Promise<
-  Pick<OrchestratorOptions, "agentRoleFor" | "defaultModelSpec" | "workerSummarizer" | "budget" | "routing" | "banditStatePath" | "promptCache" | "impactAnalysis" | "workerVerify" | "workerAutoVerifyRepair" | "workerHooks">
+  Pick<OrchestratorOptions, "ensureProviderKey" | "agentRoleFor" | "defaultModelSpec" | "workerSummarizer" | "budget" | "routing" | "banditStatePath" | "promptCache" | "impactAnalysis" | "workerVerify" | "workerAutoVerifyRepair" | "workerHooks">
 >;
 
 /** 装配根注入的活状态与策略口（唯一入口 `setSessionAssemblyDeps`）。 */

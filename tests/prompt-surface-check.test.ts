@@ -183,7 +183,7 @@ describe("按档拆文本（第 175 页，任务 #16）", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/main/agent-runner.ts", import.meta.url)), "utf8");
     // 主轮与沉淀轮复用前缀后，逐段核对真实绑定；断开任一段都应红。
     expect(src.match(/^ {4}const baseSystem = systemPromptFor\(opts\.mode, providerSettings\.customInstructions\);$/gmu) ?? []).toHaveLength(1);
-    expect(src.match(/^ {4}const sessionSystem = baseSystem \+ evolutionNote;$/gmu) ?? []).toHaveLength(1);
+    expect(src.match(/^ {4}const sessionSystem = withProductPrompt\(baseSystem\) \+ evolutionNote;$/gmu) ?? []).toHaveLength(1);
     const hits = src.match(/^ {6}provider: createProvider\(promptText, sessionSystem, modelSelection, \{$/gmu);
     expect(hits ?? [], "装配点还是硬传 BASE_SYSTEM ⇒ 拆完的文本没人消费（门会绿而这格没接线）").toHaveLength(1);
     // 反思位也必须读 sessionSystem（含演进注记）；退回 baseSystem 会在有注记时与主轮前缀分叉。

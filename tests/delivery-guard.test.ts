@@ -16,6 +16,7 @@ import {
   eventsForCurrentRun,
   findEmptyRun,
   findPhantomDelivery,
+  findUnseenPage,
   promisedCreates,
 } from "../src/agent/delivery-guard";
 import { run_shell } from "../src/tools/run_shell";
@@ -300,6 +301,43 @@ describe("空转：零工具又没收尾", () => {
       result("c1", true, { change: "created" }),
     ];
     expect(findEmptyRun(evs)).toBeNull();
+  });
+});
+
+describe("网页写了但没看", () => {
+  const pageAsk = { type: "user_message", content: "做一页介绍自己的网页" } as AgentEvent;
+  const wrote = [
+    { type: "tool_call", id: "w1", name: "write_file", args: { path: "index.html" } } as AgentEvent,
+    result("w1", true, { change: "created" }),
+  ];
+
+  it("写出 HTML 且还没渲染 ⇒ 报出来", () => {
+    expect(findUnseenPage([pageAsk, ...wrote])?.path).toBe("index.html");
+  });
+
+  it("同一轮里 render_image 成功过 ⇒ 不再报", () => {
+    const seen: AgentEvent[] = [
+      pageAsk,
+      ...wrote,
+      { type: "tool_call", id: "r1", name: "render_image", args: { path: "index.html" } } as AgentEvent,
+      result("r1", true),
+    ];
+    expect(findUnseenPage(seen)).toBeNull();
+  });
+
+  it("渲染失败不算看过", () => {
+    const seen: AgentEvent[] = [
+      pageAsk,
+      ...wrote,
+      { type: "tool_call", id: "r1", name: "render_image", args: { path: "index.html" } } as AgentEvent,
+      result("r1", false),
+    ];
+    expect(findUnseenPage(seen)?.path).toBe("index.html");
+  });
+
+  it("不是网页请求，或还没写出 HTML ⇒ 不出声", () => {
+    expect(findUnseenPage([{ type: "user_message", content: "修那个失败的测试" } as AgentEvent, ...wrote])).toBeNull();
+    expect(findUnseenPage([pageAsk])).toBeNull();
   });
 });
 

@@ -92,6 +92,10 @@ describe("规格与校验器同源（规格不许发明字段）", () => {
     expect(propsOf("automation_create").sort()).toEqual([...AUTOMATION_MODEL_FIELDS].sort());
   });
 
+  it("create 描述允许 Bot 自建定时任务", () => {
+    expect(specOf("automation_create")!.function.description).toContain("Bot");
+  });
+
   it("面成本自己有帽：五件规格合计字符数 ≤ 2600（固定面每次请求都进前缀，涨没涨要有人报数）", () => {
     const chars = JSON.stringify(automationToolSpecs()).length;
     // 实测 2026-09-24：2482。帽给 2600 —— 超了说明有人往描述里加散文，而不是加字段。

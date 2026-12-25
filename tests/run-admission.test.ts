@@ -13,7 +13,7 @@ describe("拒绝重复 run 不得替换活动会话的取消入口", () => {
     await mkdir(workspace);
     const scriptPath = join(dir, "script.jsonl");
     await writeFile(scriptPath, [
-      { type: "tool_call", id: "write-1", name: "write_file", args: { path: "result.txt", content: "done" } },
+      { type: "tool_call", id: "write-1", name: "run_shell", args: { command: "printf done > result.txt" } },
       { type: "assistant_message", content: "done" },
     ].map((event) => JSON.stringify(event)).join("\n"), "utf8");
     vi.stubEnv("M1C_AUTONOMY_SCRIPT", scriptPath);
@@ -40,7 +40,7 @@ describe("拒绝重复 run 不得替换活动会话的取消入口", () => {
     const active = runAgent({ workspace, logPath, message: "active", mode: "default", askGate: gate, signal: cleanup.signal });
     try {
       await Promise.race([asked, active.then(() => { throw new Error("run ended before requesting approval"); })]);
-      expect(askedTool).toBe("write_file");
+      expect(askedTool).toBe("run_shell");
       expect(gate.pendingCount).toBe(1);
       if (duplicate !== "none") {
         const secondPath = duplicate === "alias" ? dir + sep + "." + sep + "active.jsonl" : logPath;

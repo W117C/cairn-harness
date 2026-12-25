@@ -112,8 +112,10 @@ describe("provider key persistence", () => {
       expect(await putProviderKey("fixture-gateway", "fixture-original-key")).toEqual({ ok: true });
       installProviderKeyBackend(io, path);
       install("other");
+      expect((await providerKeyStatus()).stored).not.toContain("fixture-gateway");
       expect(await getProviderKey("fixture-gateway")).toBeNull();
       install("original");
+      expect((await providerKeyStatus()).stored).toContain("fixture-gateway");
       expect(await getProviderKey("fixture-gateway")).toBe("fixture-original-key");
     } finally {
       installCustomProviders([]);

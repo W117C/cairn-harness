@@ -30,8 +30,9 @@ export interface SchedulerRuntimeDeps {
   onEvent: (e: AgentEvent, logPath?: string) => void;
   /** 触发执行器：真实代码路径（装配根 `handleAgentRun` + unattended 覆盖 + signal 透传）。 */
   runSession: (workspace: string, args: TriggerExecutorArgs) => Promise<{ ok: boolean; error?: string }>;
-  /** 会话审批面（每次审批活读；无会话 = null，fail-closed）。只需 `askGate` 一位。 */
-  currentSession: () => { askGate: AskGate | null } | null;
+  /** 会话审批面（每次审批活读；无会话 = null，fail-closed）。
+   *  runId/sessionId：run-state §6 R1 的审批归属（可选；缺省 = 无 run 上下文）。 */
+  currentSession: () => { askGate: AskGate | null; runId?: string; sessionId?: string } | null;
 }
 
 let deps: SchedulerRuntimeDeps | null = null;
@@ -196,7 +197,7 @@ export async function handleScheduleRunNow(id: string): Promise<{ ok: boolean; e
 /** agent 工具五件的实现（§12.2.5）：validate 先行 → 审批卡（全文展示 + 红字判定）→ 落库。 */
 export function installAutomationTools(): void {
   const table = TOOLS as unknown as Record<string, Tool>;
-  const approval = async (tool: string, args: Record<string, unknown>, redNote: boolean, signal?: AbortSignal): Promise<ToolResult | null> => {
+  const approval = async (tool: string, args: Record<string, unknown>, redNote: boolean, signal?: AbortSignal, callId?: string): Promise<ToolResult | null> => {
     const s = D().currentSession();
     if (!s) return { ok: false, output: "[permission denied] " + tool + "（工具门未接线，fail-closed）" };
     if (!s.askGate) return { ok: false, output: "[permission denied] " + tool + "（非交互模式，fail-closed）" };
@@ -204,7 +205,12 @@ export function installAutomationTools(): void {
       "定时任务变更（审批卡全文展示）" +
       (redNote ? " ⚠ 将无人值守执行：触发时一切审批请求自动拒绝（fail-closed）" : "");
     // 审查 4.3 同口径：定时任务审批卡也接运行信号（取消即按拒绝收束，不留 60s 僵尸卡）
-    const r = await s.askGate.request(tool, args, { reason, risk: "medium", signal });
+    const r = await s.askGate.request(tool, args, {
+      reason, risk: "medium", signal,
+      ...(s.runId !== undefined ? { runId: s.runId } : {}),
+      ...(s.sessionId !== undefined ? { sessionId: s.sessionId } : {}),
+      ...(callId !== undefined ? { callId } : {}),
+    });
     if (r.outcome !== "approved") {
       const why = r.reason === "unattended" ? "无人值守 fail-closed：审批请求自动拒绝" : "未获批准";
       return { ok: false, output: "[permission denied] " + tool + "（" + why + "）" };
@@ -218,7 +224,7 @@ export function installAutomationTools(): void {
     async run(args, ctx) { // 审查 4.3：接运行信号（审批卡随取消收束）
       const v = validateAutomation(args, { form: true });
       if (!v.ok) return { ok: false, output: "automation_create 参数无效：" + v.errors.join("；") };
-      const denial = await approval("automation_create", args, isUnattendedTier(v.value.permissionTier), ctx.signal);
+      const denial = await approval("automation_create", args, isUnattendedTier(v.value.permissionTier), ctx.signal, ctx.callId);
       if (denial) return denial;
       const ns = needScheduler();
       if (ns) return ns;
@@ -241,7 +247,7 @@ export function installAutomationTools(): void {
       const merged = { ...cur, ...args, id, createdAt: cur.createdAt, updatedAt: cur.updatedAt };
       const v = validateAutomation(merged, { form: true });
       if (!v.ok) return { ok: false, output: "automation_update 合并后无效：" + v.errors.join("；") };
-      const denial = await approval("automation_update", { ...v.value }, isUnattendedTier(v.value.permissionTier), ctx.signal);
+      const denial = await approval("automation_update", { ...v.value }, isUnattendedTier(v.value.permissionTier), ctx.signal, ctx.callId);
       if (denial) return denial;
       const r = await sch.upsert(v.value, { form: true });
       return r.ok
@@ -258,7 +264,7 @@ export function installAutomationTools(): void {
       const id = typeof args.id === "string" ? args.id : "";
       if (id === "") return { ok: false, output: "automation_delete: id 必填" };
       const cur = sch.list().find((t) => t.id === id);
-      const denial = await approval("automation_delete", { id, ...(cur ? { name: cur.name } : {}) }, false, ctx.signal);
+      const denial = await approval("automation_delete", { id, ...(cur ? { name: cur.name } : {}) }, false, ctx.signal, ctx.callId);
       if (denial) return denial;
       const r = await sch.remove(id);
       return r.ok ? { ok: true, output: "已删除定时任务 " + id } : { ok: false, output: "automation_delete 失败：" + (r.error ?? "未知") };
@@ -271,7 +277,7 @@ export function installAutomationTools(): void {
       if (ns0) return ns0;
       const id = typeof args.id === "string" ? args.id : "";
       if (id === "") return { ok: false, output: "automation_run_now: id 必填" };
-      const denial = await approval("automation_run_now", { id }, false, ctx.signal);
+      const denial = await approval("automation_run_now", { id }, false, ctx.signal, ctx.callId);
       if (denial) return denial;
       const r = await scheduler!.runNow(id);
       return r.ok ? { ok: true, output: "已手动触发 " + id + "（走准入管线：去重/并发/重叠闸生效）" } : { ok: false, output: "automation_run_now：" + (r.error ?? "未知") };

@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { isRecord } from "../is-record";
 import { readBodyCapped } from "../net";
 import {
   curatedMarketplaceCatalog,
@@ -46,6 +47,7 @@ export interface MarketplaceCatalogReadout {
   readonly expiresAt: string | null;
   readonly stale: boolean;
   readonly note?: string;
+  readonly anthropic?: readonly { name: string; description: string }[];
   readonly curated?: CuratedMarketplaceCatalog;
   readonly remoteStatus?: MarketplaceRemoteStatus;
 }
@@ -339,4 +341,27 @@ export async function loadMarketplaceWithCuratedFallback(
     curated,
     remoteStatus: remote.status === "ready" ? "ready" : "unavailable",
   };
+}
+
+/** Separate Git discovery from Cairn's signed catalog. Never follow URLs supplied by the feed. */
+export async function loadAnthropicPlugins(fetchImpl: (url: string, options: RequestInit) => Promise<Response>): Promise<NonNullable<MarketplaceCatalogReadout["anthropic"]>> {
+  const response = await fetchImpl("https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json", {
+    redirect: "error", credentials: "omit", signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
+  const body = await readBodyCapped(response, 1024 * 1024);
+  if (body.capped) throw new Error("Anthropic 目录过大");
+  const feed: unknown = JSON.parse(body.text);
+  if (!isRecord(feed) || feed.name !== "claude-plugins-official" || !Array.isArray(feed.plugins)) {
+    throw new Error("Anthropic 目录格式无效");
+  }
+  const plugins = new Map<string, string>();
+  for (const item of feed.plugins) {
+    if (!isRecord(item) || typeof item.name !== "string" || item.name.length > 64
+      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(item.name) || item.source !== "./plugins/" + item.name
+      || typeof item.description !== "string") continue;
+    plugins.set(item.name, item.description.slice(0, 600));
+  }
+  if (!plugins.size) throw new Error("没有可识别的 Anthropic 插件");
+  return Array.from(plugins, ([name, description]) => ({ name, description }));
 }

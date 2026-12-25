@@ -18,7 +18,7 @@ import { mayHaveWrittenDisk } from "./write-face";
 // 再决定是否出声（与 `no-progress` 一样，判据与动作分开维护）。
 // 哨兵 callId 也从那里 import 并再导出（`context.ts` 要读它，而本文件反过来 import context
 // ⇒ 常量放本文件会造出依赖圈）。**两条都写**：`export … from` 不进本地作用域，而下面要用它。
-import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery } from "./delivery-guard";
+import { DELIVERY_GUARD_CALL_ID, EMPTY_RUN_DELIVERY, UNSEEN_PAGE_DELIVERY, describePhantomDelivery, findEmptyRun, findPhantomDelivery, findUnseenPage } from "./delivery-guard";
 export { DELIVERY_GUARD_CALL_ID };
 import {
   deliveryBudgetHintWithArtifacts,
@@ -26,6 +26,7 @@ import {
   formatDeliveryBudgetSummaryWithArtifacts,
 } from "./delivery-budget";
 import { TOOLS, type ClarifyChannel, type ExternalReadGrant, type PlanChannel, type ToolContext, type ToolName, type ToolResult } from "../tools";
+import { productClarifyAnswersComplete, productClarifyQuestions } from "./product-clarify";
 
 /** 质量门失败：入口据此映射非零退出码，而不是把它当普通文本错误吞掉。 */
 export class QualityGateError extends Error {
@@ -44,6 +45,8 @@ export interface LoopOptions {
   /** 工作区：工具的路径根、run_shell 的 cwd。 */
   workspace: string;
   sessionLogPath?: string;
+  /** 本 run 的 id（"run:<起轮 user_message 事件 id>"）：透传进 ToolContext，供审批按 run 绑定。 */
+  runId?: string;
   /** 权限档，默认 default。 */
   mode?: PermissionMode;
   /** M0 全程脚本驱动，固定 false（ask 按 deny fail-closed）。 */
@@ -130,6 +133,8 @@ export interface LoopOptions {
   /** 会话的真实只读状态。执行门仍按 `mode`，本回调只在交付收尾边界读取，
    *  避免调用方为了方案门把 loop 的 `mode` 冻结成 auto 后误做磁盘探测。 */
   readOnlyStatus?: () => boolean;
+  /** 实时权限档（可选）：给定时，每次工具调用前现读最新档位（含切换进/出 full-access 的方案门）。 */
+  liveMode?: () => PermissionMode;
   /** M3a worker 工具表覆盖（编排内核注入独立工具面，如只读 shell_ro）；缺省 undefined = 全局 TOOLS
    *  （既有路径字节不变）。先于 allowedTools 硬闸之后的执行面查表。 */
   tools?: Record<string, import("../tools").Tool>;
@@ -695,6 +700,36 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   if (opts.runtimeFace !== undefined) {
     await events.append({ type: "session_meta_update", patch: {}, runtimeFace: opts.runtimeFace });
   }
+  // 产品主路径：介绍自己、或只说「做个网页」这类会改变成品的缺口，在第一次模型请求前先问。
+  // 没接澄清通道的调用方保持旧行为；问不到答案就停，不让模型自己编一个身份。
+  if (userMessage !== undefined && opts.clarify !== undefined) {
+    const questions = productClarifyQuestions(userMessage);
+    if (questions !== null) {
+      const callId = "product-clarify";
+      await events.append({ type: "tool_call", id: callId, name: "clarify", args: { questions } });
+      const waiting = opts.clarify.wait(callId);
+      await events.append({ type: "clarify_requested", callId, questions });
+      try {
+        const answers = await waiting;
+        await events.append({ type: "tool_result", callId, ok: true, output: JSON.stringify(answers) });
+        if (!productClarifyAnswersComplete(questions, answers)) {
+          await events.append({
+            type: "assistant_message",
+            content: "还缺关键信息，这一轮先停在这里。补充后再说一次要做什么。",
+          });
+          return;
+        }
+      } catch (err) {
+        await events.append({
+          type: "tool_result",
+          callId,
+          ok: false,
+          output: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+    }
+  }
 
   /** 撞帽位（#69）：步数已尽而模型仍在调工具 ⇒ 让这一段也走一次收束闸，再落回循环外那条 throw。 */
   let capReached = false;
@@ -906,7 +941,8 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           return "stop";
         }
         const name = output.name as Exclude<ToolName, "verify">;
-        const decision = gate(mode, name, interactive);
+        const activeMode = opts.liveMode?.() ?? mode;
+        const decision = gate(activeMode, name, interactive);
         if (decision !== "allow") {
           const reason = decision === "deny" ? denyReason(name) : null;
           // 方案门**不是档位裁决**，所以这条拒绝不报档。`checkPermission` 在查
@@ -917,7 +953,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 真正的档位裁决在 `gatedTool` 那一层（它读 `s.autonomy.mode`），那一层逐档正确。
           // 判据用 `reason` 而不是 `decision === "deny"`：非交互时 `ask` 被降级成 deny
           // （`gate()`）也是 deny，但那一档确实参与过裁决，得照实报。
-          const where = reason === null ? `在 ${mode} 档（${interactive ? "交互" : "非交互"}）下` : "";
+          const where = reason === null ? `在 ${activeMode} 档（${interactive ? "交互" : "非交互"}）下` : "";
           await events.append({
             type: "tool_result",
             callId: output.id,
@@ -939,6 +975,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             ...(opts.sessionLogPath === undefined ? {} : { sessionLogPath: opts.sessionLogPath }),
             emit: (e: Parameters<EventLog["append"]>[0]) => events.append(e),
             callId: output.id,
+            ...(opts.runId === undefined ? {} : { runId: opts.runId }),
             clarify: opts.clarify,
             plan: opts.plan,
             ...(opts.signal ? { signal: opts.signal } : {}), // C12：取消信号透传进长驻工具
@@ -1181,7 +1218,10 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       // 收尾层仍负责异常/中断时补记；它按当前 user_message 边界去重，不会把历史轮次当成本轮。
       const phantom = findPhantomDelivery(seen, workspace);
       const emptyRun = findEmptyRun(seen);
-      const guardFired = phantom !== null || emptyRun !== null;
+      const renderAvailable = (opts.allowedTools === undefined || opts.allowedTools.includes("render_image"))
+        && (opts.tools === undefined || Object.hasOwn(opts.tools, "render_image"));
+      const unseenPage = renderAvailable ? findUnseenPage(seen) : null;
+      const guardFired = phantom !== null || emptyRun !== null || unseenPage !== null;
       if (guardFired) {
         // 检测与记录始终发生；返修开关只决定要不要再向模型要一轮。
         if (!deliveryGuardRecorded) {
@@ -1192,12 +1232,16 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             ok: false,
             output: phantom !== null
               ? describePhantomDelivery(phantom)
-              : EMPTY_RUN_DELIVERY,
+              : emptyRun !== null
+                ? EMPTY_RUN_DELIVERY
+                : UNSEEN_PAGE_DELIVERY,
           });
         }
         // 返修环（与 autoVerifyRepair 同形）：红已落流 ⇒ 再要一轮去补做。
         // 上限**一轮**：补不出来就收束，无限要下去只会把钱烧在不会写的那一趟上。
-        if (opts.deliveryRepair === true && !deliveryRepairUsed) {
+        // 网页写了却没看：标准档也再要一轮。deliveryRepair 缺省关，只落红的话模型这轮看不到原因。
+        const lookAgain = unseenPage !== null && phantom === null && emptyRun === null;
+        if ((opts.deliveryRepair === true || lookAgain) && !deliveryRepairUsed) {
           deliveryRepairUsed = true;
           continue;
         }

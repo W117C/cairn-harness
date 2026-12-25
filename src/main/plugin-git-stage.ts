@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { lookup as dnsLookup } from "node:dns/promises";
-import { lstat, mkdir, rm } from "node:fs/promises";
+import { lstat, mkdir, realpath, rm } from "node:fs/promises";
+import { BlockList, isIP } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { parsePluginImportRequest, type StagedPluginSource } from "./plugin-source";
 import {
@@ -73,6 +74,19 @@ export const hardenedGitRunner: GitRunner = async (args, options) => {
   });
 };
 
+const FAKE_IP_BLOCK = new BlockList();
+FAKE_IP_BLOCK.addSubnet("198.18.0.0", 15, "ipv4");
+
+/** 代理软件 TUN Fake-IP 模式会把 github.com 解析到 RFC 2544 段（198.18.0.0/15）。
+ *  仅对 HTTPS github.com 放行该段（git 仍校验证书）；其它域名与所有私有/回环/元数据段照旧拦截。 */
+export function isAllowedGitRepositoryAddress(url: URL, address: string): boolean {
+  if (isPublicPluginAddress(address)) return true;
+  return url.protocol === "https:"
+    && url.hostname.toLowerCase() === "github.com"
+    && isIP(address) === 4
+    && FAKE_IP_BLOCK.check(address, "ipv4");
+}
+
 async function publicRepositoryAddresses(
   url: URL,
   lookup: PluginAddressLookup,
@@ -80,7 +94,7 @@ async function publicRepositoryAddresses(
   const addresses = await lookup(url.hostname);
   if (addresses.length === 0) throw new Error("Git repository host has no public address");
   for (const address of addresses) {
-    if (!isPublicPluginAddress(address)) {
+    if (!isAllowedGitRepositoryAddress(url, address)) {
       throw new Error(`Git repository host resolved to a non-public address: ${address}`);
     }
   }
@@ -208,6 +222,7 @@ export function normalizeGitHubPluginInput(input: {
 export async function stageGitPlugin(input: {
   readonly repositoryUrl: string;
   readonly ref?: string;
+  readonly subdir?: string;
   readonly destination: string;
   readonly signal?: AbortSignal;
   readonly runGit?: GitRunner;
@@ -220,6 +235,7 @@ export async function stageGitPlugin(input: {
   const request = parsePluginImportRequest({
     kind: "git",
     repositoryUrl: normalized.repositoryUrl,
+    ...(input.subdir === undefined ? {} : { subdir: input.subdir }),
     ...(normalized.ref === undefined ? {} : { ref: normalized.ref }),
   });
   if (request.kind !== "git") throw new Error("Git staging received a non-Git request");
@@ -250,14 +266,19 @@ export async function stageGitPlugin(input: {
     const gitDir = await lstat(join(destination, ".git")).catch(() => null);
     if (gitDir?.isSymbolicLink()) throw new Error("Git metadata must not be a symbolic link");
     await rm(join(destination, ".git"), { recursive: true, force: true });
-    await requireManifest(destination);
-    const packageSha256 = await pluginDirectorySha256(destination);
+    const root = request.subdir ? join(destination, request.subdir) : destination;
+    if (request.subdir && await realpath(join(root, ".claude-plugin")) !== join(await realpath(destination), request.subdir, ".claude-plugin")) {
+      throw new Error("Plugin directory must not be a symbolic link");
+    }
+    await requireManifest(root);
+    const packageSha256 = await pluginDirectorySha256(root);
     complete = true;
     return {
-      root: destination,
+      root,
       source: {
         kind: "git",
         repositoryUrl: request.repositoryUrl,
+        ...(request.subdir === undefined ? {} : { subdir: request.subdir }),
         ref: request.ref ?? "HEAD",
         commit,
       },

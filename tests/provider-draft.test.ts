@@ -145,4 +145,24 @@ describe("探测价并入草稿（目录没价时不再把已知价格丢掉）"
     expect(merged.rows[0]?.price).toEqual({ inputPerMTok: 9, outputPerMTok: 8 });
     expect(merged.rows[0]?.origin).toBe("both");
   });
+
+  it("桌面端传入 MAX_SAFE_INTEGER 时不按默认 20 条截断；缺省仍保持 20 条", () => {
+    const models = Array.from({ length: 25 }, (_, i) => ({ id: `vendor/model-${String(i + 1)}` }));
+    const defaultMerged = mergeDiscoveredWithCatalog({
+      models,
+      catalog: emptyCatalog,
+      baseURL: "https://example.com/v1",
+    });
+    expect(defaultMerged.rows).toHaveLength(20);
+    expect(defaultMerged.truncated).toBe(5);
+
+    const fullMerged = mergeDiscoveredWithCatalog({
+      models,
+      catalog: emptyCatalog,
+      baseURL: "https://example.com/v1",
+      limit: Number.MAX_SAFE_INTEGER,
+    });
+    expect(fullMerged.rows).toHaveLength(25);
+    expect(fullMerged.truncated).toBe(0);
+  });
 });

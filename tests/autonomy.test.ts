@@ -56,11 +56,22 @@ describe("评估管线：四层各自短路（任务 1）", () => {
     expect(evaluate("run_shell", { command: "git push origin" }, s)).toMatchObject({ verdict: "ask" });
   });
 
-  it("L3 档位短路：default 档副作用送审 / read-only 档拒绝", () => {
+  it("L3 档位短路：default 档工作区内文件写免批、命令仍送审 / read-only 档拒绝", () => {
     const d = session({ mode: "default" });
-    expect(evaluate("write_file", { path: "a.txt", content: "x" }, d)).toMatchObject({ verdict: "ask" });
+    // 2026-12-23 裁决：default 档工作区内文件写免逐次审批（快照可撤回），layer 仍是 L3-mode，
+    // auto 来源是 mode——审批卡只留给命令 / 网络 / 工作区外。
+    expect(evaluate("write_file", { path: "a.txt", content: "x" }, d)).toMatchObject({
+      verdict: "approve", layer: "L3-mode", risk: "none", auto: { source: "mode" },
+    });
+    expect(evaluate("run_shell", { command: "echo hi" }, d)).toMatchObject({ verdict: "ask" });
     const ro = session({ mode: "read-only" });
     expect(evaluate("write_file", { path: "a.txt", content: "x" }, ro)).toMatchObject({ verdict: "deny" });
+  });
+
+  it("无人值守时 default 档工作区内文件写仍送审，不因免批绕开 fail-closed", () => {
+    const s = newAutonomySession("default", { sandboxAvailable: true, unattended: true });
+    s.planBlocked = () => false;
+    expect(evaluate("write_file", { path: "a.txt", content: "x" }, s)).toMatchObject({ verdict: "ask", layer: "L3-mode" });
   });
 
   it("L4 风险短路：auto 档 critical 仍被拦", () => {

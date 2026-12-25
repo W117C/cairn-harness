@@ -20,6 +20,7 @@ export interface PluginSecretBackend {
   isAvailable(): boolean;
   set(key: string, plaintext: string): Promise<void>;
   get(key: string): Promise<string | null>;
+  has?(key: string): Promise<boolean>;
   delete?(key: string): Promise<void>;
   deleteMany?(keys: readonly string[]): Promise<void>;
 }
@@ -41,6 +42,9 @@ export function installSafeStorageBackend(io: SafeStorageIo, storePath: string):
       const store = await readStore(storePath);
       store[key] = io.encryptString(plaintext).toString("base64");
       await writeStore(storePath, store);
+    },
+    async has(key) {
+      return typeof (await readStore(storePath))[key] === "string";
     },
     async get(key) {
       const store = await readStore(storePath);
@@ -67,6 +71,43 @@ export function installSafeStorageBackend(io: SafeStorageIo, storePath: string):
         changed = true;
       }
       if (changed) await writeStore(storePath, store);
+    },
+  };
+  return true;
+}
+
+/** 桌面产品路径：敏感值写入本机 0600 文件，不走系统钥匙串。 */
+export function installLocalFilePluginSecretBackend(storePath: string): boolean {
+  backend = {
+    name: "local-file",
+    isAvailable: () => true,
+    async set(key, plaintext) {
+      const store = await readStore(storePath);
+      store[key] = plaintext;
+      await writeLocalStore(storePath, store);
+    },
+    async has(key) {
+      return typeof (await readStore(storePath))[key] === "string";
+    },
+    async get(key) {
+      const value = (await readStore(storePath))[key];
+      return typeof value === "string" ? value : null;
+    },
+    async delete(key) {
+      const store = await readStore(storePath);
+      if (!(key in store)) return;
+      delete store[key];
+      await writeLocalStore(storePath, store);
+    },
+    async deleteMany(keys) {
+      const store = await readStore(storePath);
+      let changed = false;
+      for (const key of keys) {
+        if (!(key in store)) continue;
+        delete store[key];
+        changed = true;
+      }
+      if (changed) await writeLocalStore(storePath, store);
     },
   };
   return true;
@@ -100,6 +141,10 @@ async function readStore(p: string): Promise<Record<string, string>> {
 async function writeStore(p: string, store: Record<string, string>): Promise<void> {
   // 原子写：裸 writeFile 在写中途崩溃会截断密文存储 → 全部插件敏感值不可恢复地丢失。
   await writeFileAtomic(p, JSON.stringify(store, null, 2) + "\n");
+}
+
+async function writeLocalStore(p: string, store: Record<string, string>): Promise<void> {
+  await writeFileAtomic(p, JSON.stringify(store, null, 2) + "\n", { mode: 0o600 });
 }
 
 /** 存一个敏感值；无后端 → fail-closed 拒绝（绝不静默退回明文）。 */

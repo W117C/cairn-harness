@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { projectAgentPath } from "../app-data";
 import { writeFileAtomic } from "../atomic-write";
-import { getPluginSecret, pluginSecretBackend, putPluginSecret } from "../agent/plugins/secrets";
+import { deletePluginSecrets, getPluginSecret, pluginSecretBackend, putPluginSecret, secretKey } from "../agent/plugins/secrets";
 import { assertRealContainment, resolveWriteTarget } from "../tools/base";
 import {
   makeWebSearch, parseSearchConfig, searchApiKey, searchKeyEnv, searchSecretId,
@@ -75,7 +75,7 @@ export async function getSearchSettings(workspace: string): Promise<SearchSettin
     // 不完整的旧配置不冒充可用配置。
     const configured = parseSearchConfig(raw) !== null;
     const env = process.env[searchKeyEnv(provider)]?.trim();
-    const stored = !env && cfg.endpoint !== "" ? await getPluginSecret(SECRET_OWNER, searchSecretId(workspace, cfg)) : null;
+    const stored = !env && cfg.endpoint !== "" && await pluginSecretBackend()?.has?.(secretKey(SECRET_OWNER, searchSecretId(workspace, cfg)));
     let keySource: SearchSettingsSnapshot["keySource"] = "none";
     if (stored) keySource = "stored";
     if (env) keySource = "environment";
@@ -83,6 +83,11 @@ export async function getSearchSettings(workspace: string): Promise<SearchSettin
       allowLocalEndpoint: cfg.allowLocalEndpoint === true, hasKey: Boolean(env || stored),
       keySource };
   } catch (error) { return { ...base, error: message(error) }; }
+}
+
+async function writeSearchKey(id: string, value: string | null): Promise<void> {
+  if (!value) return deletePluginSecrets(SECRET_OWNER, [id]);
+  if (!(await putPluginSecret(SECRET_OWNER, id, value)).ok) throw new Error("secure key save rejected");
 }
 
 export async function saveSearchSettings(workspace: string, input: SearchSettingsInput): Promise<SearchSettingsSaveResult> {
@@ -96,9 +101,11 @@ export async function saveSearchSettings(workspace: string, input: SearchSetting
     if (changeKey) {
       if (pluginSecretBackend()?.isAvailable() !== true) throw new SettingsError("系统安全存储不可用，无法保存或清除 API Key；不会保存明文密钥");
       previous = await getPluginSecret(SECRET_OWNER, id);
+      if (previous === null && await pluginSecretBackend()?.has?.(secretKey(SECRET_OWNER, id))) {
+        throw new SettingsError("无法读取原有密钥，请解锁系统钥匙串后重试");
+      }
       try {
-        const r = await putPluginSecret(SECRET_OWNER, id, input.clearApiKey === true ? "" : input.apiKey!.trim());
-        if (!r.ok) throw new Error("secure key save rejected");
+        await writeSearchKey(id, input.clearApiKey === true ? null : input.apiKey!.trim());
       } catch { throw new SettingsError("API Key 安全保存失败，请解锁系统钥匙串后重试；配置未更改"); }
     }
     try {
@@ -109,7 +116,7 @@ export async function saveSearchSettings(workspace: string, input: SearchSetting
       const path = await resolveWriteTarget(workspace, projectAgentPath(workspace, "config.json"), "search settings");
       await writeFileAtomic(path, JSON.stringify(doc, null, 2) + "\n");
     } catch (error) {
-      if (changeKey) await putPluginSecret(SECRET_OWNER, id, previous ?? "").catch(() => undefined);
+      if (changeKey) await writeSearchKey(id, previous).catch(() => undefined);
       throw error;
     }
     return { ok: true, settings: await getSearchSettings(workspace) };

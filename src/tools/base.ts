@@ -52,6 +52,8 @@ export interface ToolContext {
   emit?: (e: AgentEvent) => void | Promise<void>;
   /** 原工具调用 id（门事件与 tool_result 挂回同一 id 用）。 */
   callId?: string;
+  /** 当前 run 的 id（"run:<起轮 user_message 的 1-based 事件 id>"）：审批按 run 归属绑定（docs/run-state-machine.md §6 R1）。 */
+  runId?: string;
   clarify?: ClarifyChannel;
   plan?: PlanChannel;
   /** C12（审查 P2）：会话取消信号——长驻工具（run_shell/LSP）可订阅它提前收束，
@@ -140,6 +142,8 @@ export function resolveToolName(raw: string): ToolName | null {
 export interface Tool {
   // M2d：name 是展示/查表字符串（注册表键域仍是 ToolName；remember 等运行时注入工具不进静态键域）
   name: ToolName | string;
+  /** 仅接受工作区相对路径的工具可在审批前拒绝无效 path。 */
+  workspaceRelativePath?: true;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
 }
 

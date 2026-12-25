@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replay } from "../src/events";
 import { validateRunRequestEnvelope } from "../src/main/run-request";
-import { initSettingsStore, setSettings } from "../src/main/settings-handlers";
+import { initSettingsStore, providerInfo, setSettings } from "../src/main/settings-handlers";
 import { handleSessionCreate, initSessionsDir } from "../src/main/session-handlers";
 import { pathOf } from "../src/main/sessions";
 import { handleAgentDecide, handleAgentRun, setAppHooks, waitForSessionTailWork } from "../src/main/agent-runner";
@@ -107,6 +107,28 @@ async function installRoute(route: (typeof ROUTES)[number]): Promise<{ calls: Ar
 }
 
 describe("RunRequest boundary", () => {
+  it("冷启动和查询模型不读密钥，发送时只激活本次覆盖的服务", async () => {
+    vi.stubEnv("OPENAI_API_KEY", undefined);
+    vi.stubEnv("CAIRN_API_KEY", undefined);
+    const get = vi.fn(async (id: string) => "fixture-" + id);
+    setProviderKeyBackend({ name: "fixture", isAvailable: () => true, get,
+      set: async () => {}, delete: async () => true, storedProviders: async () => ["glm", "openai"] });
+    try {
+      await setSettings({ provider: "glm", model: "glm-standard", autoMemory: false });
+      expect(await providerInfo()).toMatchObject({ kind: "glm", keyConfigured: true });
+      expect(get).not.toHaveBeenCalled();
+      const { calls } = await installRoute(ROUTES[1]);
+      expect(await handleAgentRun({ message: "test", mode: "read-only", model: "openai-standard" },
+        { workspace: root, logPath: join(root, "lazy.jsonl") })).toEqual({ ok: true });
+      expect(get.mock.calls.map(([id]) => id)).toEqual(["openai"]);
+      expect(calls[0]?.url).toBe(ROUTES[1].url);
+      expect(process.env.CAIRN_API_KEY).toBeUndefined();
+    } finally {
+      revokeInjectedProviderKey("openai");
+      setProviderKeyBackend(null);
+    }
+  });
+
   it("rejects unknown fields, model names at the request boundary, unknown thinking, and unknown attachment fields", () => {
     expect(validateRunRequestEnvelope({ message: "x", mode: "default", mystery: true })).toMatchObject({ ok: false });
     expect(validateRunRequestEnvelope({ message: "x", mode: "default", model: "gpt-4o" })).toMatchObject({ ok: false });
@@ -542,6 +564,31 @@ describe("run 工作区自定义家并装（P1 修）", () => {
     } finally {
       installCustomProviders([]);
     }
+  });
+
+  it("冷启动后自定义服务只在当前工作区读取绑定的密钥", async () => {
+    const file = { version: 1, providers: [{
+      id: "lazy-custom", protocol: "openai", baseURL: "https://lazy.example.com/v1",
+      apiKeyEnv: "LAZY_CUSTOM_KEY", models: [{ id: "chat", model: "chat" }],
+    }] };
+    await mkdir(join(root, ".agent"), { recursive: true });
+    await writeFile(join(root, ".agent", "providers.json"), JSON.stringify(file));
+    vi.stubEnv("LAZY_CUSTOM_KEY", undefined);
+    const get = vi.fn(async (provider: string, route?: string) => provider === "lazy-custom" && route ? "scoped" : null);
+    setProviderKeyBackend({ name: "fixture", isAvailable: () => true, get,
+      set: async () => {}, delete: async () => false, storedProviders: async () => ["lazy-custom"] });
+    try {
+      const headers: (string | null)[] = [];
+      vi.stubGlobal("fetch", async (_input: unknown, init: RequestInit) => {
+        headers.push(new Headers(init.headers).get("authorization"));
+        return streamResponse(ROUTES[1].sse);
+      });
+      expect(await handleAgentRun({ message: "test", mode: "read-only", model: "lazy-custom-chat" },
+        { workspace: root, logPath: join(root, "custom-lazy.jsonl") })).toEqual({ ok: true });
+      expect(get).toHaveBeenCalledWith("lazy-custom", expect.stringMatching(/^[a-f0-9]{64}$/));
+      expect(headers).toEqual(["Bearer scoped"]);
+      expect(process.env.LAZY_CUSTOM_KEY).toBeUndefined();
+    } finally { setProviderKeyBackend(null); }
   });
 
   it("禁止同名但不同端点的项目复用 Cairn 为另一端点注入的密钥", async () => {

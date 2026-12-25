@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, symlinkSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ensureTempWorkspace, isTempWorkspace, tempWorkspacesRoot } from "../src/main/temp-workspace";
+import { defaultWorksRoot, ensureTempWorkspace, isTempWorkspace, listTempWorkspaces, tempWorkspacesRoot } from "../src/main/temp-workspace";
 import { WindowWorkspaceContext } from "../apps/desktop/src/main/window-workspace-context";
 import { INVOKE_CHANNELS } from "../apps/desktop/src/main/channels";
 import { IPC_PROTOCOL_VERSION } from "../src/main/ipc-protocol";
@@ -60,8 +60,25 @@ describe("ensureTempWorkspace & isTempWorkspace", () => {
     expect(isTempWorkspace(base)).toBe(false);
   });
 
+  it("rediscovers marked chats after restart without admitting links or unrelated folders", async () => {
+    const base = makeBaseDir();
+    expect(await listTempWorkspaces(base)).toEqual([]);
+    const first = ensureTempWorkspace(base).workspace;
+    const root = tempWorkspacesRoot(base);
+    mkdirSync(join(root, "other"));
+    const outside = ensureTempWorkspace(makeBaseDir()).workspace;
+    symlinkSync(outside, join(root, "ws-link"));
+    mkdirSync(join(root, "ws-nested"));
+    symlinkSync(join(outside, ".agent"), join(root, "ws-nested", ".agent"));
+    expect(await listTempWorkspaces(base)).toEqual([first]);
+  });
+
   it("rejects empty baseDir", () => {
     expect(() => ensureTempWorkspace("")).toThrow("不能为空");
+  });
+
+  it("defaultWorksRoot 落在家目录 CairnWorks", () => {
+    expect(defaultWorksRoot("/Users/demo")).toBe("/Users/demo/CairnWorks");
   });
 });
 
@@ -101,7 +118,7 @@ describe("WindowWorkspaceContext.resolveOrTemp", () => {
 
 describe("IPC v55 temp workspace & plugin feature toggles wiring", () => {
   it("bumps protocol version to 55 and registers ensureTempWorkspace & setPluginFeatureToggles channels", () => {
-    expect(IPC_PROTOCOL_VERSION).toBe(59);
+    expect(IPC_PROTOCOL_VERSION).toBe(62);
     expect(INVOKE_CHANNELS.ensureTempWorkspace).toBe("agent:ensure-temp-workspace");
     expect(INVOKE_CHANNELS.setPluginFeatureToggles).toBe("agent:plugin-set-feature-toggles");
   });

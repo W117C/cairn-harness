@@ -366,8 +366,7 @@ export class PluginInstallJobManager {
     const destination = join(job.stageDir, "package");
     if (job.request.kind === "git") {
       return await stageGitPlugin({
-        repositoryUrl: job.request.repositoryUrl,
-        ...(job.request.ref === undefined ? {} : { ref: job.request.ref }),
+        ...job.request,
         destination,
         signal: job.controller.signal,
       });
@@ -419,6 +418,9 @@ export class PluginInstallJobManager {
         throw new Error(`plugin package contains a JavaScript entry (${jsEntry}); this capability is not supported`);
       }
       const manifest = await parsePluginManifest(resolved.root);
+      if (job.request.kind === "git" && job.request.subdir && job.request.subdir !== "plugins/" + manifest.name) {
+        throw new Error("插件清单名称与目录不符");
+      }
       if (resolved.expected !== undefined) {
         if (manifest.name !== resolved.expected.name) {
           throw new Error(
@@ -499,6 +501,7 @@ export class PluginInstallJobManager {
   ): Promise<PluginInstallJob> {
     const normalizedInput: PluginImportRequest = requestValue.kind === "git"
       ? {
+          ...(requestValue.subdir === undefined ? {} : { subdir: requestValue.subdir }),
           kind: "git",
           ...normalizeGitHubPluginInput({
             repositoryUrl: requestValue.repositoryUrl,

@@ -844,7 +844,8 @@ export function renderEvent(e: AgentEvent): string | null {
       return paint(DIM, `  ◆ 派出 ${e.agent_id}（${e.mode} 档 ${e.permission_mode}）${firstLine(e.task)}`);
     case "agent_status": {
       const tone = e.status === "done" ? GREEN : e.status === "failed" || e.status === "cancelled" ? RED : DIM;
-      return paint(tone, `  · ${e.agent_id} → ${e.status}${e.reason === undefined ? "" : `（${firstLine(e.reason, 80)}）`}`);
+      // 无 agent_id = 主会话终态记录（run-state §5）——不是 worker，别打印 undefined。
+      return paint(tone, `  · ${e.agent_id ?? "主会话"} → ${e.status}${e.reason === undefined ? "" : `（${firstLine(e.reason, 80)}）`}`);
     }
     case "agent_message":
       // report 是 worker 交给父上下文的结论，值得整块；progress 是过程，压首行。
@@ -1226,7 +1227,7 @@ function printHelp(): void {
   cairn --sessions                  列出当前工作区的会话（id / 标题 / 行数 / 时间 / 会话级模型）
 
 选项：
-  --mode <档>          read-only | default | guided | auto | full-access（默认 default = 逐次审批）
+  --mode <档>          read-only | default | guided | auto | full-access（默认 default：改工作区内文件自动放行，其余逐次审批）
   --provider <哪家>    glm | openai | anthropic | gemini | deepseek（默认：按已配置的 key 推断）
   --model <模型名>     自由档位：直接点名线上模型（如 stealth/space-bunny-alpha），不进档位表
   --ctx-window <n>     只配 --model：申报该模型的真实上下文窗口（token 数）。

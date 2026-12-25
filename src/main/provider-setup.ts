@@ -249,7 +249,7 @@ export async function commitProviderSetup(
   }
   const wrote = await commitCustomProvider(prepared);
   if (!wrote.ok) { installCustomProviders(previous); return wrote; }
-  try { await injectStoredProviderKey(prepared.derived.map(provider => provider.id)); }
+  try { await injectStoredProviderKey([providerId]); }
   catch { return { ok: false, error: "配置已保存，但密钥激活失败；请检查安全存储后重试" }; }
   return { ok: true, path: prepared.path, providers: prepared.file.providers.map(provider => provider.id), derived: prepared.derived, warnings: prepared.warnings };
 }

@@ -36,6 +36,7 @@ import type { InstalledPluginRecord, PluginInstallScope } from "./plugin-install
 import type { PluginImportRequest } from "./plugin-source";
 import type { PluginUpdateCheck } from "./plugin-update-check";
 import type { BotDefinition, TeamDefinition } from "../agent/bots";
+import type { UpsertBotInput, UpsertTeamInput } from "./bot-registry";
 import type { GraduatedSkillRecord } from "./evolve/skill-graduation";
 import type { ShareExportPreview, ShareGrant, ShareImportPreview, ShareScope } from "./share-bundle";
 export type { OrchestrationAddress, OrchestrationSubmitRequest, OrchestrationControlRequest, OrchestrationResponse, OrchestrationSnapshot } from "./orchestration-service";
@@ -156,8 +157,11 @@ export type { SearchProvider } from "../tools/web-search";
  *        shareGrants / shareRevokeGrant；share-grants.json 只存 token 哈希）。
  * v58 = 设置变更推送（onSettingsChanged：SettingsStore.subscribe 的写路径通知 → 各窗口；主窗改主题后
  *        弹出窗即时跟随，不再只读一次挂载时的值）。
- * v59 = 模块包人工回滚（evolveRollbackModule：active/previous 指针对换；设置面那句「可回滚」第一次有入口）。 */
-export const IPC_PROTOCOL_VERSION = 59;
+ * v59 = 模块包人工回滚（evolveRollbackModule：active/previous 指针对换；设置面那句「可回滚」第一次有入口）。
+ * v60 = ＋browserCapture（浏览器窗格页面截图 data URL；「点哪里改哪里」的改前/改后对比）。
+ * v61 = 作品源码压缩包 / 静态页 DMG 导出，以及 Bot/Team 界面创建（upsertBot / upsertTeam）。
+ * v62 = 作品直接保存在本机，移除项目 ZIP / DMG 打包通道。 */
+export const IPC_PROTOCOL_VERSION = 62;
 
 /** v58：设置落盘后推给各窗口的载荷——**只说哪些顶层键变了**，不带值（要值自己 `getSettings()`）。
  *  这样一条推送不会把敏感设置（如密钥周边字段）复制到每个窗口的 IPC 流里。 */
@@ -448,12 +452,17 @@ export interface AskPayload {
   /** 连拦降级提示（§2.2 双向断路器）：审批卡上明说"这一档最近连续被拒"并给一键降档。
    *  缺省 = 未达阈值（不是"没有这一档"）。 */
   tierWarning?: string;
+  /** docs/run-state-machine.md §6 R1：这张卡属于哪一次 run / 哪一次 tool_call。
+   *  缺省 = 不属于任何 run（尾工沉淀 / 发送前附件）；状态机只在 runId 对得上时判 waiting_approval。 */
+  runId?: string;
+  callId?: string;
 }
 export interface AskOutcomePayload {
   askId: string;
   outcome: "approved" | "rejected";
-  /** M4a 增 "unattended"：无人值守 fail-closed 自动拒绝（§12.2.4）。 */
-  reason: "user" | "timeout" | "unattended";
+  /** M4a 增 "unattended"：无人值守 fail-closed 自动拒绝（§12.2.4）。
+   *  "run_ended"：该 run 已收束，pending 审批被 run-state 的 invalidateRun 作废（docs/run-state-machine.md §6 R3）。 */
+  reason: "user" | "timeout" | "unattended" | "run_ended";
 }
 /** 导入许可证的结果：取消是合法结果；ok=false 时 state 供界面解释（文件未被覆盖）。 */
 export type LicenseImportResult = { canceled: true } | ({ canceled?: false } & LicenseImportOutcome);
@@ -741,6 +750,9 @@ export interface AgentApi {
   /** v7 browser 窗格：元素选择（§3.6 ⌘⇧S）——进入取色态，点击页面元素返回选择器/片段/URL；Esc 取消。
    *  取消是结果不是错误（ok:false + error 文案），界面如实呈现。 */
   browserPickElement(id: string): Promise<{ ok: boolean; selector?: string; snippet?: string; url?: string; error?: string }>;
+  /** v60 browser 窗格：截取可见视口（PNG data URL）——「点哪里改哪里」的改前/改后对比。
+   *  视图没开 / 空图 / 截取失败都显式 ok:false，不拿空图冒充截图。 */
+  browserCapture(id: string): Promise<{ ok: boolean; dataUrl?: string; error?: string }>;
   /** v5 窗格弹出：把某个窗格弹成独立窗口（#pane=<kind>&session=<id> 路由；事件推送已广播所有窗口）。 */
   panePopout(kind: string, sessionId?: string): Promise<{ ok: boolean; error?: string }>;
   /** v5 browser 窗格推送：导航状态（URL/标题/可否后退前进/加载中）。
@@ -894,6 +906,8 @@ export interface AgentApi {
     /** 表单里刚输入、还没落盘的钥匙（一次性；不给则读环境变量）。 */
     keyValue?: string;
     allowLocal?: boolean;
+    /** 最多返回多少条（桌面端默认不截断，保留全部探测结果）。 */
+    limit?: number;
   }): Promise<ProviderDiscoverPayload>;
   /** ③：按项目名建一个同名文件夹，登记成工作区并交回 canonical 路径（用户实测要求
    *  「先建一个以项目名命名的文件夹，再进入项目」）。 */
@@ -1034,6 +1048,10 @@ export interface AgentApi {
   revokeBotTool(id: string, tool: string): Promise<BotDefinition>;
   /** v56：暂停/恢复 Team。 */
   setTeamPaused(id: string, paused: boolean): Promise<TeamDefinition>;
+  /** v61：从 Bot 界面创建或更新一名 Bot。 */
+  upsertBot(input: UpsertBotInput): Promise<BotDefinition>;
+  /** v61：从 Bot 界面创建或更新一个团队（群聊）。 */
+  upsertTeam(input: UpsertTeamInput): Promise<TeamDefinition>;
   /** v56：版本化用户毕业技能清单（缺省未启用；需用户显式启用）。 */
   listGraduatedSkills(): Promise<GraduatedSkillRecord[]>;
   /** v56：显式启用/停用毕业技能（可指定版本）。 */

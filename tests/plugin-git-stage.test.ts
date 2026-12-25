@@ -147,4 +147,31 @@ describe("Git plugin staging", () => {
       lookup: async () => ["140.82.114.3", "127.0.0.1"],
     })).rejects.toThrow(/public|公开/i);
   });
+
+  it("allows TUN Fake-IP (198.18.0.0/15) only for HTTPS github.com while keeping other hosts and private ranges blocked", async () => {
+    const destination = join(scratch(), "fake-ip-ok");
+    const staged = await stageGitPlugin({
+      repositoryUrl: "https://github.com/acme/demo.git",
+      destination,
+      runGit: fakeRunner(),
+      lookup: async () => ["198.18.0.59"],
+    });
+    expect(staged.source).toMatchObject({ kind: "git", commit: COMMIT });
+
+    for (const privateAddr of ["127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.169.254"]) {
+      await expect(stageGitPlugin({
+        repositoryUrl: "https://github.com/acme/demo.git",
+        destination: join(scratch(), `blocked-${privateAddr}`),
+        runGit: fakeRunner(),
+        lookup: async () => [privateAddr],
+      }), privateAddr).rejects.toThrow(/non-public/i);
+    }
+
+    await expect(stageGitPlugin({
+      repositoryUrl: "https://git.example.com/acme/demo.git",
+      destination: join(scratch(), "other-host"),
+      runGit: fakeRunner(),
+      lookup: async () => ["198.18.0.59"],
+    })).rejects.toThrow(/non-public/i);
+  });
 });
