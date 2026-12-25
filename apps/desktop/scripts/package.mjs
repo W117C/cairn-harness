@@ -275,7 +275,7 @@ async function packageDesktop(options) {
     const iconSource = join(desktopDir, "src/renderer/public/brand/cairn.icns");
     const hasIcon = existsSync(iconSource);
     for (const [key, value] of [
-      ["CFBundleExecutable", "Cairn"], ["CFBundleName", "Cairn"],
+      ["CFBundleExecutable", "Cairn"], ["CFBundleName", "Cairn"], ["CFBundleDisplayName", "Cairn"],
       ["CFBundleIdentifier", "com.cairn.desktop"],
       ...(hasIcon ? [["CFBundleIconFile", "cairn.icns"]] : []),
       ["CFBundleShortVersionString", source.version], ["CFBundleVersion", source.version.split(/[+-]/)[0]],
@@ -368,9 +368,8 @@ async function packageDesktop(options) {
         notarized = true;
       }
       const archiveSha256 = await sha256(archivePath);
-      const dependencyLockPath = join(appRes, "pnpm-lock.yaml");
-      cpSync(join(repoRoot, "pnpm-lock.yaml"), dependencyLockPath);
-      const dependencyLockSha256 = await sha256(dependencyLockPath);
+      // pnpm deploy writes a production lockfile. Replacing it after signing invalidates the app.
+      const dependencyLockSha256 = await sha256(join(appRes, "pnpm-lock.yaml"));
       const electronVersion = JSON.parse(readFileSync(join(desktopDir, "node_modules/electron/package.json"), "utf8")).version;
       const releaseManifest = buildReleaseManifest({
         version: source.version, platform: process.platform, arch: process.arch,
@@ -385,6 +384,7 @@ async function packageDesktop(options) {
         { name: "release.json", sha256: releaseSha256 },
       ]));
     }
+    run("codesign", ["--verify", "--deep", "--strict", appDir]);
     if (occupied(options.out)) throw new Error(`目标已存在：${options.out}；保留已有产物`);
     renameSync(staging, options.out);
     console.log(`[package] 完成（已验证打包态）：${join(options.out, "Cairn.app")}`);

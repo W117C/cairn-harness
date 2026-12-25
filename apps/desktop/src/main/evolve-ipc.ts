@@ -5,16 +5,27 @@ import { setGlobalEvolveFrozen } from "../../../../src/main/evolve/global-playbo
 import { setEvolveFrozen } from "../../../../src/main/evolve/governance";
 import { rollbackModuleBundle } from "../../../../src/main/evolve/module-rollback";
 
-export function createEvolveIpcHandlers(resolveWorkspace: () => string) {
+const NO_OPEN_WORK = "先打开一件作品，再改这件作品的进化设置";
+
+export function createEvolveIpcHandlers(
+  resolveOpenWorkspace: () => string | null,
+  unboundWorkspace: string,
+) {
+  const reportWorkspace = (): string => resolveOpenWorkspace() ?? unboundWorkspace;
+  const requireOpenWorkspace = (): string => {
+    const workspace = resolveOpenWorkspace();
+    if (workspace === null) throw new Error(NO_OPEN_WORK);
+    return workspace;
+  };
   return {
-    evolveReport: () => buildEvolveReport(resolveWorkspace()),
+    evolveReport: () => buildEvolveReport(reportWorkspace()),
     evolveSetFrozen: async (frozen: unknown) => {
-      const workspace = resolveWorkspace();
+      const workspace = requireOpenWorkspace();
       await setEvolveFrozen(workspace, frozen === true);
       return buildEvolveReport(workspace);
     },
     evolveActivate: async (id: unknown) => {
-      const workspace = resolveWorkspace();
+      const workspace = requireOpenWorkspace();
       if (typeof id !== "string" || id.trim().length === 0) {
         return { ok: false, reason: "经验 id 必填", report: await buildEvolveReport(workspace) };
       }
@@ -37,7 +48,7 @@ export function createEvolveIpcHandlers(resolveWorkspace: () => string) {
       };
     },
     evolveDormant: async (id: unknown) => {
-      const workspace = resolveWorkspace();
+      const workspace = requireOpenWorkspace();
       if (typeof id !== "string" || id.trim().length === 0) {
         return { ok: false, reason: "经验 id 必填", report: await buildEvolveReport(workspace) };
       }
@@ -52,7 +63,7 @@ export function createEvolveIpcHandlers(resolveWorkspace: () => string) {
       };
     },
     evolveGlobalRevoke: async (id: unknown) => {
-      const workspace = resolveWorkspace();
+      const workspace = reportWorkspace();
       if (typeof id !== "string" || id.trim().length === 0) {
         return { ok: false, reason: "全局经验 id 必填", report: await buildEvolveReport(workspace) };
       }
@@ -71,10 +82,10 @@ export function createEvolveIpcHandlers(resolveWorkspace: () => string) {
     },
     evolveGlobalSetFrozen: async (frozen: unknown) => {
       await setGlobalEvolveFrozen(frozen === true);
-      return buildEvolveReport(resolveWorkspace());
+      return buildEvolveReport(reportWorkspace());
     },
     evolveGlobalActivate: async (id: unknown) => {
-      const workspace = resolveWorkspace();
+      const workspace = reportWorkspace();
       if (typeof id !== "string" || id.trim().length === 0) {
         return { ok: false, reason: "全局经验 id 必填", report: await buildEvolveReport(workspace) };
       }
@@ -92,7 +103,7 @@ export function createEvolveIpcHandlers(resolveWorkspace: () => string) {
       };
     },
     evolveRollbackModule: async (id: unknown, expectedPrevious: unknown) => {
-      const workspace = resolveWorkspace();
+      const workspace = requireOpenWorkspace();
       if (typeof id !== "string" || id.trim().length === 0) {
         return { ok: false, reason: "模块包 id 必填", report: await buildEvolveReport(workspace) };
       }

@@ -130,7 +130,13 @@ async function main() {
   await key('Escape'); await key('Escape');
   check('Esc关闭并归还模型入口焦点', await js(`!document.querySelector('.mp-pop') && document.activeElement?.classList.contains('mp-trigger')`));
   await click('.side-filter-btn');
-  const filter = await js(`(() => { const el=document.querySelector('.side-filter-menu');return {text:el.innerText,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,items:el.querySelectorAll('[role="menuitemradio"][data-filter]').length,sorts:el.querySelectorAll('[role="menuitemradio"][data-sort-choice]').length}; })()`);
+  const rootText = await js(`document.querySelector('.side-filter-menu').innerText`);
+  await js(`document.querySelector('.side-filter-row[title="排序"]').click()`);
+  await waitFor(() => js(`document.querySelectorAll('.side-filter-sub [role="menuitemradio"][data-sort-choice]').length > 0`), 'sort submenu');
+  const sortCount = await js(`document.querySelectorAll('.side-filter-sub [role="menuitemradio"][data-sort-choice]').length`);
+  await js(`document.querySelector('.side-filter-row[title="筛选会话"]').click()`);
+  await waitFor(() => js(`document.querySelectorAll('.side-filter-sub [role="menuitemradio"][data-filter]').length > 0`), 'filter submenu');
+  const filter = await js(`(() => { const el=document.querySelector('.side-filter-menu');return {text:${JSON.stringify(rootText)},top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,items:document.querySelectorAll('.side-filter-sub [role="menuitemradio"][data-filter]').length,sorts:${JSON.stringify(sortCount)}}; })()`);
   check('排序三项与筛选五项，无重复标题和脚注', filter.items === 5 && filter.sorts === 3 && !filter.text.includes('筛选对话') && !filter.text.includes('本进程'), filter);
   await shot('03-filter-light');
   await click('[data-filter="pinned"]');

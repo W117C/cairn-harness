@@ -450,6 +450,23 @@ export class BrowserHost {
     }
   }
 
+  /** v60 改前/改后对比：截当前可见视口，返回 PNG data URL。
+   *  视图没开 / 已销毁 / 空图都显式失败——不返回空图冒充「截到了」。 */
+  async capture(id: string, owner?: BrowserWindow | null): Promise<{ ok: boolean; dataUrl?: string; error?: string }> {
+    const key = this.resolveKey(id, owner);
+    const e = key === null ? undefined : this.entries.get(key);
+    if (e === undefined || e.view.webContents.isDestroyed()) return { ok: false, error: "本标签页还没有视图（先打开一个网页）" };
+    try {
+      const image = await e.view.webContents.capturePage();
+      if (image.isEmpty()) return { ok: false, error: "页面还没有可截取的内容" };
+      // 放大的窗格在高分屏上能到几千像素宽：等比缩到 ≤1600px 再转 data URL，别把整张原图塞进 IPC 与渲染层状态。
+      const width = image.getSize().width;
+      return { ok: true, dataUrl: (width > 1600 ? image.resize({ width: 1600 }) : image).toDataURL() };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   closeAll(): void {
     for (const key of [...this.entries.keys()]) this.closeByKey(key);
   }

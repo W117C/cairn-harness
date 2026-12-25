@@ -16,11 +16,11 @@ const mounted = mkdtempSync(join(tmpdir(), "cairn-install-smoke-"));
 const workspace = mkdtempSync(join(tmpdir(), "cairn-install-workspace-"));
 let mountPoint = null;
 try {
-  const attach = spawnSync("diskutil", ["image", "attach", dmg], { encoding: "utf8" });
+  // A user may already have /Volumes/Cairn mounted. Never infer our mount from a volume name.
+  const target = join(mounted, "image");
+  const attach = spawnSync("diskutil", ["image", "attach", "--nobrowse", "--mountPoint", target, dmg], { encoding: "utf8" });
   if (attach.status !== 0) throw new Error(`挂载失败：${attach.stderr.trim()}`);
-  const points = String(attach.stdout).match(/\/Volumes\/[^\s]+/g);
-  mountPoint = points?.[points.length - 1] ?? null;
-  if (mountPoint === null) throw new Error("挂载输出里没有 /Volumes 路径");
+  mountPoint = target;
   const app = join(mountPoint, "Cairn.app");
   if (!existsSync(app)) throw new Error(`安装盘里没有 Cairn.app：${app}`);
   if (!existsSync(join(mountPoint, "Applications"))) throw new Error("安装盘里没有 Applications 快捷方式");
@@ -52,6 +52,6 @@ try {
       }
     }
   }
-  rmSync(mounted, { recursive: true, force: true });
+  if (!existsSync(join(mounted, "image"))) rmSync(mounted, { recursive: true, force: true });
   rmSync(workspace, { recursive: true, force: true });
 }

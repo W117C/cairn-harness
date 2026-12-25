@@ -57,6 +57,9 @@ async function main() {
 
   await win.loadFile(join(__dirname, "../dist/index.html"));
   await pause(800);
+  // 首页隐藏检查器，先进入会话再用快捷键打开终端。
+  await js('document.querySelector(".session").click()');
+  await pause();
 
   // 打开终端窗格：走键盘（Ctrl+`，pane-shortcuts 表里 terminal 那一格）。第 960 页修：
   // 旧写法先找「添加面板」——那枚按钮只在**已有窗格的 dock 里**才有；首页没有打开任何窗格时它不存在，

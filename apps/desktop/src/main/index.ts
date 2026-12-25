@@ -1,7 +1,7 @@
 // Electron main 装配根（M1-6）：kernel-host 单点装配 + IPC 薄映射。
 // 装载通道：entry.cjs 注册 repo 根 tsx 后 require 本 TS 源——core 链零打包零漂移
 // （esbuild 打包会把 agent-runner 的 ROOT 漂进 <repo>/apps，fixtures 运行时静默落空）。
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, powerSaveBlocker, safeStorage, screen, shell, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, Notification, powerSaveBlocker, screen, shell, webContents, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { clampToWorkArea, readWindowState, writeWindowState } from "./window-state";
 import { bootBackgroundFor, normalizeThemePreference, resolveBootTheme, type ThemePreference } from "./boot-theme";
 import { windowVibrancyOptions } from "./window-vibrancy";
@@ -108,8 +108,8 @@ import { BrowserHost } from "./browser-host";
 import { makeBrowserAgentTools } from "./browser-agent-tools";
 import { registerBrowserAgentTools } from "../../../../src/agent/browser-agent";
 import type { ClarifyAnswerMap } from "../../../../src/events";
-import { installProviderKeyBackend } from "../../../../src/main/provider-keys";
-import { installSafeStorageBackend } from "../../../../src/agent/plugins/secrets";
+import { installLocalFileKeyBackend } from "../../../../src/main/provider-keys";
+import { installLocalFilePluginSecretBackend } from "../../../../src/agent/plugins/secrets";
 import {
   currentPluginRuntime,
   pluginDataRootOf,
@@ -124,6 +124,7 @@ import { SubagentSettings } from "../../../../src/main/subagent-settings";
 import { handleIdleTaskEnqueue, handleIdleTaskList, handleIdleTaskUpdate } from "../../../../src/main/scheduler-runtime";
 import { SettingsMigration } from "./settings-migration";
 import {
+  loadAnthropicPlugins,
   loadMarketplaceWithCuratedFallback,
   marketplaceSourceConfigFromEnv,
   type MarketplaceCatalogReadout,
@@ -140,7 +141,7 @@ import {
   setPluginEnabled,
   uninstallPlugin,
 } from "../../../../src/main/plugin-install-operations";
-import { ensureTempWorkspace, isTempWorkspace } from "../../../../src/main/temp-workspace";
+import { defaultWorksRoot, ensureTempWorkspace, isTempWorkspace, listTempWorkspaces } from "../../../../src/main/temp-workspace";
 import { authorizeLocalPluginSource } from "../../../../src/main/plugin-local-stage";
 import {
   parsePluginImportRequest,
@@ -148,7 +149,6 @@ import {
   type PluginSource,
 } from "../../../../src/main/plugin-source";
 import { checkPluginUpdate } from "../../../../src/main/plugin-update-check";
-import { injectStoredProviderKey } from "../../../../src/main/provider-key-inject";
 import { createKernelHost, canonicalWorkspacePath, setKeepAwakeApplier } from "./kernel-host";
 import {
   canonicalKnownProjectPath as canonicalKnownProjectPathIn,
@@ -185,12 +185,6 @@ import { buildPreferencesExport, defaultPreferences, readPreferencesFile } from 
 import { annotateProjectPresence, missingProjectPathError, relocateRegisteredProject } from "./project-presence";
 import type { DiscoveryProtocol } from "../../../../src/providers/discovery";
 import type { ProviderSaveRequest, SearchSettingsInput } from "../../../../src/main/ipc-protocol";
-
-// M4-5 即时重注别名（providerKeySet 保存成功 → 免重启生效）：wired 表在装配段（whenReady）之前，
-// 若 wired 行直写 injectStoredProviderKey 调用，会把 T1 装配守卫（provider-keys.test 次序红线：
-// 「首个注入调用点须在 install 之后」）的锚位提前到装配段之前而转红。本地别名同一出口同一语义：
-// 启动注入的次序锚位不动，保存路径的运行期重注照常 fire-and-forget。
-const reinjectSavedProviderKey = injectStoredProviderKey;
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const distElectron = join(here, "..", "..", "dist-electron");
@@ -341,11 +335,12 @@ if (app.isPackaged && process.env.CAIRN_DESKTOP_WORKSPACE === undefined) {
 // 工作区由可信 IPC sender 所属窗口保存；弹窗继承打开时的选择，之后独立。
 // 缺少窗口上下文时，文件/回滚/终端操作拒绝执行，不能回落到别的窗口最近跑过的项目。
 const windowWorkspaces = new WindowWorkspaceContext<WebContents>(canonicalKnownProjectPath);
-const tempWorkspacesCreated = new Set<string>();
+const tempWorkspaces = new Set<string>();
 const workspaceContext = (): string | null => windowWorkspaces.current();
+const worksBaseDir = (): string => (process.env.CAIRN_SMOKE === "1" ? userData : defaultWorksRoot());
 const resolveWorkspaceOrTemp = (sessionHint?: string): string => windowWorkspaces.resolveOrTemp(() => {
-  const { workspace: tempWs } = ensureTempWorkspace(userData, sessionHint);
-  tempWorkspacesCreated.add(tempWs);
+  const { workspace: tempWs } = ensureTempWorkspace(worksBaseDir(), sessionHint);
+  tempWorkspaces.add(tempWs);
   host.addWorkspace(tempWs);
   return tempWs;
 });
@@ -676,7 +671,7 @@ const pickedDirs = new Set<string>();
  *  口径：**等于某个根**（项目目录本身）或**落在某个根之内**（工作区里 agent 交付的单文件
  *  交付物也要能预览——那是产品明确支持的一路，不能顺手砍掉）。根之外的路径一律拒绝。 */
 async function knownProjectRoots(requireRegistry = false): Promise<string[]> {
-  const roots: (string | null)[] = [workspace, getLastWorkspace(), ...tempWorkspacesCreated];
+  const roots: (string | null)[] = [workspace, getLastWorkspace(), ...tempWorkspaces];
   try {
     for (const record of await projectRegistry.list()) roots.push(record.path);
   } catch (error) {
@@ -732,6 +727,7 @@ function updateRequestFromInstalledSource(source: PluginSource): PluginImportReq
     return {
       kind: "git",
       repositoryUrl: source.repositoryUrl,
+      ...(source.subdir === undefined ? {} : { subdir: source.subdir }),
       ...(source.ref === "HEAD" ? {} : { ref: source.ref }),
     };
   }
@@ -826,6 +822,17 @@ let stopDesktopScheduler: (() => void) | null = null;
 // 启动恢复会把它判成「不存在」并永久清 key（跨区恢复在冷启动时随机失效）。
 const projectRehydrate = (async () => {
   try {
+    const workBases = process.env.CAIRN_SMOKE === "1" ? [userData] : [userData, defaultWorksRoot()];
+    for (const base of workBases) {
+      for (const path of await listTempWorkspaces(base)) {
+        tempWorkspaces.add(path);
+        host.addWorkspace(path);
+      }
+    }
+  } catch (error) {
+    console.error("[m3-rehydrate] 普通对话目录读取失败:", error);
+  }
+  try {
     for (const p of await projectRegistry.list()) host.addWorkspace(p.path);
   } catch (error) {
     console.error("[m3-rehydrate] 存量项目回灌失败（不阻启动）:", error);
@@ -841,13 +848,31 @@ const projectRehydrate = (async () => {
 // { ok:false, error:"…（暂未实现）" }），而不是从表里删行——删行 = 编译红。
 // addProject 一行仍记 M3-3 修复轮的语义：透传之外在成功后同步 host.addWorkspace(record.path)，
 // 新工作区并入 host 扫描面（main 进程内直调，不经 IPC、renderer 无感知自动生效）。
-const evolveHandlers = createEvolveIpcHandlers(resolveWorkspace);
+const evolveHandlers = createEvolveIpcHandlers(() => windowWorkspaces.peek(), join(userData, "evolve-unbound"));
 
 const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // 当前调用窗口的可信工作区；不接受 renderer 自报的目录。
-  searchSettingsGet: () => getSearchSettings(resolveWorkspace()),
-  searchSettingsSave: (input) => saveSearchSettings(resolveWorkspace(), input as SearchSettingsInput),
-  searchSettingsTest: (input) => testSearchSettings(resolveWorkspace(), input as SearchSettingsInput | undefined),
+  searchSettingsGet: () => {
+    const ws = windowWorkspaces.peek();
+    if (ws === null) {
+      return Promise.resolve({
+        workspace: "", enabled: false, provider: "searxng" as const, endpoint: "", allowLocalEndpoint: false,
+        hasKey: false, keySource: "none" as const, secureStorageAvailable: false,
+        error: "先打开一件作品，再配置这件作品的搜索",
+      });
+    }
+    return getSearchSettings(ws);
+  },
+  searchSettingsSave: (input) => {
+    const ws = windowWorkspaces.peek();
+    if (ws === null) return Promise.resolve({ ok: false as const, error: "先打开一件作品，再保存这件作品的搜索设置" });
+    return saveSearchSettings(ws, input as SearchSettingsInput);
+  },
+  searchSettingsTest: (input) => {
+    const ws = windowWorkspaces.peek();
+    if (ws === null) return Promise.resolve({ ok: false, elapsedMs: 0, resultCount: 0, error: "先打开一件作品，再测试搜索设置" });
+    return testSearchSettings(ws, input as SearchSettingsInput | undefined);
+  },
   // §2.1 完成通知的挂点：run 收束后（会话模式）窗口失焦则发系统通知；不改变 run 的任何语义。
   run: async (req) => {
     const request = req as { sessionId?: string; workspace?: unknown; message?: unknown } | null;
@@ -905,7 +930,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // v59：模块包人工回滚（设置面「可回滚」那句的唯一动作面）。
   evolveRollbackModule: evolveHandlers.evolveRollbackModule,
   // v52：读 LSP 状态。只读一条：不 spawn、不写授权（授权仍走审批卡那一面）。
-  lspStatus: async () => lspServerStatus(resolveWorkspace()),
+  lspStatus: async () => lspServerStatus(windowWorkspaces.peek() ?? workspace),
   orchestrationView: address => host.orchestrationView(address as never),
   orchestrationSubmit: request => host.orchestrationSubmit(request as never),
   orchestrationControl: request => host.orchestrationControl(request as never),
@@ -1027,7 +1052,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     // 批 133：workspace 是"去哪棵树里读技能"的根；只认已登记根。空参数回落到上下文。
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    return await handleListSkills(gate.workspace ?? resolveWorkspaceOrTemp());
+    // 首页还没打开作品时只列已有根上的技能，不为此新建一件作品。
+    return await handleListSkills(gate.workspace ?? windowWorkspaces.peek());
   },
   // v56：Bot/Team 注册表与毕业技能控制（侧栏 BotTeamSection / 技能中心消费）。
   listBotsTeams: async () => ({
@@ -1038,6 +1064,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   revokeBotProject: (id, projectPath) => botTeamRegistry.revokeBotProject(String(id ?? ""), String(projectPath ?? "")),
   revokeBotTool: (id, tool) => botTeamRegistry.revokeBotTool(String(id ?? ""), String(tool ?? "")),
   setTeamPaused: (id, paused) => botTeamRegistry.setTeamPaused(String(id ?? ""), paused === true),
+  upsertBot: (input) => botTeamRegistry.upsertBot(input as UpsertBotInput),
+  upsertTeam: (input) => botTeamRegistry.upsertTeam(input as UpsertTeamInput),
   listGraduatedSkills: () => skillGraduationStore.listSkills(),
   setGraduatedSkillEnabled: async (id, enabled, version) => {
     const record = await skillGraduationStore.setEnabled(
@@ -1169,7 +1197,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   skillBody: async (name, workspace) => {
     const gate = resolveProvidedWorkspace(workspace, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) return { ok: false, error: gate.error };
-    return await handleSkillBody(String(name ?? ""), gate.workspace ?? resolveWorkspaceOrTemp());
+    return await handleSkillBody(String(name ?? ""), gate.workspace ?? windowWorkspaces.peek());
   },
   // 导出对话为 .md（2026-10-18）：原生保存面板；取消是合法结果（canceled），不是错误。
   exportPreferences: async () => {
@@ -1263,6 +1291,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   setSettings: async (patch) => {
     const next = await setSettings(patch as never);
     applyNativeSettings(patch as Record<string, unknown>);
+    applyKeyStorageBackend?.();
     return next;
   },
   resetPreferences: async () => {
@@ -1277,6 +1306,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       // 与 setSettings 同式：主题/窗口材质换了，原生窗口 chrome 也得跟（不等下次启动）。
       const s = await getSettings();
       nativeTheme.themeSource = s.theme;
+      applyKeyStorageBackend?.();
       if (process.platform === "darwin" && mainWindow !== null) {
         mainWindow.setVibrancy(s.windowVibrancy ? "sidebar" : null);
         mainWindow.setBackgroundColor(s.windowVibrancy ? "#00000000" : bootBackground());
@@ -1316,11 +1346,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   },
   setWorkspaceContext: async (path) => {
     const requested = String(path ?? "");
-    // 已登记但目录不在场：报「可能被移动」并给出重新定位入口，不再说成「未注册」。
-    const missing = await missingProjectPathError(requested, await projectRegistry.list().catch(() => []), async (p) => {
-      try { return (await stat(p)).isDirectory(); } catch { return false; }
-    });
-    if (missing !== null) return { ok: false, error: missing };
+    // 先登记选择顺序，避免旧项目的慢查询覆盖新对话。
     const selected = await windowWorkspaces.select(requested);
     if (selected.ok) {
       // provider registry 是进程级模块状态；切项目后必须换成**当前窗口工作区**的那一份，
@@ -1329,6 +1355,11 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
       const loaded = current === null ? null : loadCustomProviders(current);
       installCustomProviders(loaded?.kind === "ok" ? loaded.derived : []);
       if (loaded?.kind === "broken") console.warn(`[custom-providers] ${loaded.path} 配置有问题：${loaded.message}`);
+    } else {
+      const missing = await missingProjectPathError(requested, await projectRegistry.list().catch(() => []), async (p) => {
+        try { return (await stat(p)).isDirectory(); } catch { return false; }
+      });
+      if (missing !== null) return { ok: false, error: missing };
     }
     return selected;
   },
@@ -1352,8 +1383,16 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   // v4 变更审阅（diff 窗格逐 hunk）。
   changeDiff: (req) => handleChangeDiff(req as never, resolveWorkspace()),
   // v5 file 窗格（只读浏览）。
-  workspaceListDir: (relPath) => handleWorkspaceListDir(relPath as string, resolveWorkspace()),
-  workspaceReadText: (relPath) => handleWorkspaceReadText(relPath as string, resolveWorkspace()),
+  workspaceListDir: (relPath) => {
+    const ws = windowWorkspaces.peek();
+    if (ws === null) return Promise.resolve({ ok: false as const, error: "没有已知的工作区（本进程还没跑过 run）⇒ 无法浏览文件" });
+    return handleWorkspaceListDir(relPath as string, ws);
+  },
+  workspaceReadText: (relPath) => {
+    const ws = windowWorkspaces.peek();
+    if (ws === null) return Promise.resolve({ ok: false as const, error: "没有已知的工作区（本进程还没跑过 run）⇒ 无法读取文件" });
+    return handleWorkspaceReadText(relPath as string, ws);
+  },
   // v7 路径动作（§2.3 右键菜单）：解析段（存在性 + 越界拒绝）在 workspace-fs（纯 Node 判卷面），
   // shell 调用留在壳。openPath 空串 = 成功（Electron 口径）。
   workspacePathAction: async (relPath, action) => {
@@ -1429,6 +1468,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     return Promise.resolve({ ok: true });
   },
   browserPickElement: (id, owner) => browserHost.pickElement(String(id), owner as BrowserWindow | null),
+  // v60：改前/改后对比的页面截图（owner 只由可信 IPC sender 解析）。
+  browserCapture: (id, owner) => browserHost.capture(String(id), owner as BrowserWindow | null),
   // v2.16 用户反馈沉淀（赞/踩）：sidecar feedback.jsonl，append-only、不进事件流。
   submitFeedback: async (req) => handleFeedbackSubmit(req as never, await explicitSessionsRoot((req as { workspace?: unknown } | null)?.workspace)),
   listFeedback: async (sessionId, workspace) => handleFeedbackList(sessionId as string, await explicitSessionsRoot(workspace)),
@@ -1466,7 +1507,13 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
         note: "插件市场刷新参数不合法",
       };
     }
-    return await loadDesktopMarketplaceCatalog(refresh ?? "auto");
+    const readout = await loadDesktopMarketplaceCatalog(refresh ?? "auto");
+    if (refresh === "never" || readout.remoteStatus !== "unconfigured" || process.env.CAIRN_PLUGIN_MARKETPLACE_URL?.trim()) return readout;
+    try {
+      return { ...readout, anthropic: await loadAnthropicPlugins((url, options) => net.fetch(url, options)) };
+    } catch {
+      return { ...readout, remoteStatus: "unavailable", note: "无法读取 GitHub 上的 Anthropic 目录。" };
+    }
   },
   pluginPickLocalSource: async () => {
     const picked = await dialog.showOpenDialog({ properties: ["openDirectory"] });
@@ -1701,20 +1748,7 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   scheduleUpsert: (def, form) => handleScheduleUpsert(def, form as boolean | undefined),
   scheduleDelete: (id) => handleScheduleDelete(id as string),
   scheduleRunNow: (id) => handleScheduleRunNow(id as string),
-  // M4-5 即时重注（M4-2 遗留收口）：key 保存成功后立即解密注入 provider env——免重启生效。
-  // env 优先语义由注入面自带（该家 env 已在 = 那一家零行为）；fire-and-forget，失败 console.error
-  // 留痕不被 void 吞（文案不含任何 key 值——明文零落盘的日志面纪律）。调用走 reinjectSavedProviderKey
-  // 别名（文件头注）：装配守卫（provider-keys.test）的「首个注入调用点」锚位保持在启动装配段。
-  providerKeySet: (provider, key) =>
-    handleProviderKeySet(provider as string, key as string).then((r) => {
-      if (r.ok) {
-        void reinjectSavedProviderKey().then(
-          () => undefined,
-          (error) => console.error("[byok-inject] 保存后重注失败（不影响保存结果）:", error),
-        );
-      }
-      return r;
-    }),
+  providerKeySet: (provider, key) => handleProviderKeySet(provider as string, key as string),
   providerKeyDelete: (provider) => handleProviderKeyDelete(provider as string),
   providerKeyStatus: () => handleProviderKeyStatus(),
   importLicense: async () => {
@@ -1729,16 +1763,21 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
     return await handleLicenseImport(source);
   },
   // S7 自定义接口（BYO 端点）：拉取与保存都走 src/main 里那份**可离线判卷**的核心，
-  // 这里只负责两件 Electron 侧的事——把钥匙存进 safeStorage（成功才写配置）、把新家装进运行期注册表。
+  // 这里只负责两件 Electron 侧的事——把钥匙存进本机 0600 文件（成功才写配置）、把新家装进运行期注册表。
   providerDiscover: (req) => {
     // wired 表的形参在运行时是 unknown（IPC 边界），这里按协议面收窄一次；非法值由核心层报错。
-    const r = req as { baseURL: string; protocol?: DiscoveryProtocol; keyEnv: string; keyValue?: string; allowLocal?: boolean };
+    const r = req as { baseURL: string; protocol?: DiscoveryProtocol; keyEnv: string; keyValue?: string; allowLocal?: boolean; limit?: number };
+    // 桌面端提供搜索筛选与滚动弹窗，默认返回上游全部模型（不沿用 CLI 草稿的 20 条上限）。
+    const limit = typeof r.limit === "number" && Number.isFinite(r.limit) && r.limit > 0
+      ? Math.floor(r.limit)
+      : Number.MAX_SAFE_INTEGER;
     return discoverForProviderSetup({
       baseURL: String(r.baseURL),
       protocol: r.protocol ?? "openai",
       keyEnv: String(r.keyEnv),
       ...(typeof r.keyValue === "string" && r.keyValue !== "" ? { keyValue: r.keyValue } : {}),
       ...(r.allowLocal === true ? { allowLocalEndpoint: true } : {}),
+      limit,
     });
   },
   providerSave: async (req) => {
@@ -1799,9 +1838,9 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   subagentSettingsRemove: (file, expectedRevision) => subagentSettings.remove(file as string, expectedRevision as string),
   settingsPreviewMigration: (source) => settingsMigration.preview(source as SettingsMigrationSource),
   settingsApplyMigration: (id, items) => settingsMigration.apply(id as string, items as string[]),
-  idleTaskList: () => handleIdleTaskList(resolveWorkspace()),
-  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, resolveWorkspace()),
-  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, resolveWorkspace()),
+  idleTaskList: () => handleIdleTaskList(windowWorkspaces.peek() ?? undefined),
+  idleTaskEnqueue: (raw) => handleIdleTaskEnqueue(raw, windowWorkspaces.peek() ?? undefined),
+  idleTaskUpdate: (id, action) => handleIdleTaskUpdate(id, action, windowWorkspaces.peek() ?? undefined),
   backgroundTaskList: (id, workspace) => host.backgroundTaskList(id as string, workspace as string | undefined),
   backgroundTaskStop: (id, taskId, workspace) => host.backgroundTaskStop(id as string, taskId as string, workspace as string | undefined),
   mcpUserConfig: () => userIntegrations.mcpConfig(),
@@ -1868,7 +1907,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   workspaceSearch: async (ws, query) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
+    const targetWs = gate.workspace ?? windowWorkspaces.peek();
+    if (targetWs === null) return { ok: false as const, error: "先打开一件作品，再搜索文件" };
     return await searchWorkspace(targetWs, String(query));
   },
   // v18：会话正文全文检索（只读）。**主进程扫会话 JSONL，渲染层不碰盘**——
@@ -1879,7 +1919,8 @@ const wired: Record<InvokeChannel, (...args: unknown[]) => unknown> = {
   sessionSearch: async (ws, query, options) => {
     const gate = resolveProvidedWorkspace(ws, await knownProjectRoots(), workspaceContext());
     if (!gate.ok) throw new Error(gate.error);
-    const targetWs = gate.workspace ?? resolveWorkspaceOrTemp();
+    const targetWs = gate.workspace ?? windowWorkspaces.peek();
+    if (targetWs === null) return { kind: "unavailable" as const, reason: "workspace-unknown", detail: "先打开一件作品，再搜索会话" };
     const o = options as { budgetBytes?: unknown; maxSessions?: unknown } | undefined;
     return await host.sessionSearch(targetWs, String(query), {
       ...(typeof o?.budgetBytes === "number" ? { budgetBytes: o.budgetBytes } : {}),
@@ -1940,7 +1981,7 @@ for (const [key, channel] of Object.entries(INVOKE_CHANNELS) as [InvokeChannel, 
       if (key === "browserOpen" || key === "browserBounds" || key === "browserNav" || key === "browserClearData") {
         return handler(args[0], args[1], BrowserWindow.fromWebContents(event.sender));
       }
-      if (key === "browserClose" || key === "browserPickElement") {
+      if (key === "browserClose" || key === "browserPickElement" || key === "browserCapture") {
         return handler(args[0], BrowserWindow.fromWebContents(event.sender));
       }
       if (key === "terminalStart") {
@@ -2066,6 +2107,8 @@ function focusMainWindow(): void {
   mainWindow.focus();
 }
 
+let applyKeyStorageBackend: (() => void) | null = null;
+
 /** setSettings / resetPreferences 共用：主题与窗口材质改完要同步原生 chrome。 */
 function applyNativeSettings(patch: Record<string, unknown>): void {
   const theme = patch.theme;
@@ -2137,7 +2180,7 @@ function requestRestart(): void {
   app.quit();
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // 副进程：锁已被别的实例持有，退出即可。return 挡在一切装配之前（菜单/调度器/BYOK/建窗）。
   if (!primaryInstance) return;
   if (process.env.CAIRN_SMOKE === "1") console.error("[cairn-smoke] app ready");
@@ -2154,15 +2197,6 @@ app.whenReady().then(() => {
   // 装配即常驻：与 CLI 同式调 serveScheduler（装 automation 工具面 + init + start，幂等）；
   // 触发走 makeScheduledExecutor（触发 = 全新会话的真实代码路径，unattended 覆盖）；工作区
   // 与主装配同一处（workspace）——快照/写路径与面板读的是**同一实例**（同模块单例）。
-  // 失败不阻启动（与 BYOK 注入同式 fail-visible 留痕，不静默）；退出经 will-quit 停表。
-  // M4-1 BYOK 启动注入接线（存了 key 而无人读的最后一环）：provider key 密文后端由 electron 壳装配
-  // （settings-handlers BYOK 段头注定死「装配由 electron 壳（index.ts）注入」——勘定实测全仓此前零调用点，
-  // 不装配则 providerKeySet 恒 fail-closed 拒存、启动注入恒空转）。safeStorage 走平台原生加密，密文
-  // base64 落 <userData>/provider-keys.json（明文零落盘）；safeStorage 不可用 ⇒ install 返回 false 不注入
-  // 后端 ⇒ 存/取双面保持 fail-closed 拒绝，绝不静默退回明文。
-  // ★ 装配点必须在 ready 之后：Electron 文档钉死 Windows/Linux 的 isEncryptionAvailable() 以 ready 事件
-  // 为前提（Linux 未 ready 恒 false）——顶层装配会让后端在那些平台**永不注入**（BYOK 静默全灭）。
-  // 首场 run 只可能晚于 renderer 加载（whenReady → createWindow），注入先于一切 run 的语义不受影响。
   installAppMenu({
     send: (id) => {
       const focused = BrowserWindow.getFocusedWindow();
@@ -2176,36 +2210,13 @@ app.whenReady().then(() => {
     openDataDir: () => { void shell.openPath(userData); },
     restart: () => { requestRestart(); },
   });
-  if (process.env.CAIRN_SMOKE === "1") console.error("[cairn-smoke] initializing secure storage");
-  installProviderKeyBackend(
-    {
-      isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
-      encryptString: (plain) => safeStorage.encryptString(plain),
-      decryptString: (payload) => safeStorage.decryptString(payload),
-    },
-    join(userData, "provider-keys.json"),
-  );
-  if (process.env.CAIRN_SMOKE === "1") console.error("[cairn-smoke] provider storage initialized");
-  // 插件 userConfig 的敏感值同样要有后端：此前 installSafeStorageBackend 全仓零调用点 ⇒
-  // getPluginSecret 恒 null、所有 sensitive 字段恒 missing（带字面占位符去连远端）。
-  if (!installSafeStorageBackend(
-    {
-      isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
-      encryptString: (plain) => safeStorage.encryptString(plain),
-      decryptString: (payload) => safeStorage.decryptString(payload),
-    },
-    join(userData, "plugin-secrets.json"),
-  )) {
-    console.warn("[plugins] safeStorage 不可用：插件敏感 userConfig 将 fail-closed（拒绝存/取）");
+  applyKeyStorageBackend = (): void => {
+    installLocalFileKeyBackend(join(userData, "provider-keys.local.json"));
+  };
+  applyKeyStorageBackend();
+  if (!installLocalFilePluginSecretBackend(join(userData, "plugin-secrets.local.json"))) {
+    console.warn("[plugins] 本机密钥文件不可用：插件敏感 userConfig 将 fail-closed（拒绝存/取）");
   }
-  // 存过的 key 启动即解密注入各自 provider 的 env（env 优先：该家 env 已在 = 那一家零行为，注入面自带）。
-  // fire-and-forget：注入不阻启动；结果 console 一行留痕（boolean 文案，**不含任何 key 值**——
-  // 明文零落盘三处纪律的日志面），失败也留痕不被 void 吞掉。CAIRN_SMOKE 的 userData 已隔离成
-  // 临时目录（恒无已存 key）⇒ 冒烟路径注入恒空转，零行为。
-  void injectStoredProviderKey().then(
-    (injected) => console.log(`[byok-inject] 启动注入${injected ? "：有已存 key 注入 provider env" : "：无可注入 key（未存或 env 优先）"}`),
-    (error) => console.error("[byok-inject] 启动注入失败（不阻启动）:", error),
-  );
   void serveScheduler({
     workspace: canonicalWorkspacePath(workspace),
     isAgentBusy: () => host.runningCount() > 0,

@@ -24,6 +24,15 @@ export class WindowWorkspaceContext<Owner extends object = object> {
     return call?.entry.alive ? call.workspace : null;
   }
 
+  /** Explicit workspace, or a temp workspace already allocated for this window. Never creates one. */
+  peek(): string | null {
+    const explicit = this.current();
+    if (explicit !== null) return explicit;
+    const call = this.invocation.getStore();
+    if (call !== undefined && call.entry.alive) return call.entry.tempWorkspace;
+    return null;
+  }
+
   /** Only a direct agent run grants a browser owner. Other IPC and timer jobs carry none. */
   currentRunOwner(): Owner | null {
     const call = this.invocation.getStore();
@@ -51,14 +60,21 @@ export class WindowWorkspaceContext<Owner extends object = object> {
   }
 
   async select(path: string): Promise<{ ok: true } | { ok: false; error: string }> {
-    const entry = this.invocation.getStore()?.entry;
-    if (entry === undefined || !entry.alive) return { ok: false, error: "调用窗口已关闭" };
+    const call = this.invocation.getStore();
+    if (call === undefined || !call.entry.alive) return { ok: false, error: "调用窗口已关闭" };
+    const entry = call.entry;
     const version = ++entry.version;
-    if (path === "") { entry.workspace = null; return { ok: true }; }
+    if (path === "") {
+      call.workspace = null;
+      entry.workspace = null;
+      entry.tempWorkspace = null;
+      return { ok: true };
+    }
     const canonical = await this.validate(path);
     if (!entry.alive || entry.version !== version) return { ok: false, error: "工作区选择已过期" };
     if (canonical === null) return { ok: false, error: `未注册的工作区，已拒绝：${path}` };
     entry.workspace = canonical;
+    call.workspace = canonical;
     return { ok: true };
   }
 

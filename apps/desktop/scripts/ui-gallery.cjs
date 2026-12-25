@@ -349,9 +349,13 @@ async function main() {
   // 打开演示会话 → markdown 流 + 变更卡
   await js(`document.querySelector(".session")?.click()`);
   await shot("05-stream.png", 900);
-  // 上下文面板（2026-12-18 参照 Claude Context 重做）：打开用量浮层实拍。
-  await js(`document.querySelector(".usage-ring")?.click()`);
+  // 普通模式不显示用量环，切换到 Code 后再验证上下文面板。
+  await js(`document.querySelector('.desktop-mode [aria-label="Code"]').click()`);
+  await js(`document.querySelector(".usage-ring").click()`);
   await shot("05b-context-panel.png", 500);
+  const usageVisible = await js(`document.querySelector('.meter-pop.show .ctx-stats').getBoundingClientRect().bottom <=
+    document.querySelector('.meter-pop.show .ctx-foot').getBoundingClientRect().top`);
+  if (!usageVisible) throw new Error("上下文面板的底栏遮住了会话用量");
   const ctxAuto = await js(`document.querySelector('.ctx-auto')?.textContent ?? ''`);
   console.log("[gallery] 上下文自动压缩行:", ctxAuto);
   if (!ctxAuto.includes("自动压缩") || !ctxAuto.includes("95.8k")) throw new Error("上下文面板缺少自动压缩阈值行：" + ctxAuto);
@@ -647,7 +651,7 @@ async function main() {
   await new Promise((r) => setTimeout(r, 400));
   await js(pointerClick(byText(".pop-rd .menu-item", "设置")));
   await new Promise((r) => setTimeout(r, 700));
-  await js(`${byText(".sp-nav-item", "模型与 Provider")}?.click()`);
+  await js(`${byText(".sp-nav-item", "模型与服务商")}?.click()`);
   await shot("06-settings-provider.png", 600);
   // 新分区也进视觉自查（合法桩见 ui-gallery-preload 的 SEARCH_SETTINGS / USAGE_LEDGER）。
   await js(`${byText(".sp-nav-item", "联网搜索")}?.click()`);

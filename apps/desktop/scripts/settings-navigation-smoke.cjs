@@ -72,12 +72,12 @@ async function main() {
   await query(''); await select('通用');
   await js(`document.querySelector('.sp-nav-item[aria-current="page"]').focus()`);
   await key('Down');
-  check('分区下键移焦下一项，不误切换正文', await js(`document.activeElement?.textContent.includes('模型与 Provider') && document.querySelector('.ss-title')?.textContent === '通用'`));
+  check('分区下键移焦下一项，不误切换正文', await js(`document.activeElement?.textContent.includes('模型与服务商') && document.querySelector('.ss-title')?.textContent === '通用'`));
   await key('Return');
-  check('分区回车激活聚焦项', await js(`document.querySelector('.ss-title')?.textContent === '模型与 Provider'`));
-  await select('模型与 Provider'); await query('网络');
+  check('分区回车激活聚焦项', await js(`document.querySelector('.ss-title')?.textContent === '模型与服务商'`));
+  await select('模型与服务商'); await query('网络');
   await js(`document.querySelector('.sp-nav-search-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true}))`);
-  check('组字回车不误跳分区', await js(`document.querySelector('.ss-title')?.textContent === '模型与 Provider'`));
+  check('组字回车不误跳分区', await js(`document.querySelector('.ss-title')?.textContent === '模型与服务商'`));
   await win.setContentSize(880, 560); await pause();
   await query(''); await select('关于与更新');
   await js(`document.querySelector('.sp-body').scrollTop=10000`); await pause();

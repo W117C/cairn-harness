@@ -45,6 +45,7 @@ import { ownedWorktreeAgentIds } from "../../../../src/agent/orchestrator";
 import { scheduledRunCount } from "../../../../src/main/scheduler-runtime";
 import { forgetBackgroundTasks, listBackgroundTasks, stopBackgroundTask, type BackgroundTaskStatus } from "../../../../src/tools/background-tasks";
 import {
+  applyLivePermissionMode,
   handleAgentDecide,
   handleAgentRun,
   initMemoryHome,
@@ -375,6 +376,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
     resolveProviderKind,
     onScheduleCapChange: updateScheduleCap,
     onKeepAwakeChange: (on) => { keepAwakeApplier?.(on); },
+    onModeChange: applyLivePermissionMode,
   });
   void store().get().then((s) => { if (s.keepAwake) keepAwakeApplier?.(true); }).catch(() => undefined);
   // 沙箱自检（与 CLI 同一份事实：`initSandbox()` 写模块级 `sandboxState`，`handleAgentRun` 读它）。
@@ -686,6 +688,7 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
       const wasEmptySession = (await statSession(logPath))?.size === 0;
       let settledOk = false;
       let accepted = false;
+      let terminalDelivered = false;
       let activeAudit: Promise<void> | undefined;
       // 落名 promise 挂变量：finally（controller 守卫块）里等待它——run 应答返回前标题已可查询
       // （kernel-host 判卷钉过「run → listSessions 立即可见标题」的时序），又不把 run 应答拖到
@@ -696,6 +699,11 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           sessionId, logPath, workspace: runWs, signal: controller.signal, steering,
           ...(req.planRequired !== undefined ? { planRequired: req.planRequired } : {}),
           onEvent: (event) => {
+            // run-state §5：主会话终态已由 runAgent 收束写进事件流并经管道推出去了 ⇒ 不再补合成终态。
+            if (event.type === "agent_status" && event.agent_id === undefined &&
+                (event.status === "done" || event.status === "failed" || event.status === "cancelled")) {
+              terminalDelivered = true;
+            }
             // 只有本 run 真正接收了主面用户轮才记 active；请求校验/busy 拒绝没有这拍。
             if (!accepted && event.type === "user_message" &&
               (!("agent_id" in event) || event.agent_id === undefined) && runControllers.get(sessionId)?.controller === controller) {
@@ -733,21 +741,24 @@ export function createKernelHost(deps: KernelHostDeps): KernelHost {
           runStartedAt.delete(sessionId);
           runSteering.delete(sessionId); // 未取走的插话随 run 一起丢弃（不跨 run 变成「首条任务」）
         }
-        // 收束补发合成终态（push-only，不落 JSONL、不进漂移计数）：main-session 的 run 只发业务
-        // 事件、从不发 agent_status——渲染层摘「运行中」只认终态 agent_status 或自家 run promise
-        // 的 finally。用户切走会话后（非活动事件路径点灯）run 收束时两条路都不经过 ⇒ 运行标记
-        // 永久卡住，send() 判「运行中」只入队不派发（owner 实证 2026-10-15：main 侧 cancel 已
-        // 「会话不在运行」，渲染层仍在转、消息卡队列）。此推送经 deps.outbox → 全窗口到达每个
-        // 活实例，任何来源的陈旧 running 标记都被摘掉；形状与 worker 的 agent_status 一致。
-        deps.outbox("onEvent", {
-          workspace: ws,
-          type: "agent_status",
-          // 不带 agent_id：它是主会话终态，而渲染层把任何带 agent_id 的 agent_status 当 worker 子流
-          // （isMainSessionTerminalEvent 会返回 false），运行旗永远摘不掉。
-          session_id: sessionId,
-          status: controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed",
-          ts: Date.now(),
-        });
+        // 收束补发合成终态（push-only 兜底）：run-state §5 落地后，runAgent 收束会在 JSONL 落一条
+        // 主会话 agent_status 并经同一事件管道推出来（terminalDelivered=true）——这时**不**再补，
+        // 免得渲染层收到两条终态。仍补的情形 = 没走到落盘终态路径的 run（请求校验拒绝等）：
+        // 用户切走会话后（非活动事件路径点灯）run 收束时两条路都不经过 ⇒ 运行标记永久卡住，
+        // send() 判「运行中」只入队不派发（owner 实证 2026-10-15：main 侧 cancel 已「会话不在运行」，
+        // 渲染层仍在转、消息卡队列）。此推送经 deps.outbox → 全窗口到达每个活实例，任何来源的
+        // 陈旧 running 标记都被摘掉；形状与 worker 的 agent_status 一致。
+        if (!terminalDelivered) {
+          deps.outbox("onEvent", {
+            workspace: ws,
+            type: "agent_status",
+            // 不带 agent_id：它是主会话终态，而渲染层把任何带 agent_id 的 agent_status 当 worker 子流
+            // （isMainSessionTerminalEvent 会返回 false），运行旗永远摘不掉。
+            session_id: sessionId,
+            status: controller.signal.aborted ? "cancelled" : settledOk ? "done" : "failed",
+            ts: Date.now(),
+          });
+        }
         await refreshSnapshot(logPath, true); // 收束读数不稳时保留旧基线，由下一轮按路径归因。
       }
     },

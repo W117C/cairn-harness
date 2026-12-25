@@ -129,11 +129,29 @@ async function main() {
     await pause(350);
   };
   const goto = async (name, destination) => {
+    if (destination === "chat") {
+      const ok = await js(`(() => {
+        const activeNav = document.querySelector('button.app-rail-item[data-destination][aria-current="page"]');
+        if (activeNav) { activeNav.click(); return true; }
+        const moreCurrent = document.querySelector('button.app-rail-item[data-more][data-current-page]');
+        if (moreCurrent) {
+          const sessionRow = document.querySelector('.session');
+          if (sessionRow) { sessionRow.click(); return true; }
+          const newTask = document.querySelector('.side-new');
+          if (newTask) { newTask.click(); return true; }
+        }
+        return !document.querySelector('.destination-page[data-hidden="false"]');
+      })()`);
+      if (!ok) checks.misses.push({ step: name, selector: "return-to-chat" });
+      await pause(450);
+      return;
+    }
     if (["memory", "automation", "bots"].includes(destination)) {
       await js(pointer('document.querySelector("[data-more]")'));
       await pause(200);
     }
-    await clickSel(name, `[data-destination="${destination}"]`);
+    const already = await js(`!!document.querySelector('button.app-rail-item[data-destination="${destination}"][aria-current="page"]')`);
+    if (!already) await clickSel(name, `button.app-rail-item[data-destination="${destination}"]`);
     await pause(450);
   };
 
@@ -170,12 +188,18 @@ async function main() {
   await js(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "i", code: "KeyI", metaKey: true, altKey: true, bubbles: true }))`);
   await pause(300);
 
-  // 设置：Radix 头像菜单 → 设置 → 逐分区。
+  // 设置：Radix 头像菜单 → 设置 → 逐分区（先展开默认折叠的「开发者」组）。
   await openSettings("06-settings");
   await shot("06-settings");
+  await js(`(() => {
+    const dev = document.querySelector("[data-settings-dev-toggle]");
+    if (dev && dev.getAttribute("aria-expanded") !== "true") dev.click();
+    return true;
+  })()`);
+  await pause(200);
   for (const [name, label] of [
     ["07-settings-general", "通用"],
-    ["08-settings-provider", "模型与 Provider"],
+    ["08-settings-provider", "模型与服务商"],
     ["09-settings-personalization", "个性化"],
     ["10-settings-subagents", "子 Agent"],
     ["11-settings-integrations", "MCP 服务器"],

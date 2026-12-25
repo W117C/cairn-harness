@@ -27,7 +27,7 @@ async function main() {
     width: 1440, height: 900, show: false,
     webPreferences: {
       preload: join(__dirname, "ui-gallery-preload.cjs"),
-      additionalArguments: ["--cairn-api-members=" + JSON.stringify(members), "--cairn-protocol-version=" + version],
+      additionalArguments: ["--cairn-api-members=" + JSON.stringify(members), "--cairn-protocol-version=" + version, "--cairn-steer-fixture"],
     },
   });
   const errors = [];
@@ -126,12 +126,31 @@ async function main() {
   })()`);
   check("880px 默认首页问候使用紧凑档且没有孤行", narrowHero.width === 880 &&
     narrowHero.font === "32px" && narrowHero.height <= Math.ceil(narrowHero.line), narrowHero);
+  const narrowHome = await js(`(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const label = document.querySelector('.empty-chip span');
+    const card = rect('.composer-card');
+    return {
+      sidebar: rect('.side-wrap').right, toolbar: rect('.tb-left').right,
+      labelWidth: label.clientWidth, textWidth: label.scrollWidth,
+      starts: [...document.querySelectorAll('.start')].map(el => {
+        const r = el.getBoundingClientRect();
+        return { offset: (r.left + r.right - card.left - card.right) / 2, height: r.height };
+      }),
+    };
+  })()`);
+  check("窄窗标题栏与展开的侧栏对齐", narrowHome.sidebar > 0 && Math.abs(narrowHome.sidebar - narrowHome.toolbar) <= 1, narrowHome);
+  check("窄窗默认保存位置完整可读", narrowHome.textWidth > 0 && narrowHome.labelWidth >= narrowHome.textWidth, narrowHome);
+  check("三条建议与输入框同轴，点击高度至少 40px", narrowHome.starts.length === 3 &&
+    narrowHome.starts.every(r => Math.abs(r.offset) <= 1 && r.height >= 40), narrowHome.starts);
   win.setContentSize(1440, 900);
   await pause();
   await js("document.querySelector('.session').click()");
   for (let i = 0; i < 30 && !await js("!!document.querySelector('.row.assistant .md-body')"); i++) await pause();
   check("会话正文完成挂载", await js("!!document.querySelector('.row.assistant .md-body')"));
   await shot("02-session");
+  check("已完成的改动只显示一张可操作的交付卡", await js(`document.querySelectorAll('.changes-card .changes-head').length === 1 &&
+    !document.querySelector('.turn-diff-chips')`));
   const defaultShell = await js(`(() => {
     const inspector = document.querySelector('.inspector-col');
     const composer = document.querySelector('.composer-card').getBoundingClientRect();
@@ -264,9 +283,33 @@ async function main() {
   check("暗色桌面画布与 Markdown 链接配色", dark.canvas === "rgb(25, 25, 25)" && dark.link === "rgb(138, 180, 248)", dark);
   await win.setContentSize(1440, 900);
   nativeTheme.themeSource = "light";
+  // 挂住模拟请求，分开核对发出、首条事件到达、写文件和结束四个时刻。
+  await js(`(() => {
+    const input = document.querySelector("textarea[data-composer-input]");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, "修改第二个文件");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await pause();
+  await js('document.querySelector(".send-btn").click()');
+  await pause();
+  check("新一轮首条事件到达前仍保留上一轮交付卡", await js(`!!document.querySelector('.send-btn.stop') &&
+    !!document.querySelector('.changes-card') && !document.querySelector('.turn-diff-chips')`));
+  await js(`(() => {
+    const push = event => window.__cairnPushEvent({ ...event, session_id: 's1', ts: Date.now() });
+    push({ type: "user_message", content: "修改第二个文件" });
+    push({ type: "tool_call", id: "second", name: "edit_file", args: { path: "src/second.ts" } });
+    push({ type: "tool_result", callId: "second", ok: true, change: "modified", snapshotId: "snap-second" });
+  })()`);
+  await pause();
+  check("运行中只显示本轮文件入口", await js(`document.querySelector('.turn-diff-chips')?.textContent.includes('second.ts') &&
+    !document.querySelector('.changes-card') && !!document.querySelector('.delivery-earlier')`));
+  await js('window.__cairnReleaseRun({ ok: true })');
+  await pause();
+  check("结束后文件入口转换为一张交付卡", await js(`document.querySelector('.changes-head')?.textContent.includes('second.ts') &&
+    !document.querySelector('.turn-diff-chips')`));
   await js('window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true }))');
   await pause();
-  await js(`[...document.querySelectorAll('.sp-nav-item')].find(b => b.textContent.includes('模型与 Provider'))?.click()`);
+  await js(`[...document.querySelectorAll('.sp-nav-item')].find(b => b.textContent.includes('模型与服务商'))?.click()`);
   await shot("05-settings");
   const settings = await js(`({ open: !!document.querySelector('.sp-page'), title: document.querySelector('.tb-title-slot').textContent, tools: document.querySelector('.tb-right').textContent, taskButton: !!document.querySelector('.tb-right button') })`);
   check("设置页顶栏显示当前页面并收起任务操作", settings.open && settings.title === "设置" && !settings.taskButton, settings);
