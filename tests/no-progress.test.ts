@@ -105,6 +105,12 @@ describe("R3 往返抖动", () => {
   it("同一个动作连打不算往返（那是 stuck.ts 的地盘，不许两处各判一次）", () => {
     expect(detectAlternatingThrash(Array.from({ length: 6 }, () => ({ action: "a", observation: "1" }))).thrashing).toBe(false);
   });
+
+  it("离线通用判定仍识别冻结的非只读工具 ABABAB", async () => {
+    const events = (await replay(join("fixtures", "no-progress", "synth-alternating-thrash.events.jsonl"))) as unknown as Record<string, unknown>[];
+    const verdict = judgeNoProgressEvents(events);
+    expect(verdict.rules).toContain("alternating_thrash");
+  });
 });
 
 describe("阶梯：分级是量出来的，不是感觉出来的", () => {

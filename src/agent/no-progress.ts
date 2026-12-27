@@ -254,3 +254,230 @@ export function judgeNoProgressEvents(events: readonly Record<string, unknown>[]
     beats,
   };
 }
+
+/** 实时路径只观察成功的、可判读的只读工具回执。 */
+export interface RealtimeProgressObservation {
+  name: string;
+  args: unknown;
+  output: unknown;
+  ok?: boolean;
+}
+
+export interface RealtimeProgressState {
+  readonly minCycles: number;
+  readonly firstKey: string | null;
+  readonly secondKey: string | null;
+  readonly firstTool: string | null;
+  readonly secondTool: string | null;
+  readonly nextKey: string | null;
+  readonly beats: number;
+  readonly reported: boolean;
+}
+
+export type RealtimeProgressResult =
+  | "silent"
+  | {
+      kind: "alternating_thrash";
+      cycles: number;
+      pair: { firstTool: string; secondTool: string };
+    };
+
+export interface RealtimeProgressUpdate {
+  state: RealtimeProgressState;
+  result: RealtimeProgressResult;
+}
+
+const REALTIME_READ_TOOLS: ReadonlySet<string> = new Set([
+  "grep",
+  "read_file",
+  "glob",
+  "list_dir",
+  "read_doc",
+]);
+
+function emptyRealtimeProgress(minCycles: number): RealtimeProgressState {
+  return {
+    minCycles,
+    firstKey: null,
+    secondKey: null,
+    firstTool: null,
+    secondTool: null,
+    nextKey: null,
+    beats: 0,
+    reported: false,
+  };
+}
+
+/** 只接受 JSON 形状并按对象键排序，避免参数插入顺序造成误判。 */
+function stableSerialize(value: unknown): string | null {
+  const seen = new Set<object>();
+
+  const serialize = (current: unknown): string | null => {
+    if (current === null) return "null";
+    switch (typeof current) {
+      case "string":
+        return JSON.stringify(current);
+      case "boolean":
+        return current ? "true" : "false";
+      case "number":
+        return Number.isFinite(current) ? JSON.stringify(current) : null;
+      case "undefined":
+      case "bigint":
+      case "function":
+      case "symbol":
+        return null;
+      case "object":
+        break;
+      default:
+        return null;
+    }
+
+    if (seen.has(current)) return null;
+    seen.add(current);
+    try {
+      if (Array.isArray(current)) {
+        const items: string[] = [];
+        for (const item of current) {
+          const serialized = serialize(item);
+          if (serialized === null) return null;
+          items.push(serialized);
+        }
+        return `[${items.join(",")}]`;
+      }
+
+      const prototype = Object.getPrototypeOf(current);
+      if (prototype !== Object.prototype && prototype !== null) return null;
+      const entries: string[] = [];
+      for (const key of Object.keys(current).sort()) {
+        const serialized = serialize((current as Record<string, unknown>)[key]);
+        if (serialized === null) return null;
+        entries.push(`${JSON.stringify(key)}:${serialized}`);
+      }
+      return `{${entries.join(",")}}`;
+    } finally {
+      seen.delete(current);
+    }
+  };
+
+  try {
+    return serialize(value);
+  } catch {
+    return null;
+  }
+}
+function startRealtimeProgress(minCycles: number, key: string, tool: string): RealtimeProgressState {
+  return {
+    ...emptyRealtimeProgress(minCycles),
+    firstKey: key,
+    firstTool: tool,
+    beats: 1,
+  };
+}
+
+
+function startRealtimePair(
+  minCycles: number,
+  firstKey: string,
+  firstTool: string,
+  secondKey: string,
+  secondTool: string,
+ ): RealtimeProgressState {
+  return {
+    ...emptyRealtimeProgress(minCycles),
+    firstKey,
+    secondKey,
+    firstTool,
+    secondTool,
+    nextKey: firstKey,
+    beats: 2,
+  };
+}
+
+function realtimeHit(state: RealtimeProgressState): RealtimeProgressResult {
+  return {
+    kind: "alternating_thrash",
+    cycles: state.minCycles,
+    pair: { firstTool: state.firstTool!, secondTool: state.secondTool! },
+  };
+}
+
+export function resetRealtimeProgress(minCycles = 3): RealtimeProgressState {
+  if (!Number.isSafeInteger(minCycles) || minCycles < 1) {
+    throw new RangeError("minCycles must be a positive safe integer");
+  }
+  return emptyRealtimeProgress(minCycles);
+}
+
+export function observeRealtimeProgress(
+  state: RealtimeProgressState,
+  observation: RealtimeProgressObservation,
+ ): RealtimeProgressUpdate {
+  const reset = (): RealtimeProgressUpdate => ({
+    state: emptyRealtimeProgress(state.minCycles),
+    result: "silent",
+  });
+
+  if (
+    typeof observation.name !== "string" ||
+    !REALTIME_READ_TOOLS.has(observation.name) ||
+    observation.ok === false ||
+    typeof observation.output !== "string"
+  ) {
+    return reset();
+  }
+
+  const serialized = stableSerialize({
+    args: observation.args,
+    name: observation.name,
+    output: observation.output,
+  });
+  if (serialized === null) return reset();
+
+  if (state.firstKey === null) {
+    return { state: startRealtimeProgress(state.minCycles, serialized, observation.name), result: "silent" };
+  }
+
+  if (state.secondKey === null) {
+    if (serialized === state.firstKey) {
+      return { state: startRealtimeProgress(state.minCycles, serialized, observation.name), result: "silent" };
+    }
+
+    const nextState: RealtimeProgressState = {
+      ...state,
+      secondKey: serialized,
+      secondTool: observation.name,
+      nextKey: state.firstKey,
+      beats: 2,
+      reported: state.minCycles === 1,
+    };
+    return {
+      state: nextState,
+      result: state.minCycles === 1 ? realtimeHit(nextState) : "silent",
+    };
+  }
+
+  if (serialized !== state.nextKey) {
+    const previousKey = state.secondKey ?? state.firstKey;
+    const previousTool = state.secondTool ?? state.firstTool;
+    if (previousKey !== null && previousTool !== null && previousKey !== serialized) {
+      return {
+        state: startRealtimePair(state.minCycles, previousKey, previousTool, serialized, observation.name),
+        result: "silent",
+      };
+    }
+    return { state: startRealtimeProgress(state.minCycles, serialized, observation.name), result: "silent" };
+  }
+
+  const threshold = state.minCycles * 2;
+  const reached = state.beats + 1 >= threshold;
+  const nextState: RealtimeProgressState = {
+    ...state,
+    nextKey: state.nextKey === state.firstKey ? state.secondKey : state.firstKey,
+    beats: Math.min(state.beats + 1, threshold),
+    reported: state.reported || reached,
+  };
+  return {
+    state: nextState,
+    result: !state.reported && reached ? realtimeHit(nextState) : "silent",
+  };
+}
