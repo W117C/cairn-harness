@@ -70,6 +70,8 @@ async function main() {
   await pause(700);
   await js(`document.querySelector('.session')?.click()`);
   await pause(600);
+  // 用量环只在 Code 模式的活动会话中显示。
+  await js(`document.querySelector('.desktop-mode [aria-label="Code"]').click()`);
 
   // ① 模型菜单单独开着：屏上只有它。
   await js(`document.querySelector('.mp-trigger')?.click()`);
