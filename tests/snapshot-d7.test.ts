@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createEventLog, replay } from "../src/events";
 import { runLoop } from "../src/agent/loop";
 import type { ModelOutput } from "../src/providers";
@@ -29,6 +29,8 @@ async function freshWorkspace(): Promise<string> {
 const ctxOf = (workspace: string, callId: string) => ({ workspace, callId });
 
 describe("D7 覆盖前快照", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
   it("覆盖已有文件：写入成功、正文报出快照路径、快照内容与原件逐字一致", async () => {
     const ws = await freshWorkspace();
     const rel = "src/a.ts";
@@ -47,8 +49,10 @@ describe("D7 覆盖前快照", () => {
 
   it("新建文件不占快照；快照路径保留原相对路径（列目录就能读回这一轮覆盖了哪些文件）", async () => {
     const ws = await freshWorkspace();
+    const warn = vi.spyOn(console, "warn");
     const r = await write_file.run({ path: "new/b.ts", content: "x\n" }, ctxOf(ws, "call-2"));
     expect(r.ok).toBe(true);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("[snapshot]"), expect.anything());
     expect(r.snapshotId, "没有原件可保 ⇒ 不该有快照").toBeUndefined();
     expect(existsSync(join(ws, ".agent", "snapshots"))).toBe(false);
     expect(snapshotIdOf("src/a.ts", "call/1 ?:x", 1700000000000)).toBe(
@@ -105,7 +109,9 @@ describe("D7 覆盖前快照", () => {
       await mkdir(join(ws, ".agent"), { recursive: true });
       await writeFile(join(ws, ".agent", "snapshots"), "blocking file\n", "utf8");
     });
+    const warn = vi.spyOn(console, "warn");
     const r = await write_file.run({ path: rel, content: "new\n" }, ctxOf(ws, "call-5"));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[snapshot]"), expect.any(String));
     expect(r.ok, "写入照成功").toBe(true);
     expect(r.snapshotId).toBeUndefined();
     expect(await readFile(join(ws, rel), "utf8")).toBe("new\n");

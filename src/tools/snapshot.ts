@@ -108,6 +108,8 @@ export async function snapshotBeforeOverwrite(
     tmp = null;
     return id;
   } catch (err) {
+    // 新建文件没有原件。打开原件之后的 ENOENT 仍是快照失败。
+    if (source === null && (err as NodeJS.ErrnoException)?.code === "ENOENT") return null;
     console.warn("[snapshot] 覆盖前快照失败（写入照常进行）:", err instanceof Error ? err.message : String(err));
     return null;
   } finally {
