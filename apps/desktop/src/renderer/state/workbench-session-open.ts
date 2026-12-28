@@ -160,6 +160,8 @@ export function useWorkbenchSessionOpen(deps: WorkbenchSessionOpenDeps) {
   useEffect(() => {
     if (bootRestored.current || !sessionsLoaded) return;
     bootRestored.current = true;
+    // 列表返回前已打开会话或切项目进入新对话，启动快照不得覆盖用户的选择。
+    if (openSeq.current !== 0) return;
     const decision = decideLastSessionRestore({
       last: bootLastRef.current,
       sessions,

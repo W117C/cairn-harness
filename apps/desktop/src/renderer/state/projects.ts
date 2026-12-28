@@ -7,8 +7,9 @@ import { toast } from "../toast";
 
 interface ProjectActionsDeps {
   setProjects: Dispatch<SetStateAction<ProjectRecord[]>>;
+  projectsRef: MutableRefObject<ProjectRecord[]>;
   setRegistryNotice: Dispatch<SetStateAction<string | null>>;
-  setImportDiagnosis: Dispatch<SetStateAction<{ name: string; diagnosis: ProjectDiagnosis; } | null>>;
+  setImportDiagnosis: (value: { path: string; name: string; diagnosis: ProjectDiagnosis } | null) => void;
   setLastError: (message: string, sessionId?: string | undefined) => void;
   refreshSessions: () => Promise<void>;
   setActiveWorkspace: Dispatch<SetStateAction<string | null>>;
@@ -24,46 +25,48 @@ export function createProjectKind(templateId: string): "blank" | "template" {
 }
 
 export function useProjectActions(deps: ProjectActionsDeps) {
-  const { setProjects, setRegistryNotice, setImportDiagnosis, setLastError, refreshSessions, setActiveWorkspace, activeWorkspaceRef, setProjectRemoveConfirm, newSessionRef } = deps;
+  const { setProjects, projectsRef, setRegistryNotice, setImportDiagnosis, setLastError, refreshSessions, setActiveWorkspace, activeWorkspaceRef, setProjectRemoveConfirm, newSessionRef } = deps;
   const refreshProjects = useCallback(async (): Promise<void> => {
     const registered = await window.agent.listProjects();
+    // 同一拍的新会话要能区分刚登记的项目和自动分配的临时目录。
+    projectsRef.current = registered;
     setProjects(registered);
     setRegistryNotice(null);
-  }, []);
+  }, [projectsRef, setProjects, setRegistryNotice]);
 
   /** v12 导入诊断：只读判定，失败如实报错（诊断是提示面，取不到就说取不到，不摆假绿）。 */
   const diagnoseImported = useCallback(async (name: string, path: string): Promise<void> => {
     try {
       const diagnosis = await window.agent.projectDiagnose(path);
-      setImportDiagnosis({ name, diagnosis });
+      if (activeWorkspaceRef.current === path) setImportDiagnosis({ path, name, diagnosis });
     } catch (err) {
+      if (activeWorkspaceRef.current !== path) return;
       setLastError(STR.errors.diagnoseFailed.replace("{message}", err instanceof Error ? err.message : String(err)));
     }
-  }, [setLastError]);
+  }, [setLastError, setImportDiagnosis, activeWorkspaceRef]);
 
-  /** 打开文件夹 / 拖入 / 最近打开共用：登记 → 刷新 → Toast（名字取注册表返回值，不猜路径尾段）。 */
-  const handleAddProject = useCallback(async (path: string): Promise<void> => {
+  /** 打开、拖入、最近打开和克隆共用同一套工作区切换。 */
+  const openProject = useCallback(async (path: string, message: string): Promise<void> => {
     const record = await window.agent.addProject({ path });
     await refreshProjects();
     refreshSessions();
+    const switching = activeWorkspaceRef.current !== record.path;
+    // 新对话会触碰最近使用记录。先指向新目录，再解绑旧会话；同目录保留对话。
     setActiveWorkspace(record.path);
     activeWorkspaceRef.current = record.path;
-    toast.success(STR.toast.projectAdded.replace("{name}", record.name));
+    if (switching) newSessionRef.current?.();
+    toast.success(message.replace("{name}", record.name));
     void diagnoseImported(record.name, record.path);
-  }, [refreshProjects, refreshSessions, diagnoseImported, setActiveWorkspace, activeWorkspaceRef]);
+  }, [refreshProjects, refreshSessions, diagnoseImported, setActiveWorkspace, activeWorkspaceRef, newSessionRef]);
+
+  const handleAddProject = useCallback((path: string) => openProject(path, STR.toast.projectAdded), [openProject]);
 
   /** 克隆：先克隆后登记；成功切过去 + Toast；失败 throw（表单内 fail-visible 显示 git 原话）。 */
   const handleCloneProject = useCallback(async (url: string, parentDir: string): Promise<void> => {
     const cloned = await window.agent.gitClone({ url, parentDir });
     if (!cloned.ok) throw new Error(cloned.error);
-    const record = await window.agent.addProject({ path: cloned.path });
-    await refreshProjects();
-    refreshSessions();
-    setActiveWorkspace(record.path);
-    activeWorkspaceRef.current = record.path;
-    toast.success(STR.toast.projectCloned.replace("{name}", record.name));
-    void diagnoseImported(record.name, record.path);
-  }, [refreshProjects, refreshSessions, diagnoseImported]);
+    await openProject(cloned.path, STR.toast.projectCloned);
+  }, [openProject]);
 
   /** 显示名 / 默认运行位置：同路径 upsert（addProject 既有语义，零新通道）。 */
   const handleUpdateProject = useCallback(async (p: ProjectRecord, patch: { name?: string; defaultLocation?: string }): Promise<void> => {

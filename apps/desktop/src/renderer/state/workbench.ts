@@ -88,7 +88,7 @@ export function useWorkbenchModel() {
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [registryNotice, setRegistryNotice] = useState<string | null>(null);
   const [activeWorkspace, setActiveWorkspace] = useState<string | null>(null);
-  const [importDiagnosis, setImportDiagnosis] = useState<{ name: string; diagnosis: ProjectDiagnosis } | null>(null);
+  const [importDiagnosis, setImportDiagnosis] = useState<{ path?: string; name: string; diagnosis: ProjectDiagnosis } | null>(null);
   const waitingByAsk = useRef(new Map<string, string>());
   const waitingCounts = useRef(new Map<string, number>());
   const outcomes = useRef(new Map<string, "ok" | "failed">());
@@ -487,7 +487,7 @@ export function useWorkbenchModel() {
     injectText, setEditCtx, setLastError, setEvents,
   });
 
-  const { handleAddProject, handleCloneProject, handleUpdateProject, doRemoveProject, handleRemoveProject, handleRevealProject, handleRelocateProject, handleCreateFromDialog } = useProjectActions({ setProjects, setRegistryNotice, setImportDiagnosis, setLastError, refreshSessions, setActiveWorkspace, activeWorkspaceRef, setProjectRemoveConfirm, newSessionRef });
+  const { handleAddProject, handleCloneProject, handleUpdateProject, doRemoveProject, handleRemoveProject, handleRevealProject, handleRelocateProject, handleCreateFromDialog } = useProjectActions({ setProjects, projectsRef, setRegistryNotice, setImportDiagnosis, setLastError, refreshSessions, setActiveWorkspace, activeWorkspaceRef, setProjectRemoveConfirm, newSessionRef });
 
   const permissionGuard = usePermissionConfirm({ mode, setMode, activeId, activeWorkspace, runningSet, setLastNotice, setLastError });
 
@@ -724,7 +724,7 @@ export function useWorkbenchModel() {
     setLogTarget,
     lastNotice,
     clearLastNotice,
-    importDiagnosis,
+    importDiagnosis: importDiagnosis?.path === activeWorkspace ? importDiagnosis : null,
     setImportDiagnosis,
     chipRef,
     chipOpen,

@@ -69,6 +69,7 @@ export function BrowserPane(props: {
   const compareTokenRef = useRef(0);
   // 已发起、尚未落定的导航（openIn → 该视图报 loading 结束）：这期间旧页面的 tabStates 不能当作选择目标。
   const navPendingRef = useRef<{ viewId: string; url: string } | null>(null);
+  const reloadAfterLoad = useRef<string | null>(null);
   // 已授权站点（2026-10-18）：⋮ 菜单里要能看见、**逐个**撤销——只给一键全清仍会让用户
   // 为了撤一个站点把其余的也丢掉。
   const [allowedHosts, setAllowedHosts] = useState<readonly string[]>([]);
@@ -136,17 +137,23 @@ export function BrowserPane(props: {
   const openIn = (viewId: string, url: string): void => {
     setNotice(null);
     invalidateCompare();
+    reloadAfterLoad.current = null;
     navPendingRef.current = { viewId, url };
+    const navigation = navPendingRef.current;
+    const failed = (message: string) => {
+      if (navPendingRef.current !== navigation) return;
+      navPendingRef.current = null;
+      reloadAfterLoad.current = null;
+      if (activeViewRef.current === viewId) setNotice(`打开失败：${message}`);
+    };
     void window.agent.browserOpen(viewId, url).then((result) => {
       if (!result.ok) {
-        if (navPendingRef.current !== null && navPendingRef.current.viewId === viewId) navPendingRef.current = null;
-        if (activeViewRef.current === viewId) setNotice(`打开失败：${result.error ?? "无法加载网页，请检查地址后重试"}`);
+        failed(result.error ?? "无法加载网页，请检查地址后重试");
         return;
       }
       requestAnimationFrame(() => { boundsSync(); });
     }, (err: unknown) => {
-      if (navPendingRef.current !== null && navPendingRef.current.viewId === viewId) navPendingRef.current = null;
-      if (activeViewRef.current === viewId) setNotice(`打开失败：${err instanceof Error ? err.message : String(err)}`);
+      failed(err instanceof Error ? err.message : String(err));
     });
   };
 
@@ -314,15 +321,24 @@ export function BrowserPane(props: {
   useEffect(() => {
     const previewChanged = lastPreviewUrlRef.current !== props.initialUrl;
     lastPreviewUrlRef.current = props.initialUrl;
-    const was = lastWorkspaceRunningRef.current;
+    const vid = activeViewId;
+    const was = lastWorkspaceRunningRef.current || (vid !== null && reloadAfterLoad.current === vid);
     const now = props.workspaceRunning === true;
     lastWorkspaceRunningRef.current = now;
+    reloadAfterLoad.current = null;
     if (previewChanged) return; // 预览目标换了（切工作区/换预览地址）：这一拍不是同一页的 run 收束
-    const st = tabStatesRef.current[activeKeyRef.current];
+    if (!was || now || vid === null) return;
+    // 首屏可能还在读修改前的文件，甚至仍上报旧地址。只为这次预览导航保留一次刷新。
+    const navigation = navPendingRef.current;
+    if (navigation?.viewId === vid) {
+      if (navigation.url === props.initialUrl) reloadAfterLoad.current = vid;
+      return;
+    }
+    const st = tabStates[activeKey];
     if (!shouldReloadPreviewAfterRun(was, now, props.initialUrl, st?.url)) return;
-    const vid = activeViewRef.current;
-    if (vid !== null) void window.agent.browserNav(vid, "reload");
-  }, [props.workspaceRunning, props.initialUrl]);
+    if (st?.loading) reloadAfterLoad.current = vid;
+    else void window.agent.browserNav(vid, "reload");
+  }, [props.workspaceRunning, props.initialUrl, activeViewId, activeKey, tabStates]);
 
   // 对比层是 DOM 叠在 .bp-view 里；原生视图永远压 DOM 之上 ⇒ 对比打开期间把视图收零，
   // 关掉后按容器矩形放回（与浏览器菜单让位同一手法）。
@@ -357,6 +373,7 @@ export function BrowserPane(props: {
     const tab = tabsRef.current.find((x) => x.key === tabKey);
     if (tab === undefined) return;
     pendingPickRef.current = false; // 用户自己改了导航目标：先前排队的选择作废
+    reloadAfterLoad.current = null;
     const perm = sitePermissionFor(withProto, allowedRef.current);
     if (perm === "ask") { setPending({ url: withProto, tabKey }); return; }
     openIn(tab.viewId, withProto);
@@ -443,6 +460,7 @@ export function BrowserPane(props: {
   };
   const actState = tabStates[activeKey] ?? null;
   const nav = (action: "back" | "forward" | "reload"): void => {
+    reloadAfterLoad.current = null;
     // 后退/前进 = 换页：改前参照物作废；刷新不换参照物（改完自动刷新后还要拿「改前」对比）。
     if (action !== "reload") invalidateCompare();
     const vid = activeViewRef.current;

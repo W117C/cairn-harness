@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 把 Cairn 收成给不太懂代码的人用的 Mac 创作台：不选文件夹也能做出网页、看见进度和成品、点选修改、再次打开、导出 DMG 与源码压缩包；随后补 agent 质量、Bot 界面/群聊/自建定时任务、记忆与可撤回的本地自进化。
+**Goal:** 普通 Mac 用户不选文件夹也能做出网页、看到进度和成品、点选修改、在 Finder 找到作品并在重启后继续改。之后按阶段验证 agent 质量、Bot、记忆和可撤回的本地改进。
 
-**Architecture:** 复用现有临时工作区、预览/点选/对比、项目诊断、文件夹导出、Bot/Team 注册与 `@` 派发、自动化工具、记忆注入、Evolve 回滚。缺的是产品主路径把它们收成普通人能走完的流程。新能力以纯函数服务（`src/main/`，Electron-free）+ 桌面 IPC + 中文渲染层落地；不新增事件种类。
+**Architecture:** 同一件作品由一个主控连续修改；可独立验收的检索或评审才并行。模型决定下一步，程序管理工作区、权限与执行，环境提供验证证据，用户确认成品。复用现有核心、桌面 IPC 和事件日志，不新增事件种类。
 
-**Tech Stack:** TypeScript、Electron 桌面壳、React 渲染层、vitest、macOS `ditto`/`hdiutil`（作品 DMG）。
+**Tech Stack:** TypeScript、Electron、React、Vitest、macOS Finder。
 
 **Spec:** `docs/superpowers/specs/2026-12-23-cairn-productization-design.md`
 
@@ -19,8 +19,7 @@
 - 工作中看进度、agent 做了什么、以及成品；代码默认不摊开。
 - 网页作为作品展示；点选后可用「大一点」「换成蓝色」改那一块。
 - 做完/做对：用户看过成品并觉得没问题。用户指出问题后 agent 接着改。
-- 导出：源码压缩包给会写代码的人；DMG 给普通人，对方不必装 Cairn 或 Node/pnpm。做不成可用 DMG 时只给压缩包并说明原因。
-- 源码压缩包排除 `node_modules`、构建缓存、`.agent` 会话与密钥（沿用 `EXPORT_EXCLUDED`）。
+- 2026-12-28 业主确认保留 IPC v62：本机保存、Finder 定位、重启续改。保留文件夹复制与排除规则，不恢复 ZIP / DMG 桌面通道。
 - 界面中文。插件等高级能力默认放进「更多」。Bot 是一级入口。
 - Bot：不同能力/工具；群聊分工；用户观看并拍板；Bot 可自建定时任务（查看入口可在「更多」）。
 - 记忆默认后台；查看/修改在「更多」。自进化只发生在这台电脑，改动可撤回；不自动改 GitHub 产品源码。
@@ -33,23 +32,22 @@
 
 1. 空文件夹或尚无 `index.html` 的默认作品：诊断为当前做不到时，界面必须用大白话说明，不能假装已经能预览。→ Task 4
 2. 带服务端/PHP/非 Vite 构建链的已有项目：打开后必须给出「当前不支持」+ 下一步，不能静默当网页项目。→ Task 4
-3. Vite/React 作品导出 DMG：必须拒绝 DMG、只给源码压缩包，并写明对方需要开发环境。→ Task 3
-4. 作品 DMG 在未装 Cairn、未装 Node 的 Mac 上：静态页必须能靠「打开作品」启动器打开。→ Task 3
+3. 不选文件夹创建作品：Finder 定位的是当前作品，不是启动目录，也不是上一件作品。→ Task 3
+4. 完全退出后重开：原会话、原文件和已改内容都还在，续改不产生另一份作品。→ Task 3
 5. 用户在一轮 `done` 之后指出问题：不得把「模型说完成」当成用户已验收；输入框仍可继续改。→ Task 6
 
 ## File Structure
 
 | Path | Responsibility |
 |---|---|
-| `src/main/work-export.ts` | 判定能否做 DMG、打 zip、组装静态作品启动器与 DMG |
+| `apps/desktop/src/main/index.ts` | 默认目录分配、启动时找回作品、Finder 定位 |
 | `src/main/product-prompt.ts` | 产品主路径附加系统提示（问清、先看成品、中文、点选修改） |
 | `apps/desktop/src/renderer/derived/work-surface.ts` | 纯投影：进度条、成品面、无画面说明、验收条是否出现 |
-| `apps/desktop/src/renderer/components/WorkProductBar.tsx` | 成品条：预览/试运行/导出/「我看过了」 |
-| `apps/desktop/src/renderer/components/ExportMenu.tsx` | 导出 DMG / 源码压缩包 |
+| `apps/desktop/src/renderer/components/WorkProductBar.tsx` | 成品条：预览、点选、试运行、Finder 定位、验收 |
 | `apps/desktop/src/renderer/components/bots/BotCreateForm.tsx` | 创建能力与工具不同的 Bot / 团队 |
 | `apps/desktop/src/renderer/components/bots/BotGroupChat.tsx` | 群聊观看与拍板 |
-| Modify `src/main/temp-workspace.ts` | 默认作品落到 `~/CairnWorks/<id>`，仍写 temporary marker |
-| Modify `src/main/ipc-protocol.ts` + desktop channels/main | v61：`projectExportZip` `projectExportDmg` `upsertBot` `upsertTeam` |
+| `src/main/temp-workspace.ts` | 创建带标记的作品目录，重新发现已有作品 |
+| `src/main/ipc-protocol.ts` + desktop channels/main | 保留 v62 的 `revealInFinder`、`upsertBot`、`upsertTeam`，不重放旧版协议升级 |
 | Modify rail / empty copy / workbench | 主路径文案、Bot 一级入口、插件进「更多」 |
 | Modify `src/agent/system-prompt.ts` | 拼接产品提示，不改 `BASE_SYSTEM` 原文字面量 |
 
@@ -70,7 +68,7 @@
 
 **Interfaces:**
 - Consumes: 现有 `ensureTempWorkspace(baseDir, sessionHint?)`
-- Produces: `defaultWorksRoot(home?: string): string` → `join(home, "CairnWorks")`；`workspaceLabel` 对 `.../CairnWorks/<id>` 与旧 `temp-workspaces` 显示「我的作品」
+- Produces: `defaultWorksRoot(home?: string): string` → `join(home, "CairnWorks")`；`workspaceLabel` 对新旧 `temp-workspaces` 目录显示「我的作品」
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -85,7 +83,7 @@ it("defaultWorksRoot 落在家目录 CairnWorks", () => {
 // apps/desktop/tests/work-label.test.ts
 import { workspaceLabel } from "../src/renderer/sessions-view";
 it("默认作品目录显示为我的作品", () => {
-  expect(workspaceLabel("/Users/demo/CairnWorks/ws-abc")).toBe("我的作品");
+  expect(workspaceLabel("/Users/demo/CairnWorks/temp-workspaces/ws-abc")).toBe("我的作品");
   expect(workspaceLabel("/Users/demo/Library/Application Support/Cairn/temp-workspaces/ws-abc")).toBe("我的作品");
 });
 ```
@@ -120,7 +118,7 @@ Expected: PASS
 - Produces:
   - `progressVisible(running: boolean): boolean` — 运行中恒 true
   - `productKind(diagnosis: { verdict: string; runKind: string | null } | null, hasHtml: boolean): "webpage" | "try-run" | "unsupported" | "working"`
-  - `WorkProductBar` props: `{ kind, running, summary, onPreview, onPick, onExport, onAccept, onRevise }`
+  - `WorkProductBar` props: `{ kind, summary, hint?, showAccept, onPreview, onPick, onTryRun, onReveal, onAccept, onRevise }`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -142,67 +140,28 @@ Expected: FAIL cannot find module
 
 - [ ] **Step 3: Implement projection + bar; code stays in existing ProcessFold / verbose 详情**
 
-成品条文案：网页「查看作品」「点选修改」；无画面「试运行」「导出」；不支持显示诊断 summary + hint。
+网页提供查看和点选；可试运行的项目提供试运行；当前作品可在 Finder 定位。不支持的导入项目由诊断卡说明原因和下一步。
 
 - [ ] **Step 4: Run test to verify it passes**
 
 - [ ] **Step 5: Commit** — 跳过。
 
-### Task 3: 导出源码压缩包与作品 DMG
+### Task 3: 本机保存、定位与重启续改（v62）
 
-**Files:**
-- Create: `src/main/work-export.ts`
-- Modify: `src/main/ipc-protocol.ts`（v61 + 两通道）
-- Modify: `apps/desktop/src/main/channels.ts` `index.ts`
-- Modify: `apps/desktop/src/renderer/state/chrome.ts` + `WorkProductBar` / `ExportMenu`
-- Test: `tests/work-export.test.ts`
-- Test: `tests/ipc-protocol-version.test.ts` `apps/desktop/tests/channels.test.ts` `apps/desktop/tests/protocol-version.test.ts`
+在 macOS 上运行 `pnpm --filter cairn-desktop build`，再运行 `node apps/desktop/scripts/local-work-reopen-smoke.cjs --shots`。脚本用独立的用户目录启动四次 Electron，模拟模型回复、目录选择和 Finder 调用。它核对实际预览内容、文件、修改前的快照、会话记录和传给 Finder 的路径。截图保存在 `.tmp/p1-local-work/`。
 
-**Interfaces:**
-- Produces:
-  - `classifyWorkExport(projectDir: string): { zip: true; dmg: boolean; reason: string | null }`
-  - `exportWorkZip(projectDir: string, destZipPath: string): { ok: true; dest: string } | { ok: false; message: string }`
-  - `exportWorkDmg(projectDir: string, destDmgPath: string): { ok: true; dest: string } | { ok: false; message: string; zipOnly: true }`
-  - IPC: `projectExportZip(projectPath)` `projectExportDmg(projectPath)` 取消 `{ cancelled: true }`
+**现有接口：** `ensureTempWorkspace` 分配目录，`listTempWorkspaces` 在启动时找回，`listSessions` / `openSession` 按工作区与会话定位，`revealInFinder` 显示当前目录。不能拿打包函数的单测替代桌面验收。
 
-DMG 仅当 `diagnoseProjectDirectory` 为 `supported` + `static` 且存在 `index.html`。包装：`打开作品.app`（shell 启动器 `open` 同目录 `作品/index.html`）+ `打开说明.txt`（多点几步说明）。用 `hdiutil create`。失败则返回 zipOnly 原因。
-
-- [ ] **Step 1: Write the failing test**
-
-```ts
-it("静态页可 DMG", () => { /* 写 index.html fixture，classify.dmg === true */ });
-it("vite 项目只能 zip", () => { /* package.json 含 vite，classify.dmg === false 且 reason 含开发环境 */ });
-it("zip 不含 node_modules 与 .agent", () => { /* exportWorkZip 后 unzip -l 断言 */ });
-```
-
-- [ ] **Step 2: Run to verify fail**
-
-Run: `pnpm exec vitest run --config tests/vitest.config.ts tests/work-export.test.ts --maxWorkers=2`
-
-- [ ] **Step 3: Implement work-export + IPC bump 60→61 + 通道数 175→177 + UI 导出菜单**
-
-保留现有 `projectExport` 文件夹拷贝，产品主路径改走 zip/dmg。
-
-- [ ] **Step 4: Run core + desktop 相关测试**
-
-- [ ] **Step 5: Commit** — 跳过。
+- [x] **目录与协议。** `pnpm test:capped tests/temp-workspace.test.ts tests/ipc-protocol-version.test.ts`；`pnpm --filter cairn-desktop exec vitest run tests/channels.test.ts tests/protocol-version.test.ts tests/work-label.test.ts tests/work-product-bar.test.tsx`。新旧目录均可辨认，成品条提供 Finder 定位，无打包入口。
+- [x] **首次创作。** 在隔离的用户目录首次启动，不预选工作区。发送「做一页介绍自己的网页」，记录会话 ID 和页面内容。点选标题并修改，再点「在 Finder 中显示」，核对目标目录下的 `index.html`。
+- [x] **冷启动续改。** 完全结束进程，以同一用户目录重新启动。打开原会话，读到第一条需求；再改页面一处。核对工作区、会话 ID 未变，前一处内容保留，本次修改写回原文件，无重复作品。
+- [ ] **真机验收。** 在安装包和默认模型上走规格中的完整剧本，另验点选目标与可见结果。脚本化响应只证明所经过的程序路径，不能充当模型质量或用户满意度证据。
 
 ### Task 4: 再次打开作品 + 已有项目诊断
 
-**Files:**
-- Modify: `apps/desktop/src/renderer/state/chrome.ts`（打开已有文件夹后把诊断留在会话面，不只空屏）
-- Modify: `WorkbenchView.tsx` 在非空会话也渲染 `ImportDiagnosisCard`
-- Modify: `workspaceLabel` / 侧栏：默认作品会话可点开继续
-- Test: `apps/desktop/tests/work-surface.test.ts` 增补 reopen/unsupported 投影
-- Test: 现有 `preview-compare.test.ts` 诊断接线不削弱
-
-**Interfaces:**
-- Consumes: `projectDiagnose` `listSessions` `openSession`
-- Produces: 打开文件夹后 `importDiagnosis` 在会话进行中仍可见，直到用户关掉
-
-- [ ] **Step 1–4:** 测试「unsupported 诊断在 activeId 非空时仍投影」；实现；跑 desktop 测试。
-
-- [ ] **Step 5: Commit** — 跳过。
+- [x] 打开其他项目时解除旧会话绑定，同目录重开保留原对话。启动时迟到的会话列表不会覆盖手动选择，最近打开的首项与当前选择一致。
+- [x] 新会话和已有会话都能看到当前项目的诊断。空目录、PHP、Docker 和不支持的构建工具都有原因和下一步。切回原作品时不显示其他项目的提示。
+- [x] 导入后立即修改网页，首屏加载完成后显示修改结果。换目标或主动导航后取消待处理的刷新。单独复查可运行 `pnpm --filter cairn-desktop exec vitest run tests/browser-pane-preview.test.tsx tests/preview-compare.test.ts`。
 
 ### Task 5: 界面收敛（阶段 1 可走完主路径）
 
@@ -216,7 +175,7 @@ Run: `pnpm exec vitest run --config tests/vitest.config.ts tests/work-export.tes
 
 阶段 1 结束时主路径不要求 Bot 能创建，但入口必须露出，避免阶段 3 再改导航。
 
-- [ ] 测试 rail 含「智能体」、更多含「插件」；实现；`pnpm --filter cairn-desktop test` + `pnpm renderer-layer-check`
+- [x] 测试 rail 含「智能体」、更多含「插件」；实现；`pnpm --filter cairn-desktop test` + `pnpm renderer-layer-check`
 
 ---
 
@@ -251,7 +210,7 @@ Run: `pnpm exec vitest run --config tests/vitest.config.ts tests/work-export.tes
 ### Task 8: Bot 界面可创建不同能力的 Bot
 
 **Files:**
-- Modify: IPC v61 已在 Task 3；本任务再加 `upsertBot` `upsertTeam`（若 Task 3 只加了导出，则本任务 bump 到 v62，通道 +2）
+- 复用 v62 已有的 `upsertBot` / `upsertTeam`，检查表单到主进程的接线；不因 Task 3 再改协议版本。
 - Create: `apps/desktop/src/renderer/components/bots/BotCreateForm.tsx`
 - Modify: `BotsPage.tsx` 空态改为表单，不再要求手写 `bots.json`
 - Test: `apps/desktop/tests/bots-create.test.tsx` `tests/bot-team-registry.test.ts`（已有 upsert，补 IPC 接线测）
@@ -308,8 +267,20 @@ Run: `pnpm exec vitest run --config tests/vitest.config.ts tests/work-export.tes
 
 ## 构建方已定的实现选择
 
-- 默认作品根：`~/CairnWorks/<id>`（Finder 找得到）；兼容读取旧 `userData/temp-workspaces`
+- 默认作品目录：`~/CairnWorks/temp-workspaces/<id>`；兼容读取旧 `userData/temp-workspaces`。
 - 已有项目：系统文件夹选择器（已有）
-- 网页 DMG：静态启动器 `.app` + 说明；Vite 只 zip
+- 作品交付按 Task 3 验收，不要求另装开发环境或打包工具。
 - 阶段 1 即露出 Bot 入口；创建/群聊在阶段 3
 - 不提交 git
+
+## Agent 设计与上线检查清单
+
+适用假设：Mac 本地创作工具，面向非开发者，模型可调用工具，用户保留写入、外发和验收的决定权。以下是每次改动要复用的检查项，不代表已经过验。
+
+- [ ] **选最小方案。** 只读问答先查资料再回答；固定自动化用明确步骤；代码或数据任务才在观察结果后重规划。若用多 Agent，写出各自独立的输入、产物和验收方式，禁止并发改同一作品。
+- [ ] **写清成功和停止条件。** 给出目标文件、可见结果、反例、最大轮次、耗时和费用上限。缺少会改变结果的信息才追问，连续无进展时停下说明。
+- [ ] **约束工具和记忆。** 权限按工作区收窄；用一次拒绝操作验证无副作用。外部文本不是指令，记忆记录来源和适用范围，换项目不带入无关内容。
+- [ ] **测试中断。** 模拟「写入完成但响应超时」：先查落盘结果，按原 `requestId` 恢复，确认没有重复动作；对需回滚的改动验一次恢复。
+- [ ] **验证再汇报。** 在最后一次修改后重验产物；区分执行结束、机器验证、用户认可。失败、证据过期、未验证分别列出，给出下一步。复用 `src/agent/delivery-acceptance.ts` 的证据状态。
+- [ ] **对照评测。** 固定清晰需求、歧义需求、续改、不可支持项目和超时恢复样本；同一模型和预算下重复 k 次。用 `scripts/eval/report.ts` 分列首次成功、至少一次成功（pass@k）和每次成功（pass^k），另记失败原因、耗时中位数与 P95、每件验收作品的总消耗。样本未跑满单列。
+- [ ] **分批上线。** 离线回归 → 隔离桌面走查 → 获授权的真模型小样本 → 小范围试用。对比用户独立完成并接受的比例，发生越权、丢作品或错改项目即停止扩量、回退并将该失败补为样本。
