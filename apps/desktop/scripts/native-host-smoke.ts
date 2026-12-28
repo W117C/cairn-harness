@@ -61,6 +61,14 @@ async function main(): Promise<void> {
   host.setBounds("real",{x:10,y:20,width:400,height:300});
   const pick=host.pickElement("real");
   await waitFor(()=>wc.executeJavaScript("window.__cairnPickActive === true"),"元素选择器启动");
+  check("悬停时在目标下方显示选择器", await wc.executeJavaScript(`(() => {
+    const target = document.querySelector("#target");
+    const r = target.getBoundingClientRect();
+    target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 }));
+    const tip = [...document.querySelectorAll("div")].find(el => el.textContent === "#target");
+    const box = tip?.getBoundingClientRect();
+    return !!box && box.width > 0 && box.left === r.left && box.top >= r.bottom && box.bottom <= innerHeight;
+  })()`));
   await wc.executeJavaScript(`document.querySelector('#target').click()`);
   const result=await pick;
   check("实际元素选择回传选择器与片段",result.ok&&result.selector==="#target"&&result.snippet?.includes("真实浏览器测试")===true,result);

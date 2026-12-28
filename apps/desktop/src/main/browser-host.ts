@@ -517,9 +517,9 @@ const PICK_ELEMENT_SCRIPT = `(() => new Promise((resolve) => {
   const highlight = (el) => {
     const r = el.getBoundingClientRect();
     s.left = r.left + "px"; s.top = r.top + "px"; s.width = r.width + "px"; s.height = r.height + "px";
-    ts.textContent = selectorOf(el);
-    ts.style.left = Math.max(4, r.left) + "px";
-    ts.style.top = (r.top > 28 ? r.top - 24 : r.bottom + 6) + "px";
+    tip.textContent = selectorOf(el);
+    ts.left = Math.max(4, r.left) + "px";
+    ts.top = (r.top > 28 ? r.top - 24 : r.bottom + 6) + "px";
   };
   const onMove = (ev) => {
     const el = document.elementFromPoint(ev.clientX, ev.clientY);

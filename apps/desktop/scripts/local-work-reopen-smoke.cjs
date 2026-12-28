@@ -363,8 +363,13 @@ async function probe() {
       return { x, y, hit: document.elementFromPoint(x, y)?.id };
     })()`);
     assert.equal(point.hit, 'title');
+    win.focus();
     wc.focus();
-    for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) {
+    wc.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y });
+    await until('picker highlights #title', () => wc.executeJavaScript(`
+      [...document.querySelectorAll('div')].some(el => el.innerText === '#title' && el.getClientRects().length)
+    `));
+    for (const type of ['mouseDown', 'mouseUp']) {
       wc.sendInputEvent({ type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
     }
     await until('selected element chip', () => js(`document.querySelector('.attach-strip')?.innerText.includes('<h1#title>')`));
