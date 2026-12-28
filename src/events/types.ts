@@ -141,13 +141,32 @@ export interface ToolResultEvent { type: "tool_result"; callId: string; ok: bool
    *  那一格没有 hold——「失败」与「压根没起」在两列里必须长得不一样。 */
   hold?: HarnessHoldReason; /** 本回执附带注入的经验 id（Cairn Evolve 快环：verify 红 / 卡死提醒）。
    *  缺席 = 这一笔没有经验提醒（旧日志亦然）；收束投影据此把「中途提示过哪些经验」记进 Episode。 */
-  nudgeExperienceIds?: string[] }
-export interface UsageEvent { type: "usage"; inputTokens: number; outputTokens: number; /** 缓存分列（可选）：**缺字段 = 该 provider 没上报，不等于 0**。约定 `inputTokens` 是含缓存的总输入，
+  nudgeExperienceIds?: string[];
+  /** 只由 loop 在实时重复查找命中时生成；缺席不等于零。 */
+  progressHint?: { kind: "alternating_thrash"; cycles: number };
+}
+export interface CompactionUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** The legacy numeric fields still feed budgets. A placeholder is not a measured zero. */
+  inputMissing?: true;
+  outputMissing?: true;
+  /** An invalid write count must not be priced as an omitted (inclusive) write. */
+  cacheWriteInvalid?: true;
+  /** Positive evidence from the selected native route, never inferred from a model name. */
+  billingProvider?: "deepseek";
+  /** 缓存分列（可选）：**缺字段 = 该 provider 没上报，不等于 0**。约定 `inputTokens` 是含缓存的总输入，
    *  下面两个是其中的分块——不得再与 inputTokens 相加（metering 的 MeterUsage 要互斥桶，适配器换算后再交）。
    *  写侧断点（Anthropic cache_control / 稳定前缀排布）尚未接线：先把「命中没有」测出来，再谈制造命中。 */
   cacheReadInputTokens?: number; cacheWriteInputTokens?: number;
   /** Reported subset of outputTokens, never added to the total again; absent means unknown. */
   reasoningOutputTokens?: number;
+}
+export interface UsageEvent extends CompactionUsage {
+  type: "usage";
+  /** Statistics only: distinct from the worker's stamped model. null = summary model unknown.
+   * Do not set source="summary" on this mirror: that would change context calibration. */
+  workerSummaryModel?: string | null;
   /** M3a §4.4.10：usage 按 agent 归因（主 loop usage 无此字段）。 */ agent_id?: string; /** 产生这笔用量的模型名（provider 名或档位 id 两态都收，价表键由 `priceForModel` 反查）。
    *  **缺字段 = 这一笔定不了价**（旧日志、剧本/demo 通道、worker 没在流里留过档）⇒ 消费方按「价格不可知」记，
    *  绝不折成 $0（评估面的 `$ / 成功任务` 一直报不可测，缺的就是这一列，见 2026-09-27 第 148 页）。
@@ -398,7 +417,6 @@ export interface VerifyResultEvent {
 // ---- M1d 压缩事件（§7.2 事件契约：摘除 id 集 + offset 注入，投影语义零删改）----
 /** 压缩发生记录：trigger=auto（比例阈值）/ manual（/compact）/ overflow（硬兜底紧急截断）。
  *  usage 缺省 = 摘要器无 API 用量（mock/紧急截断不伪造）；model 缺省 = 会话同模型。 */
-export interface CompactionUsage { inputTokens: number; outputTokens: number }
 /** 摘要注入锚点（来源形式）：在某个事件之前，或明确的末尾。 */
 export type SummaryAnchor = { before: import("./session-ref").EventRef } | { end: true };
 

@@ -1,5 +1,5 @@
 import { isEnvVerifyCause } from "../events";
-import type { AgentEvent, EventLog, RuntimeFaceStamp, SkillInvocationMeta, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
+import type { AgentEvent, EventLog, RuntimeFaceStamp, SkillInvocationMeta, ToolResultEvent, UserMessageAttachment, UserMessageOrigin, VerifyCommandResult } from "../events";
 import { redactEventForLog, redactSecrets } from "../events";
 import { autoOf, denyReason, gate, type PermissionMode, type ToolResultWithAudit } from "../permissions";
 import type { HookEngine } from "./plugins/hooks";
@@ -12,7 +12,10 @@ import { goalDriftFindings } from "./goal-drift";
 import { DEFAULT_STUCK_CONFIG, detectStuck, stuckActionOf, stuckObservationOf, type StuckTurn } from "./stuck";
 // M10②：无进展阶梯接进运行循环（此前 `no-progress.ts` 全树零生产消费者，只在门里跑）。
 // 取的全是纯判据：`no-progress.ts` 只做判断，出声与措辞在本文件（判据别抄第二份）。
-import { detectAlternatingThrash, detectVerifyStagnation, noProgressLadder, verifySignature, type VerifyBeat } from "./no-progress";
+import {
+  detectAlternatingThrash, detectVerifyStagnation, noProgressLadder, observeRealtimeProgress,
+  resetRealtimeProgress, verifySignature, type VerifyBeat,
+} from "./no-progress";
 import { mayHaveWrittenDisk } from "./write-face";
 // 能力 12 交付断言：判据住在 `./delivery-guard`；loop 在收束时检查事件和工作区最终状态，
 // 再决定是否出声（与 `no-progress` 一样，判据与动作分开维护）。
@@ -405,6 +408,8 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
   // 只提示一次：第 5、6 次再叠同一句话本身就是新的 token 开销，而忽略提示的模型不会被复读说服。
   const stuckTurns: StuckTurn[] = [];
   const nudgedActions = new Set<string>();
+  const emptyProgress = resetRealtimeProgress();
+  let realtimeProgress = emptyProgress;
   /** M10②：本 run 的验证拍（无进展判据 R1「同一条验证结论连红且中间无写」的唯一取料口）。
    *  **只留最近 8 拍**：判据要的是"当前还在不在原地打转"，更老的拍与结论无关，也不随轮数增长。
    *  与 `judgeNoProgressEvents` 同源：签名取自**刚落进事件流的那份（已脱敏）结果**，
@@ -425,7 +430,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
    *    又违反 action-fusion 明写的「no extra tool calls」不变量）⇒ 只落 verify_result 证据，
    *    红在时间线上可见，不冒充模型行为、也不偷偷多要一轮。返回恒为 "stop"。
    *    跨轮通道在投影侧：context.ts 的 autoVerifyNote 把这条红投成下一轮可见的 user 消息。 */
-  const verifyBeat = async (callId: string, auto: boolean): Promise<"stop" | "continue" | "environment-red" | "auto-red"> => {
+  const verifyBeat = async (
+    callId: string, auto: boolean, reportedCycles?: number,
+  ): Promise<"stop" | "continue" | "environment-red" | "auto-red"> => {
     verifyAttempts++;
     // verify 是系统门：钩子自身抛错（.agent/config.json 损坏、沙箱 exec 异常）应当记为
     // 「一次验证失败」，而不是把整轮任务炸掉。工具执行早有同族 try/catch，这里补齐同一口径；
@@ -586,10 +593,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
     const which = stagnation.stagnant
       ? `同一条验证结论已连红 ${String(stagnation.repeats)} 次且中间没有任何写入`
       : `同一对动作往返 ${String(thrash.thrashing ? thrash.cycles : 0)} 个来回且观察也回到原值`;
-    const noProgressNote = freshSignal && !nudgedNoProgress.has(npKey)
-      ? `\n[no-progress] ${which}——同一条路再走一遍不会改变结论：换一个探针（改命令 / 换靶子 / 先 read 那个一直在报错的文件）或说明卡点。`
-      : "";
-    if (noProgressNote !== "") nudgedNoProgress.add(npKey);
+    // 同段的 R3 已在查找回执提示过；验证只记事实，不吞掉独立的 R1 连红提醒。
+    let noProgressNote = reportedCycles === undefined ? "" : `\n此前两项查找往返 ${String(reportedCycles)} 轮。`;
+    if (freshSignal && !nudgedNoProgress.has(npKey)) {
+      nudgedNoProgress.add(npKey);
+      if (reportedCycles === undefined || stagnation.stagnant) {
+        noProgressNote += `\n[no-progress] ${which}——同一条路再走一遍不会改变结论：换一个探针（改命令 / 换靶子 / 先 read 那个一直在报错的文件）或说明卡点。`;
+      }
+    }
     // 快环经验提醒：只在**这条红会让模型继续修**时去读；环境红不读（不是代码问题），
     // 自动拍未开返修时也不读（模型不会再有下一轮，读了是白花 IO）。失败不外抛。
     let experienceNote = "";
@@ -770,6 +781,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 不再是同一件事。判据（`detectVerifyStagnation`）早就有这一条抑制项，
           // 但生产端此前恒发 false（用户不可能中途说话），这条抑制永远走不到。
           userSpokeSinceVerifyBeat = true;
+          realtimeProgress = emptyProgress;
         }
       }
     }
@@ -807,6 +819,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
       let isNewSubmission = false;
       const control = await submissions.submit(requestId, async () => {
         isNewSubmission = true;
+        // 新提交默认断段，只有可比较的普通回执才能接回；重放不进入这里。
+        const previousProgress = realtimeProgress;
+        realtimeProgress = emptyProgress;
         // 落盘的那一份与执行用的那一份必须分开：args 只在落盘面脱敏，执行面照原样拿
         // （模型自己写的凭据原样执行，不要在这里把它改成一个掩码路径）。
         await events.append(output); // append 内统一脱敏，落盘与投影同副本
@@ -889,7 +904,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             await cancelUnstartedTool(output.id);
             return "stop";
           }
-          const beat = await verifyBeat(output.id, false);
+          const beat = await verifyBeat(output.id, false, previousProgress.reported ? previousProgress.minCycles : undefined);
           if (opts.hooks && !opts.signal?.aborted) {
             try {
               await opts.hooks.run("PostToolUse", {
@@ -965,7 +980,9 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         }
 
         const tools = opts.tools ?? TOOLS;
-        const tool = (Object.hasOwn(tools, name) ? tools[name] : undefined) ?? opts.resolveTool?.(name);
+        const registeredTool = Object.hasOwn(tools, name) ? tools[name] : undefined;
+        const tool = registeredTool ?? opts.resolveTool?.(name);
+        let emittedEvent = false;
         let result;
         if (!tool) {
           result = { ok: false, output: `unknown tool: ${output.name}` };
@@ -973,7 +990,13 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           const ctx = {
             workspace,
             ...(opts.sessionLogPath === undefined ? {} : { sessionLogPath: opts.sessionLogPath }),
-            emit: (e: Parameters<EventLog["append"]>[0]) => events.append(e),
+            emit: (event: AgentEvent) => {
+              emittedEvent = true;
+              // 工具旁路事件也不能自报 loop 的提示字段。
+              if (event.type !== "tool_result" || !("progressHint" in event)) return events.append(event);
+              const { progressHint: _untrusted, ...receipt } = event;
+              return events.append(receipt);
+            },
             callId: output.id,
             ...(opts.runId === undefined ? {} : { runId: opts.runId }),
             clarify: opts.clarify,
@@ -1072,6 +1095,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
         }
         // M2e：PostToolUse（成功）/ PostToolUseFailure（失败）——additionalContext 回注 tool_result 尾部
         let postContext = "";
+        let postBlocked = false;
         if (opts.hooks && !opts.signal?.aborted) {
           try {
             const post = await opts.hooks.run(result.ok ? "PostToolUse" : "PostToolUseFailure", {
@@ -1082,11 +1106,31 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
               tool_use_id: output.id,
               agent_id: opts.agentId,
             });
+            postBlocked = post.blocked;
             if (post.additionalContext !== "") postContext = "\n[hook] " + post.additionalContext;
           } catch (err) {
             console.warn("[hooks] PostToolUse 引擎失败:", err instanceof Error ? err.message : String(err));
           }
         }
+        // 等钩子和经验回调结束再检查取消及附言；判据只看未拼接、未脱敏的原始文本。
+        let progressHint: ToolResultEvent["progressHint"];
+        if (opts.stuckNudge === true && !opts.signal?.aborted && registeredTool?.name === name
+          && result.ok && typeof result.output === "string" && !emittedEvent
+          && !postBlocked && !("blockedBy" in result) && (gateMeta === undefined || gateMeta.verdict === "auto-approved")
+          && !result.fusedWrite && !result.changedPaths?.length && snapshotId === undefined && change === undefined
+          && !result.images?.length && artifact === undefined
+          && !("progressHint" in result) && !("additionalContext" in result)
+          && postContext === "" && stuckExperienceNote === "" && driftExperienceNote === "") {
+          const { state, result: hint } = observeRealtimeProgress(previousProgress, {
+            name, args: output.args, output: result.output, ok: result.ok,
+          });
+          realtimeProgress = state;
+          if (hint !== "silent" && Number.isSafeInteger(hint.cycles) && hint.cycles === 3) {
+            progressHint = { kind: hint.kind, cycles: hint.cycles };
+          }
+        }
+        const progressNote = progressHint === undefined ? ""
+          : `\n[no-progress] 两项查找已交替 ${String(progressHint.cycles)} 轮，结果未变。建议换条件或说明缺什么。`;
         await events.append({
           type: "tool_result",
           callId: output.id,
@@ -1095,13 +1139,14 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
           // 于是缺 output 的工具落盘成字面量 `"undefined"`、对象落成 `"[object Object]"`——
           // 模型拿到一条"有回执但读不懂"的 tool_result，比明确说"这条回执没有正文"更坏。
           // （2026-10-23 实测：插件/MCP 工具是运行期才拿到的，类型上的 `output: string` 管不到它们。）
-          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + stuckExperienceNote + driftExperienceNote).text,
+          output: redactSecrets(readToolOutput(result.output) + postContext + repeatNote + progressNote + stuckExperienceNote + driftExperienceNote).text,
           ...([...stuckNudgeIds, ...driftNudgeIds].length > 0
             ? { nudgeExperienceIds: [...stuckNudgeIds, ...driftNudgeIds] }
             : {}),
           // 执行面没有这把工具：上面 `if (!tool)` 只造了 `result`，落盘在这一格 ⇒ 原因也在这里补，
           // 而不是在分支里改 `result`（那是工具的返回体，不是闸的留痕）。
           ...(tool === undefined ? { blockedBy: "unknown-tool" } : {}),
+          ...(progressHint !== undefined ? { progressHint } : {}),
           ...(gateMeta ? { gate: gateMeta } : {}),
           ...(audit ? { auto: audit } : {}),
           ...(snapshotId !== undefined ? { snapshotId } : {}),
@@ -1201,9 +1246,11 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
             cause: "hook-error",
             auto: true,
           });
+          realtimeProgress = emptyProgress;
         }
         if (opts.signal?.aborted) return;
         if (hasSurface) {
+          realtimeProgress = emptyProgress; // 自动返修没有模型提交，也不能跨验证累计查找。
           const beat = await verifyBeat(HARNESS_VERIFY_CALL_ID, true);
           autoBeats++;
           repairPending = false;
@@ -1236,6 +1283,7 @@ export async function runLoop(opts: LoopOptions): Promise<void> {
                 ? EMPTY_RUN_DELIVERY
                 : UNSEEN_PAGE_DELIVERY,
           });
+          realtimeProgress = emptyProgress;
         }
         // 返修环（与 autoVerifyRepair 同形）：红已落流 ⇒ 再要一轮去补做。
         // 上限**一轮**：补不出来就收束，无限要下去只会把钱烧在不会写的那一趟上。

@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import type { CompactionUsage } from "../events";
+import { DEFAULT_MODEL_TABLE, findSpecByNameOrId } from "../providers/registry";
+import { DEFAULT_PRICE_TABLE } from "../routing/pricing";
 
 export type RequestCategory = "main" | "summary" | "recall";
 export type RequestOutcome = "ok" | "failed" | "cancelled";
@@ -42,6 +45,37 @@ function normalize(values: Partial<MeterUsage> = {}): MeterUsage {
   }
   return out;
 }
+/** Local estimate only. Never consult runtime overrides or the budget's fallback price. */
+export function deepSeekPrices(model: string | undefined): MeterPrices | undefined {
+  const spec = findSpecByNameOrId(DEFAULT_MODEL_TABLE, model);
+  if (spec?.provider !== "deepseek") return undefined;
+  const price = DEFAULT_PRICE_TABLE[spec.id];
+  if (!price?.calibrated || price.cacheReadPerMTok == null || price.cacheWritePerMTok == null) return undefined;
+  return { inputTokens: price.inputPerMTok, outputTokens: price.outputPerMTok,
+    cacheReadInputTokens: price.cacheReadPerMTok, cacheWriteInputTokens: price.cacheWritePerMTok };
+}
+
+/** Both the request meter and the log projection start with inclusive input. */
+export function deepSeekBuckets(u: CompactionUsage): MeterUsage {
+  const count = (n?: number) => n != null && Number.isSafeInteger(n) && n >= 0 ? n : null;
+  const input = u.inputMissing ? null : count(u.inputTokens);
+  const read = count(u.cacheReadInputTokens);
+  const write = count(u.cacheWriteInputTokens);
+  const invalidWrite = u.cacheWriteInvalid || (u.cacheWriteInputTokens != null && write === null);
+  // A missing read split makes the charge unknown, not the inclusive receipt.
+  const plain = input !== null && !invalidWrite ? input - (read ?? 0) - (write ?? 0) : null;
+  return { inputTokens: plain !== null && plain >= 0 ? plain : null,
+    outputTokens: u.outputMissing ? null : count(u.outputTokens), cacheReadInputTokens: read, cacheWriteInputTokens: write };
+}
+
+/** An unreported write is already in the residual input. Drop only its redundant
+ * rate, and only at equal prices; preserve the actual missing observation. */
+export function deepSeekCost(usage: MeterUsage, prices: MeterPrices): number | null {
+  if (usageKeys.some(key => prices[key] === null)) return null;
+  return meteredCost(usage, usage.cacheWriteInputTokens === null && prices.cacheWriteInputTokens === prices.inputTokens
+    ? { ...prices, cacheWriteInputTokens: null } : prices);
+}
+
 export function meteredCost(usage: MeterUsage, prices: MeterPrices): number | null {
   const u = normalize(usage), p = normalize(prices);
   // 未上报的缓存桶不按 $0 计价；但调用方没给缓存价格时，不应把 input/output 的成本也锁死。
@@ -122,7 +156,7 @@ export class RequestMeter {
   }
   /** Usage is the FINAL cumulative provider usage, never a stream delta. Duplicate
    * finishes are rejected so replay/live echoes cannot inflate totals. */
-  finishRequest(id: number, outcome: RequestOutcome, usage: Partial<MeterUsage> = {}): void {
+  finishRequest(id: number, outcome: RequestOutcome, usage: Partial<MeterUsage> = {}, pricing?: "deepseek"): void {
     this.open();
     const request = this.requests[id - 1];
     if (!Number.isInteger(id) || !request) throw new RangeError("Unknown request");
@@ -131,7 +165,8 @@ export class RequestMeter {
     const normalized = normalize(usage);
     const elapsedMs = this.clock() - this.started - request.startedMs;
     if (elapsedMs < 0) throw new RangeError("Clock moved backwards");
-    Object.assign(request, { outcome, elapsedMs, usage: normalized, cost: meteredCost(normalized, request.prices) });
+    const cost = pricing === "deepseek" ? deepSeekCost(normalized, request.prices) : meteredCost(normalized, request.prices);
+    Object.assign(request, { outcome, elapsedMs, usage: normalized, cost });
   }
   /** Use stable callId:attempt IDs; replaying an identical result is idempotent. */
   recordVerification(result: MeterVerification): void {

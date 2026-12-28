@@ -190,7 +190,7 @@ describe("session provider predictive compaction", () => {
         summaryCalls += 1;
         return {
           text: SUMMARY,
-          usage: { inputTokens: 40, outputTokens: 9 },
+          usage: { inputTokens: 40, outputTokens: 9, cacheReadInputTokens: 31, cacheWriteInputTokens: 2, reasoningOutputTokens: 4 },
           model: "summary-fixture",
         };
       };
@@ -212,6 +212,7 @@ describe("session provider predictive compaction", () => {
       await waitFor(() => summaryCalls === 1);
       const predictionUsage = await waitForPredictionUsage(logPath);
       expect(predictionUsage).toMatchObject({ inputTokens: 40, outputTokens: 9 });
+      expect(predictionUsage).toMatchObject({ cacheReadInputTokens: 31, cacheWriteInputTokens: 2, reasoningOutputTokens: 4 });
 
       const grow = createEventLog(logPath);
       await grow.append({ type: "assistant_message", content: "d".repeat(600) });
@@ -223,6 +224,7 @@ describe("session provider predictive compaction", () => {
       expect(summaryCalls).toBe(1);
       expect(compactions).toHaveLength(1);
       expect(compactions[0]?.usage).toBeUndefined();
+      expect(final.filter(e => e.type === "usage")).toHaveLength(1);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

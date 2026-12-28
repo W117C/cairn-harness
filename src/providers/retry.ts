@@ -217,6 +217,8 @@ export interface EstablishOptions {
   rand?: () => number;
   /** 每次重试的可见回调（fail-visible：静默重试等于把故障藏起来）。 */
   onRetry?: (info: { attempt: number; status: number | null; delayMs: number; reason: string }) => void;
+  /** Optional receipt from the already bounded HTTP error body. No second body read. */
+  onErrorUsage?: (usage: Record<string, unknown>) => void;
 }
 
 export interface Established {
@@ -301,6 +303,10 @@ export async function establishStream(o: EstablishOptions): Promise<Established>
         `${o.label} 端点返回 HTTP ${String(res.status)} 重定向（已拒绝跟随：防止把请求正文发往未校验的地址；` +
         "请把 baseURL 直接指向最终地址）",
       );
+    }
+    if (o.onErrorUsage) {
+      const usage = parseProviderErrorJson(text)?.usage;
+      if (isRecord(usage)) o.onErrorUsage(usage);
     }
     const statusIsRetryable = retryableStatus(res.status);
     const explicitlyNonRetryable = statusIsRetryable && providerErrorBodyIsExplicitlyNonRetryable(text);

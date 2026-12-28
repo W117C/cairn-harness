@@ -84,6 +84,21 @@ describe("R1 验证停滞：结论没变且中间没写", () => {
 });
 
 describe("R3 往返抖动", () => {
+  it.each([0.5, 0, -1, Number.NaN, Number.MAX_SAFE_INTEGER + 1])("拒绝非法周期数 %s，不能把 AA 判成往返", (n) => {
+    const turn = { action: "a", observation: "1" };
+    expect(() => detectAlternatingThrash([turn, turn], n)).toThrow(RangeError);
+  });
+
+  it("完整周期才算数；离线查询仍能报告已经结束的往返", () => {
+    const turns = Array.from("ABABABC", (action) => ({ action, observation: action }));
+    for (const length of [2, 3, 4, 5]) {
+      expect(detectAlternatingThrash(turns.slice(0, length)).thrashing).toBe(false);
+    }
+    expect(detectAlternatingThrash(turns.slice(0, 3), 2).thrashing).toBe(false);
+    expect(detectAlternatingThrash(turns.slice(0, 4), 2)).toMatchObject({ thrashing: true, cycles: 2 });
+    expect(detectAlternatingThrash(turns)).toMatchObject({ thrashing: true, cycles: 3 });
+  });
+
   it("A B A B A B 且观察回到原值 ⇒ 报", () => {
     const v = detectAlternatingThrash([
       { action: "a", observation: "1" }, { action: "b", observation: "2" },

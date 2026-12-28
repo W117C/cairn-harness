@@ -47,6 +47,7 @@ import {
   anchoredContextTokens,
   estimateContextTextTokens,
   shouldCompact,
+  summaryUsage,
   withModelBudget,
   type AssemblyOverhead,
   type CompactionConfig,
@@ -880,7 +881,7 @@ export function createSessionSummarizer(
     let truncated: string | undefined;
     for await (const e of transport(msgs, { stream: false, model: modelName, ...(meter ? { metering: { meter, category: "summary" as const } } : {}) }, undefined, { signal: input.signal })) {
       if (e.type === "assistant_delta") text += e.text;
-      else if (e.type === "usage") usage = { inputTokens: e.inputTokens, outputTokens: e.outputTokens };
+      else if (e.type === "usage") usage = summaryUsage(e);
       // 非流式分支同样会报「没写完」（providers/openai.ts 读 finish_reason）。收下但不声张就等于
       // 没收——半份摘要会被当成完整结论落进记录，而它替掉的旧事件已经不会再回来了。
       else if (e.type === "turn_truncated") truncated = e.stop_reason;
@@ -1422,8 +1423,7 @@ export function createSessionProvider(
       if (event.usage) {
         await appendInternalEvent({
           type: "usage",
-          inputTokens: event.usage.inputTokens,
-          outputTokens: event.usage.outputTokens,
+          ...summaryUsage(event.usage),
           source: "compaction_prediction",
           model: event.model ?? predictionModelKey,
         });

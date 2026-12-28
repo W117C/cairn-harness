@@ -375,12 +375,44 @@ function lastUserMessageId(events: AgentEvent[]): number {
   return last;
 }
 
+/** Only copy measurement fields across the summary boundary, never provider event identity. */
+export function summaryUsage(u: CompactionUsage): CompactionUsage {
+  return {
+    inputTokens: u.inputTokens, outputTokens: u.outputTokens,
+    ...(u.inputMissing ? { inputMissing: true } : {}),
+    ...(u.outputMissing ? { outputMissing: true } : {}),
+    ...(u.cacheWriteInvalid ? { cacheWriteInvalid: true } : {}),
+    ...(u.billingProvider === "deepseek" ? { billingProvider: u.billingProvider } : {}),
+    ...(u.cacheReadInputTokens !== undefined ? { cacheReadInputTokens: u.cacheReadInputTokens } : {}),
+    ...(u.cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens: u.cacheWriteInputTokens } : {}),
+    ...(u.reasoningOutputTokens !== undefined ? { reasoningOutputTokens: u.reasoningOutputTokens } : {}),
+  };
+}
+
+/** Tail, micro-pruning and economic cuts historically sized the serialized event.
+ * Ignore new accounting metadata, not the pre-existing cache fields of normal turns. */
+function sizingJson(e: AgentEvent): string {
+  if (e.type === "compaction" && e.usage) {
+    const { inputTokens, outputTokens } = e.usage;
+    return JSON.stringify({ ...e, usage: { inputTokens, outputTokens } });
+  }
+  if (e.type === "usage") {
+    const { inputMissing, outputMissing, cacheWriteInvalid, billingProvider, workerSummaryModel, ...turn } = e;
+    if (workerSummaryModel !== undefined || e.source === "compaction_prediction") {
+      const { cacheReadInputTokens, cacheWriteInputTokens, reasoningOutputTokens, ...original } = turn;
+      return JSON.stringify(original);
+    }
+    return JSON.stringify(turn);
+  }
+  return JSON.stringify(e);
+}
+
 function eventChars(e: AgentEvent): number {
-  return JSON.stringify(e).length;
+  return sizingJson(e).length;
 }
 
 function eventTextTokens(e: AgentEvent): number {
-  return estimateTextTokens(JSON.stringify(e));
+  return estimateTextTokens(sizingJson(e));
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));

@@ -120,19 +120,21 @@ function pickWorkerModel(spec: ModelSpec, opts: ToWorkerModelOptions): RegistryW
       );
     case "deepseek":
       // 档位未给时也显式关思考（DeepSeek V4.1 服务端默认开——见 deepseek.ts 文件头），预设层归一。
-      return (messages, tools, callOptions) => streamDeepSeek(
-        messages,
-        {
+      return async function* (messages, tools, callOptions) {
+        const stream = streamDeepSeek(messages, {
           model: spec.model,
           ...(fetchImpl ? { fetchImpl } : {}),
           ...(callOptions?.stream !== undefined ? { stream: callOptions.stream } : {}),
           ...(callOptions?.metering ? { metering: callOptions.metering } : {}),
-          // openAiEffort 为 undefined（调用方没表态）时也传 "off"：这家「不表态」≠「不开」
           reasoningEffort: effortFor(callOptions) ?? "off",
-        },
-        tools,
-        callOptions?.call,
-      );
+        }, tools, callOptions?.call);
+        // Main, worker and summary calls share this binding. A custom route can use
+        // the same wire model name but is not evidence for the native price table.
+        for await (const event of stream) {
+          if (event.type === "usage") event.billingProvider = "deepseek";
+          yield event;
+        }
+      };
     case "anthropic":
       return (messages, tools, callOptions) =>
         streamAnthropic(

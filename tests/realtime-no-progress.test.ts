@@ -35,6 +35,39 @@ const hits = (results: readonly RealtimeProgressResult[]) =>
   results.filter((result) => result !== "silent");
 
 describe("实时交替后缀判定", () => {
+  it("同一次查找的两种返回值轮换，不是两个动作", () => {
+    expect(hits(run(alternating(observation("grep", "x"), observation("grep", "y"), 6)).results)).toEqual([]);
+  });
+
+  it.each([
+    ["ABACBCBC", []], // C 前面是 A，不是 B
+    ["ABACBCBCB", [9]], // 第 4–9 步才是完整的 CBCBCB
+    ["ABACACAC", [8]],
+    ["ABABABABABABABAB", [6]],
+  ] as const)("按实际相邻后缀判 %s", (sequence, expected) => {
+    const steps = Array.from(sequence, (pattern) => observation("grep", "same", { pattern }));
+    expect(run(steps).results.flatMap((r, i) => r === "silent" ? [] : [i + 1])).toEqual(expected);
+  });
+
+  it("超过 200 字的结果与长参数都要比较到末尾", () => {
+    const prefix = "a".repeat(500);
+    const args = { pattern: prefix };
+    const a = observation("grep", prefix, args);
+    const b = observation("read_file", "beta");
+    for (const changed of [
+      observation("grep", prefix + "x", args),
+      observation("grep", prefix, { pattern: prefix + "x" }),
+    ]) {
+      expect(hits(run([a, b, a, b, changed, b]).results)).toEqual([]);
+    }
+  });
+
+  it("非默认阈值仍按完整周期计数", () => {
+    const steps = alternating(observation("grep", "x"), observation("glob", "y"), 9);
+    const { results } = run(steps, resetRealtimeProgress(4));
+    expect(results.flatMap((r, i) => r === "silent" ? [] : [i + 1])).toEqual([8]);
+  });
+
   it.each([4, 5])("ABAB/ABABA 在 %i 步时保持静默", (length) => {
     const a = observation("grep", "alpha");
     const b = observation("read_file", "beta");

@@ -293,6 +293,18 @@ export interface UsageLedgerBucketPayload {
   cacheReadMeasured: number;
 }
 
+/** Same observations as buckets, further divided by source. Do not sum the two views. */
+export interface UsageLedgerSourcePayload extends UsageLedgerBucketPayload {
+  source: "main" | "worker" | "summary" | "worker_summary" | "compaction_prediction";
+  cacheWriteTokens: number;
+  cacheWriteMeasured: number;
+  reasoningTokens: number;
+  reasoningMeasured: number;
+  /** Built-in DeepSeek rates, not an invoice. null unless every recorded row is priced. */
+  estimatedUsd: number | null;
+  estimatedCount: number;
+}
+
 export interface UsageLedgerActivityPayload {
   day: string | null;
   sessions: number;
@@ -302,6 +314,7 @@ export interface UsageLedgerActivityPayload {
 
 export interface UsageLedgerAnalyticsPayload {
   buckets: UsageLedgerBucketPayload[];
+  bySource?: UsageLedgerSourcePayload[];
   activity: UsageLedgerActivityPayload[];
   sessionsWithUsage: number;
   sessionsWithoutUsage: number;

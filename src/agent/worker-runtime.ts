@@ -11,6 +11,7 @@ import {
   estimateContextTokens,
   runCompaction,
   shouldCompact,
+  summaryUsage,
   type CompactionConfig,
   type Summarizer,
 } from "./compaction";
@@ -107,11 +108,12 @@ async function maybeCompactWorkerEvents(
   events.push(outcome.event);
   await c.onCompaction({ ...outcome.event, agent_id: c.agentId } as AgentEvent);
   if (outcome.event.usage) {
-    c.onUsage(outcome.event.usage);
+    const { inputTokens, outputTokens } = outcome.event.usage;
+    c.onUsage({ inputTokens, outputTokens });
     await c.onCompaction({
       type: "usage",
-      inputTokens: outcome.event.usage.inputTokens,
-      outputTokens: outcome.event.usage.outputTokens,
+      ...summaryUsage(outcome.event.usage),
+      workerSummaryModel: outcome.event.model ?? null,
       agent_id: c.agentId,
     } as AgentEvent);
   }

@@ -14,6 +14,7 @@
 // ⇒ 本模块的每条规则都必须在 `fixtures/no-progress/`（真实录制 + 造出来的对照）上跑过，
 //    门 `no-progress-check` 判的就是「正样本报且指名、负样本一条都不报」。
 
+import { createHash } from "node:crypto";
 import { detectStuck, stuckActionOf, type StuckVerdict } from "./stuck";
 
 /** 写类工具：只有这些成功过才算「中间真的改过东西」。
@@ -138,21 +139,39 @@ export function detectVerifyStagnation(beats: readonly VerifyBeat[], minRepeats 
   return { stagnant: false };
 }
 
-/** R3 A/B 往返抖动：(action, observation) 交替 ≥minCycles 个来回（A B A B ⇒ 2 拍算 1 个来回）。
- *  要的是**成对**交替：单看 action 交替会误伤二分查找（合法地来回读不同位置）。
- *  本仓既有实现里根本没有这一族（外部 OpenHands 有 alternating ≥6 cycles 的规则）。 */
-export function detectAlternatingThrash(turns: readonly { action: string; observation: string }[], minCycles = 3):
+interface AlternatingTurn {
+  readonly action: string;
+  readonly observation: string;
+}
+
+/** 以当前动作为结尾的连续交替步数。换路后只能沿用紧邻的上一步。 */
+function alternatingBeats(
+  beats: number, twoBack: AlternatingTurn | undefined, last: AlternatingTurn | undefined, current: AlternatingTurn,
+): number {
+  if (!last || last.action === current.action) return 1;
+  if (twoBack?.action === current.action && twoBack.observation === current.observation) return beats + 1;
+  return 2;
+}
+
+function assertCycleCount(minCycles: number): void {
+  if (!Number.isSafeInteger(minCycles) || minCycles < 1) {
+    throw new RangeError("minCycles must be a positive safe integer");
+  }
+}
+
+/** R3 历史查询：一轮是完整的 A B，达到阈值即返回；不限制工具种类。 */
+export function detectAlternatingThrash(turns: readonly AlternatingTurn[], minCycles = 3):
   { thrashing: true; cycles: number; evidence: string } | { thrashing: false } {
-  let cycles = 0;
-  for (let i = 2; i < turns.length; i++) {
-    const a = turns[i - 2]!, b = turns[i - 1]!, c = turns[i]!;
-    const alt = a.action === c.action && a.observation === c.observation && a.action !== b.action;
-    cycles = alt ? cycles + 1 : 0;
-    if (cycles + 1 >= minCycles) {
+  assertCycleCount(minCycles);
+  let beats = 0;
+  for (let i = 0; i < turns.length; i++) {
+    const previous = turns[i - 1], current = turns[i]!;
+    beats = alternatingBeats(beats, turns[i - 2], previous, current);
+    if (previous && beats === minCycles * 2) {
       return {
         thrashing: true,
-        cycles: cycles + 1,
-        evidence: `同一对动作往返 ${String(cycles + 1)} 个来回且观察也回到原值：${a.action.slice(0, 120)} ⇄ ${b.action.slice(0, 120)}`,
+        cycles: minCycles,
+        evidence: `同一对动作往返 ${String(minCycles)} 个来回且观察也回到原值：${previous.action.slice(0, 120)} ⇄ ${current.action.slice(0, 120)}`,
       };
     }
   }
@@ -263,13 +282,14 @@ export interface RealtimeProgressObservation {
   ok?: boolean;
 }
 
+interface ReadTurn extends AlternatingTurn {
+  readonly tool: string;
+}
+
 export interface RealtimeProgressState {
   readonly minCycles: number;
-  readonly firstKey: string | null;
-  readonly secondKey: string | null;
-  readonly firstTool: string | null;
-  readonly secondTool: string | null;
-  readonly nextKey: string | null;
+  readonly twoBack: ReadTurn | undefined;
+  readonly last: ReadTurn | undefined;
   readonly beats: number;
   readonly reported: boolean;
 }
@@ -296,16 +316,7 @@ const REALTIME_READ_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 function emptyRealtimeProgress(minCycles: number): RealtimeProgressState {
-  return {
-    minCycles,
-    firstKey: null,
-    secondKey: null,
-    firstTool: null,
-    secondTool: null,
-    nextKey: null,
-    beats: 0,
-    reported: false,
-  };
+  return { minCycles, twoBack: undefined, last: undefined, beats: 0, reported: false };
 }
 
 /** 只接受 JSON 形状并按对象键排序，避免参数插入顺序造成误判。 */
@@ -365,46 +376,13 @@ function stableSerialize(value: unknown): string | null {
     return null;
   }
 }
-function startRealtimeProgress(minCycles: number, key: string, tool: string): RealtimeProgressState {
-  return {
-    ...emptyRealtimeProgress(minCycles),
-    firstKey: key,
-    firstTool: tool,
-    beats: 1,
-  };
-}
-
-
-function startRealtimePair(
-  minCycles: number,
-  firstKey: string,
-  firstTool: string,
-  secondKey: string,
-  secondTool: string,
- ): RealtimeProgressState {
-  return {
-    ...emptyRealtimeProgress(minCycles),
-    firstKey,
-    secondKey,
-    firstTool,
-    secondTool,
-    nextKey: firstKey,
-    beats: 2,
-  };
-}
-
-function realtimeHit(state: RealtimeProgressState): RealtimeProgressResult {
-  return {
-    kind: "alternating_thrash",
-    cycles: state.minCycles,
-    pair: { firstTool: state.firstTool!, secondTool: state.secondTool! },
-  };
+// 只保留最近两次的比较标记。按 JS 字符串的原始码元比较，不截断长结果。
+function comparisonKey(text: string): string {
+  return createHash("sha256").update(text, "utf16le").digest("hex");
 }
 
 export function resetRealtimeProgress(minCycles = 3): RealtimeProgressState {
-  if (!Number.isSafeInteger(minCycles) || minCycles < 1) {
-    throw new RangeError("minCycles must be a positive safe integer");
-  }
+  assertCycleCount(minCycles);
   return emptyRealtimeProgress(minCycles);
 }
 
@@ -426,58 +404,30 @@ export function observeRealtimeProgress(
     return reset();
   }
 
-  const serialized = stableSerialize({
-    args: observation.args,
-    name: observation.name,
-    output: observation.output,
-  });
-  if (serialized === null) return reset();
-
-  if (state.firstKey === null) {
-    return { state: startRealtimeProgress(state.minCycles, serialized, observation.name), result: "silent" };
-  }
-
-  if (state.secondKey === null) {
-    if (serialized === state.firstKey) {
-      return { state: startRealtimeProgress(state.minCycles, serialized, observation.name), result: "silent" };
-    }
-
-    const nextState: RealtimeProgressState = {
-      ...state,
-      secondKey: serialized,
-      secondTool: observation.name,
-      nextKey: state.firstKey,
-      beats: 2,
-      reported: state.minCycles === 1,
-    };
-    return {
-      state: nextState,
-      result: state.minCycles === 1 ? realtimeHit(nextState) : "silent",
-    };
-  }
-
-  if (serialized !== state.nextKey) {
-    const previousKey = state.secondKey ?? state.firstKey;
-    const previousTool = state.secondTool ?? state.firstTool;
-    if (previousKey !== null && previousTool !== null && previousKey !== serialized) {
-      return {
-        state: startRealtimePair(state.minCycles, previousKey, previousTool, serialized, observation.name),
-        result: "silent",
-      };
-    }
-    return { state: startRealtimeProgress(state.minCycles, serialized, observation.name), result: "silent" };
-  }
-
-  const threshold = state.minCycles * 2;
-  const reached = state.beats + 1 >= threshold;
-  const nextState: RealtimeProgressState = {
-    ...state,
-    nextKey: state.nextKey === state.firstKey ? state.secondKey : state.firstKey,
-    beats: Math.min(state.beats + 1, threshold),
-    reported: state.reported || reached,
+  const action = stableSerialize({ name: observation.name, args: observation.args });
+  if (action === null) return reset();
+  const current: ReadTurn = {
+    tool: observation.name,
+    action: comparisonKey(action),
+    observation: comparisonKey(observation.output),
   };
+  const beats = alternatingBeats(state.beats, state.twoBack, state.last, current);
+  const threshold = state.minCycles * 2;
   return {
-    state: nextState,
-    result: !state.reported && reached ? realtimeHit(nextState) : "silent",
+    state: {
+      minCycles: state.minCycles,
+      twoBack: state.last,
+      last: current,
+      beats: Math.min(beats, threshold),
+      reported: beats >= threshold,
+    },
+    // 饱和后每个延续步算出 threshold + 1，不重复提醒。
+    result: beats === threshold && state.last
+      ? {
+          kind: "alternating_thrash",
+          cycles: state.minCycles,
+          pair: { firstTool: state.last.tool, secondTool: current.tool },
+        }
+      : "silent",
   };
 }

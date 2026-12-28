@@ -8,7 +8,7 @@ import { isRecord } from "../is-record";
 import { backoffMs, establishStream, retryableStreamErrorFrame, retryableStreamFailure, StreamFailure, waitRetryDelay } from "./retry";
 import { turnStopMissingEvent, turnTruncatedEvent } from "./stop-reason";
 import type { ModelOutput, ProviderContentImage, ProviderMessage, ProviderMessageWithImage, ProviderToolSpec } from "./index";
-import type { RequestMeter, RequestCategory, MeterUsage, RequestOutcome } from "../agent/metering";
+import { deepSeekBuckets, deepSeekPrices, type RequestMeter, type RequestCategory, type MeterUsage, type RequestOutcome } from "../agent/metering";
 
 /** `StreamFailure` 与流内 error 帧的判据已搬到 `retry.ts`（2026-10-23）：三家适配器共用同一套，
  *  名字表与「数值优先」的读法只留一份。这里再导出，保持既有 import 路径不变。 */
@@ -117,6 +117,9 @@ function toUsage(u: NonNullable<ChatChunk["usage"]>): ModelOutput & { type: "usa
     type: "usage",
     inputTokens: u.prompt_tokens ?? 0,
     outputTokens: u.completion_tokens ?? 0,
+    ...(tokenCount(u.prompt_tokens) === null ? { inputMissing: true } : {}),
+    ...(tokenCount(u.completion_tokens) === null ? { outputMissing: true } : {}),
+    ...(u.cache_creation_input_tokens != null && write === null ? { cacheWriteInvalid: true } : {}),
     ...(read !== null ? { cacheReadInputTokens: read } : {}),
     ...(write !== null ? { cacheWriteInputTokens: write } : {}),
     ...(reasoning !== null ? { reasoningOutputTokens: reasoning } : {}),
@@ -275,19 +278,20 @@ export async function* streamOpenAI(
   const serializedBody = JSON.stringify(body);
   call?.signal?.throwIfAborted();
   const metering = opts.metering;
+  const prices = metering && nativeDeepSeek && typeof body.model === "string" ? deepSeekPrices(body.model) : undefined;
   let requestId: number | undefined;
   let meterOutcome: RequestOutcome = "failed";
   let meterUsage: Partial<MeterUsage> = {};
   const finishMeter = (outcome: RequestOutcome): void => {
     if (requestId === undefined || metering === undefined) return;
-    metering.meter.finishRequest(requestId, outcome, meterUsage);
+    metering.meter.finishRequest(requestId, outcome, meterUsage, prices ? "deepseek" : undefined);
     requestId = undefined;
   };
   // establishStream 的 HTTP 重试与下方 SSE 重试都在同一发送位置逐笔登记。
   const doFetch: typeof fetch = metering === undefined ? rawFetch : async (input, init) => {
     meterUsage = {};
     meterOutcome = "failed";
-    requestId = metering.meter.beginRequest(metering.category, serializedBody);
+    requestId = metering.meter.beginRequest(metering.category, serializedBody, prices);
     try {
       return await rawFetch(input, init);
     } catch (error) {
@@ -296,6 +300,8 @@ export async function* streamOpenAI(
     }
   };
   const observeUsage = (u: NonNullable<ChatChunk["usage"]>): void => {
+    if (!metering) return;
+    if (nativeDeepSeek) { meterUsage = deepSeekBuckets(toUsage(u)); return; }
     const input = tokenCount(u.prompt_tokens), read = cacheReadTokens(u);
     // OpenAI/GLM do not report a disjoint cache-write bucket. Do not invent zero.
     const write = tokenCount(u.cache_creation_input_tokens);
@@ -325,6 +331,7 @@ export async function* streamOpenAI(
       },
       fetchImpl: doFetch,
       onRetry: () => finishMeter("failed"),
+      ...(metering && nativeDeepSeek ? { onErrorUsage: observeUsage } : {}),
       stallMs: opts.stallTimeoutMs ?? DEFAULT_STALL_MS,
       ...(call?.signal !== undefined ? { callerSignal: call.signal } : {}),
     });
@@ -333,6 +340,7 @@ export async function* streamOpenAI(
       const data = (await resNs.json()) as ChatChunk;
       // HTTP 200 + 错误对象是网关的常见形状（配额/内容审查/上游 5xx 被包成 200）。
       // 非流式分支以前只读 choices ⇒ 空回复被记成 ok，摘要器把配额错误伪装成「摘要为空」。
+      if (data.usage) observeUsage(data.usage);
       if (data.error) {
         const e = data.error;
         const named = typeof e.type === "string" ? e.type : undefined;
@@ -341,7 +349,6 @@ export async function* streamOpenAI(
           retryableStreamErrorFrame({ names: [e.type, e.code], payload: e }),
         );
       }
-      if (data.usage) observeUsage(data.usage);
       const callId = data.id ?? "a-0";
       const msg = data.choices?.[0]?.message;
       if (msg === undefined) {
@@ -390,6 +397,7 @@ export async function* streamOpenAI(
         },
         fetchImpl: doFetch,
         onRetry: () => finishMeter("failed"),
+        ...(metering && nativeDeepSeek ? { onErrorUsage: observeUsage } : {}),
         stallMs: opts.stallTimeoutMs ?? DEFAULT_STALL_MS,
         ...(call?.signal !== undefined ? { callerSignal: call.signal } : {}),
         ...(attempt > 1 ? { attempts: 1 } : {}), // 建连段那一层重试上一轮已付过
@@ -439,6 +447,7 @@ export async function* streamOpenAI(
               if (!payload.startsWith("{")) continue; // 心跳/注释/网关杂帧：容忍
               throw new StreamFailure(`${label} SSE 帧损坏（半帧截断？）：JSON 解析失败，拒绝静默丢字`, false);
             }
+            if (chunk.usage) observeUsage(chunk.usage);
             if (chunk.error) {
               const e = chunk.error;
               const named = typeof e.type === "string" ? e.type : undefined;
@@ -450,7 +459,7 @@ export async function* streamOpenAI(
               );
             }
             if (chunk.id) callId2 = chunk.id;
-            if (chunk.usage) { usage2 = toUsage(chunk.usage); observeUsage(chunk.usage); }
+            if (chunk.usage) usage2 = toUsage(chunk.usage);
             const fr = chunk.choices?.[0]?.finish_reason;
             if (fr) finishReason2 = fr;
             const delta = chunk.choices?.[0]?.delta;

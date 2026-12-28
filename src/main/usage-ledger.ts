@@ -18,25 +18,31 @@ export function emptyUsageTotals(): UsageTotals {
   return { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, usageCount: 0, toolSteps: 0, rounds: 0 };
 }
 
-/** 子 agent 子流事件带 agent_id；主会话的事件不带。旧日志没有该字段 ⇒ 按主会话计入（旧口径）。 */
-
-
 /** 损坏/旧日志里的无效值不冒充负消耗，也不把 NaN 传播到整份账本。 */
 export function isMeasuredTokenCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** A prediction is logged before adoption (which has no usage). Worker compactions
+ * are mirrors: only their separate usage event owns the spend. Never expand a fork. */
+export function recordedUsage(e: AgentEvent) {
+  if (e.type === "usage") return e;
+  if (e.type !== "compaction" || isWorkerSubflowEvent(e) || !e.usage
+    || typeof e.usage !== "object" || Array.isArray(e.usage)) return undefined;
+  return e.usage;
 }
 
 /** 把一条事件折进累加器。口径逐条写死，别处不要再算第二遍：
- *  · usage：全部计入（含 worker——token 是真实花掉的，不分主/子）；缺字段当 0。
+ *  · 用量：主/子 usage 与普通主摘要；缺报不累加，覆盖数在 analytics 中。
  *  · 工具步数：只数主会话 tool_call（worker 的步数在各自子流里，不算进这条对话）。
  *  · 对话轮数：只数主会话 user_message（worker 的任务描述不是用户对这条对话说的话）。 */
 export function foldUsageEvent(acc: UsageTotals, e: AgentEvent): void {
-  if (e.type === "usage") {
+  const usage = recordedUsage(e);
+  if (usage) {
     acc.usageCount += 1;
-    acc.inputTokens += isMeasuredTokenCount(e.inputTokens) ? e.inputTokens : 0;
-    acc.outputTokens += isMeasuredTokenCount(e.outputTokens) ? e.outputTokens : 0;
-    const cacheRead = (e as { cacheReadInputTokens?: unknown }).cacheReadInputTokens;
-    if (isMeasuredTokenCount(cacheRead)) acc.cacheReadTokens += cacheRead;
+    if (!usage.inputMissing && isMeasuredTokenCount(usage.inputTokens)) acc.inputTokens += usage.inputTokens;
+    if (!usage.outputMissing && isMeasuredTokenCount(usage.outputTokens)) acc.outputTokens += usage.outputTokens;
+    if (isMeasuredTokenCount(usage.cacheReadInputTokens)) acc.cacheReadTokens += usage.cacheReadInputTokens;
     return;
   }
   if (isWorkerSubflowEvent(e)) return;
