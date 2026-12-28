@@ -91,7 +91,8 @@ describe("终态收尾窗口：已收敛的判据是 terminalResolved", () => {
     expect(inWindow.rows.some((r) => r.status === "done" && r.summary === "")).toBe(false); // done + 空报告 = 把不可知记成已知
 
     // 窗口关上后同一件事必须有真报告——证明这不是「永远读不到」，只是不许在备好前抢读
-    expect(await waitFor(() => events.some((e) => e.type === "tool_result" && (e as { output: string }).output.includes("整链 done")))).toBe(true);
+    // pipeline-win-1 会先发同文案的进度消息，只有原调用的回执才是整链结果。
+    expect(await waitFor(() => events.some((e) => e.type === "tool_result" && e.callId === "win-1" && e.output.includes("整链 done")))).toBe(true);
     await orch.waitAll(20_000);
     const chainResult = events.find((e): e is Extract<AgentEvent, { type: "tool_result" }> =>
       e.type === "tool_result" && e.callId === "win-1",
@@ -132,7 +133,7 @@ describe("终态收尾窗口：已收敛的判据是 terminalResolved", () => {
     expect(orch.decideWorkerApproval(apr.id, true, "once").ok).toBe(true);
     expect((await p).ok).toBe(true);
     // 判据是「这条红在超时之前真的到了」，不是「没崩」——没崩而一直挂着正是这次修复要杀的形状。
-    expect(await waitFor(() => events.some((e) => e.type === "tool_result" && (e as { output: string }).output.includes("整链 failed")))).toBe(true);
+    expect(await waitFor(() => events.some((e) => e.type === "tool_result" && e.callId === "boom-1" && e.output.includes("整链 failed")))).toBe(true);
   }, 60_000);
 
   it("收尾窗口里叫合并 ⇒ 拒绝：窗口内 lastFindings 还空着，gate 档会被「无 findings」假通过", async () => {
@@ -171,7 +172,7 @@ describe("终态收尾窗口：已收敛的判据是 terminalResolved", () => {
     expect(mergeAttempt!.ok).toBe(false);
     expect(mergeAttempt!.error ?? "").toContain("尚未收敛");
     // 窗口关上之后再叫就该被受理（拒绝只该发生在值没备好的那一段）
-    expect(await waitFor(() => events.some((e) => e.type === "tool_result" && (e as { output: string }).output.includes("整链 done")))).toBe(true);
+    expect(await waitFor(() => events.some((e) => e.type === "tool_result" && e.callId === "merge-win-1" && e.output.includes("整链 done")))).toBe(true);
     await orch.waitAll(20_000);
   }, 60_000);
 });
